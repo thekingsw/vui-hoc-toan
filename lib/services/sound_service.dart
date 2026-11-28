@@ -149,21 +149,27 @@ class SoundService with WidgetsBindingObserver {
     }
   }
 
-  /// Tạm dừng nhạc khi vào màn câu hỏi (giữ nguyên vị trí phát).
+  /// Tạm dừng nhạc + sóng khi vào màn Học/câu hỏi (giữ vị trí phát).
   /// Dùng pause/resume thay vì stop/play: play lại sau stop trên
-  /// một số máy Android không phát lại được.
-  Future<void> pauseMusic() async {
+  /// một số máy Android không phát lại được. Nhạc nền chỉ phát ở
+  /// bản đồ + màn đảo, các màn học/luyện thì tắt.
+  Future<void> pauseAmbience() async {
     try {
       await _music.pause();
+      await _waves.pause();
     } catch (_) {
       // Bỏ qua lỗi âm thanh.
     }
   }
 
-  /// Phát tiếp nhạc sau khi rời màn câu hỏi.
-  Future<void> resumeMusic() async {
-    if (!_musicWanted || !_enabled || !_musicEnabled) return;
+  /// Phát tiếp nhạc + sóng sau khi rời màn Học/câu hỏi.
+  Future<void> resumeAmbience() async {
+    if (!_enabled) return;
     try {
+      if (_wavesWanted && _waves.state == PlayerState.paused) {
+        await _waves.resume();
+      }
+      if (!_musicWanted || !_musicEnabled) return;
       if (_music.state == PlayerState.paused) {
         await _music.resume();
       } else if (_music.state != PlayerState.playing) {

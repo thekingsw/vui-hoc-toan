@@ -33,6 +33,10 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
   @override
   void initState() {
     super.initState();
+    // Màn Học: tắt nhạc nền + sóng, chỉ còn tiếng chạm (F1).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(soundServiceProvider).pauseAmbience();
+    });
     // Đánh dấu đã xem bài Học (hiện biểu tượng sách ở điểm dừng).
     final db = ref.read(databaseProvider);
     db
@@ -44,6 +48,7 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
 
   @override
   void dispose() {
+    ref.read(soundServiceProvider).resumeAmbience();
     _pageController.dispose();
     super.dispose();
   }

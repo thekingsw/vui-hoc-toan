@@ -7,8 +7,8 @@ cắt khoảng lặng đầu và nén lại bằng ffmpeg (xem
 
 | File | Nguồn gốc | Tác giả / gói |
 |---|---|---|
-| `correct.ogg` | `confirmation_001` | Kenney — Interface Sounds |
-| `wrong.ogg` | `error_004` | Kenney — Interface Sounds |
+| `correct.ogg` | `three_tone_1` (3 nốt lên — đổi 28/11 vì tiếng pop cũ khó phân biệt) | Kenney — Digital Audio |
+| `wrong.ogg` | `low_down` (trầm xuống — đổi 28/11) | Kenney — Digital Audio |
 | `tap.ogg` | `click_001` | Kenney — Interface Sounds |
 | `combo.ogg` | `power_up_12` | Kenney — Digital Audio |
 | `chest.ogg` | `open_001` | Kenney — Interface Sounds |
@@ -16,9 +16,9 @@ cắt khoảng lặng đầu và nén lại bằng ffmpeg (xem
 | `coin.ogg` | `handle_coins` | Kenney — RPG Audio |
 | `buy.ogg` | `handle_coins_2` | Kenney — RPG Audio |
 | `unlock.ogg` | `switch_001` | Kenney — Interface Sounds |
-| `quest_done.ogg` | `confirmation_002` | Kenney — Interface Sounds |
+| `quest_done.ogg` | `two_tone_1` (đổi 28/11) | Kenney — Digital Audio |
 | `bottle.ogg` | `glass_002` | Kenney — Interface Sounds |
-| `badge.ogg` | `bong_001` | Kenney — Interface Sounds |
+| `badge.ogg` | `pep_sound_2` (đổi 28/11) | Kenney — Digital Audio |
 | `boss_hit.ogg` | `impact_metal_light_002` | Kenney — Impact Sounds |
 | `boss_defeat.ogg` | `impact_soft_heavy_001` | Kenney — Impact Sounds |
 | `waves.ogg` | Beach Ocean Waves (4 đoạn nối crossfade) | jasinski qua OpenGameArt |

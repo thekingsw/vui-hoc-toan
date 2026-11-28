@@ -30,14 +30,14 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     super.initState();
     // Vào màn câu hỏi thì tắt nhạc nền, chỉ còn SFX (F1).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(soundServiceProvider).pauseMusic();
+      if (mounted) ref.read(soundServiceProvider).pauseAmbience();
     });
     _loadQuestions();
   }
 
   @override
   void dispose() {
-    ref.read(soundServiceProvider).resumeMusic();
+    ref.read(soundServiceProvider).resumeAmbience();
     super.dispose();
   }
 

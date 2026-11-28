@@ -32,10 +32,22 @@ HapticLevel? hapticFor(
   };
 }
 
-/// Bọc HapticFeedback, kiểm tra điều kiện bật trước khi rung.
+/// Bọc kênh rung native (MainActivity gọi Vibrator trực tiếp).
+/// Không dùng HapticFeedback vì bị cài đặt "rung chạm" của máy
+/// chi phối — nhiều máy để 0 nên không rung chút nào.
 class HapticService {
   bool enabled = true;
   bool reduceEffects = false;
+
+  static const _channel = MethodChannel('vn.tinker.toan_lop_5/haptics');
+
+  // (thời lượng ms, biên độ 1–255) theo mức rung.
+  static const _params = {
+    HapticLevel.selection: (12, 70),
+    HapticLevel.light: (25, 130),
+    HapticLevel.medium: (45, 190),
+    HapticLevel.heavy: (70, 255),
+  };
 
   void fire(HapticEvent event) {
     final level = hapticFor(
@@ -43,17 +55,10 @@ class HapticService {
       hapticsEnabled: enabled,
       reduceEffects: reduceEffects,
     );
-    switch (level) {
-      case HapticLevel.selection:
-        HapticFeedback.selectionClick();
-      case HapticLevel.light:
-        HapticFeedback.lightImpact();
-      case HapticLevel.medium:
-        HapticFeedback.mediumImpact();
-      case HapticLevel.heavy:
-        HapticFeedback.heavyImpact();
-      case null:
-        break;
-    }
+    if (level == null) return;
+    final (ms, amp) = _params[level]!;
+    _channel
+        .invokeMethod('vibrate', {'durationMs': ms, 'amplitude': amp})
+        .catchError((_) => null);
   }
 }
