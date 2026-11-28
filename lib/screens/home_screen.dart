@@ -8,7 +8,6 @@ import '../game/map/boat_widget.dart';
 import '../game/map/island_sprite.dart';
 import '../game/map/island_state.dart';
 import '../game/map/map_layout.dart';
-import '../game/effects/coin_fly.dart';
 import '../game/shop/shop_screen.dart';
 import '../models/question.dart';
 import '../providers/app_providers.dart';
@@ -17,13 +16,14 @@ import '../services/quest_logic.dart';
 import '../services/review_logic.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
+import '../widgets/home_dock.dart';
+import '../widgets/home_hud.dart';
+import '../widgets/more_menu.dart';
 import '../widgets/quest_sheet.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
 import '../widgets/streak_milestone_dialog.dart';
 import 'island_screen.dart';
-import 'exam_screen.dart';
-import 'parent_screen.dart';
 import 'review_screen.dart';
 
 /// Home: bản đồ biển cuộn dọc (SPEC giao diện mục 3).
@@ -48,7 +48,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   String? _sailingTo;
   String? _shakeIslandId;
   int _shakeCount = 0;
-  Timer? _parentHoldTimer;
 
   @override
   void initState() {
@@ -105,6 +104,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  void _openMore() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const MoreMenuSheet(),
+    );
+  }
+
+  void _onDockSelect(DockSlot slot) {
+    ref.read(soundServiceProvider).playTap();
+    switch (slot) {
+      case DockSlot.map:
+        break; // Đang ở bản đồ.
+      case DockSlot.quests:
+        _openQuests();
+      case DockSlot.shop:
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ShopScreen()),
+        );
+      case DockSlot.more:
+        _openMore();
+      case DockSlot.play:
+        break;
+    }
+  }
+
   void _checkMilestone() {
     final m = ref.read(questServiceProvider).consumeMilestone();
     if (m == null || !mounted) return;
@@ -122,7 +150,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _sail.dispose();
     _scroll.dispose();
     _speechTimer?.cancel();
-    _parentHoldTimer?.cancel();
     super.dispose();
   }
 
@@ -244,10 +271,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           });
         }
 
+        final media = MediaQuery.of(context);
+        final hudHeight = media.padding.top + HomeHud.barHeight;
+        final dockHeight = HomeDock.barHeight + media.padding.bottom;
+        final coins = ref.watch(coinsProvider).maybeWhen(
+              data: (c) => c,
+              orElse: () => 0,
+            );
+        final streak = ref.watch(streakProvider).valueOrNull;
+        final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
+        final hasClaimable = quests.any((q) => q.claimable);
+
         return Stack(
           children: [
             SingleChildScrollView(
               controller: _scroll,
+              padding: EdgeInsets.only(
+                top: hudHeight + 8,
+                bottom: dockHeight + 16,
+              ),
               child: SizedBox(
                 height: totalHeight,
                 width: width,
@@ -312,21 +354,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
               ),
             ),
-            _hud(context, totalStars),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: HomeHud(
+                stars: totalStars,
+                coins: coins,
+                streakDays: streak?.current ?? 0,
+                streakActiveToday:
+                    streak?.lastActive == todayString(DateTime.now()),
+                streakDot: hasClaimable,
+                menuDot: false,
+                onStreakTap: _openQuests,
+                onCoinsTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ShopScreen()),
+                  );
+                },
+                onMenuTap: _openMore,
+              ),
+            ),
             Positioned(
               left: 16,
               right: 16,
-              top: 104,
+              top: hudHeight + 8,
               child: _TodayCard(
                 currentIslandId: currentId,
                 islands: islands,
+              ),
+            ),
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: HomeDock(
+                dots: {DockSlot.quests: hasClaimable},
+                visibleSlots: const [
+                  DockSlot.map,
+                  DockSlot.quests,
+                  DockSlot.shop,
+                  DockSlot.more,
+                ],
+                onSelect: _onDockSelect,
               ),
             ),
             if (_speech != null)
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: 20,
+                bottom: dockHeight + 16,
                 child: SpeechBubble(
                   mood: MascotMood.neutral,
                   text: _speech!,
@@ -495,249 +572,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
     return 'assets/images/items/boat_wood.webp';
   }
-
-  Widget _hud(BuildContext context, int totalStars) {
-    final soundOn = ref.watch(soundOnProvider);
-    final coins = ref.watch(coinsProvider).maybeWhen(
-          data: (c) => c,
-          orElse: () => 0,
-        );
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final starsChip = Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.92),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.star, color: Color(0xFFFFCA28), size: 22),
-                  const SizedBox(width: 4),
-                  Text(
-                    '$totalStars',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: GameColors.ink,
-                    ),
-                  ),
-                ],
-              ),
-            );
-            final coinsChip = Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.92),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CoinWidget(size: 20),
-                  const SizedBox(width: 4),
-                  Text(
-                    '$coins',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: GameColors.ink,
-                    ),
-                  ),
-                ],
-              ),
-            );
-            final buttons = <Widget>[
-              _hudButton(
-                icon: Icons.assignment_outlined,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ExamScreen()),
-                  );
-                },
-              ),
-              const SizedBox(width: 8),
-              _hudButton(
-                icon: Icons.storefront,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ShopScreen()),
-                  );
-                },
-              ),
-              const SizedBox(width: 8),
-              _hudButton(
-                icon: soundOn ? Icons.volume_up : Icons.volume_off,
-                onTap: () async {
-                  final db = ref.read(databaseProvider);
-                  final next = !soundOn;
-                  ref.read(soundOnProvider.notifier).state = next;
-                  ref.read(soundServiceProvider).enabled = next;
-                  if (next) ref.read(soundServiceProvider).startWaves();
-                  await db.setSoundOn(next);
-                },
-              ),
-              const SizedBox(width: 8),
-              // Nút phụ huynh: giữ 2 giây mới mở (SPEC mục 3).
-              GestureDetector(
-                onTapDown: (_) {
-                  _parentHoldTimer?.cancel();
-                  _parentHoldTimer = Timer(const Duration(seconds: 2), () {
-                    if (mounted) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) => const ParentScreen()),
-                      );
-                    }
-                  });
-                },
-                onTapUp: (_) {
-                  final wasHolding = _parentHoldTimer?.isActive ?? false;
-                  _parentHoldTimer?.cancel();
-                  if (wasHolding) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Giữ nút 2 giây để mở Góc phụ huynh'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  }
-                },
-                onTapCancel: () => _parentHoldTimer?.cancel(),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.92),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.family_restroom,
-                      color: GameColors.ink, size: 24),
-                ),
-              ),
-            ];
-            // Màn hẹp: chip chuỗi xuống hàng dưới để không đẩy mất
-            // nút tắt âm + phụ huynh ra ngoài màn hình.
-            if (constraints.maxWidth < 500) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      starsChip,
-                      const SizedBox(width: 8),
-                      coinsChip,
-                      const Spacer(),
-                      ...buttons,
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _streakChip(),
-                ],
-              );
-            }
-            return Row(
-              children: [
-                starsChip,
-                const SizedBox(width: 8),
-                coinsChip,
-                const SizedBox(width: 8),
-                _streakChip(),
-                const Spacer(),
-                ...buttons,
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  /// Chip chuỗi ngày (DESIGN F2.2): chạm mở bảng nhiệm vụ.
-  Widget _streakChip() {
-    final streak = ref.watch(streakProvider).valueOrNull;
-    final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
-    final hasClaimable = quests.any((q) => q.claimable);
-    final today = todayString(DateTime.now());
-    final activeToday = streak?.lastActive == today;
-    final current = streak?.current ?? 0;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Material(
-          color: activeToday
-              ? GameColors.accent
-              : GameColors.mystery.withOpacity(0.55),
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: _openQuests,
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    current == 0 ? 'Bắt đầu nào!' : '🔥 $current ngày',
-                    style: const TextStyle(
-                      fontFamily: 'Baloo2',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  if ((streak?.shields ?? 0) >= 1) ...[
-                    const SizedBox(width: 4),
-                    const Icon(Icons.shield,
-                        size: 20, color: GameColors.seaDeep),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (hasClaimable)
-          Positioned(
-            right: -2,
-            top: -2,
-            child: Container(
-              width: 10,
-              height: 10,
-              decoration: const BoxDecoration(
-                color: Colors.red,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _hudButton({required IconData icon, required VoidCallback onTap}) {
-    return Material(
-      color: Colors.white.withOpacity(0.92),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(icon, color: GameColors.ink, size: 24),
-        ),
-      ),
-    );
-  }
 }
 
-/// Rung nhẹ một lần khi chạm đảo khóa.
-/// Thẻ "Hôm nay học gì" (Đợt A): ưu tiên câu ôn đến hạn → bài chưa học
-/// tiếp theo của đảo hiện tại → gợi ý kỹ năng yếu nhất.
 class _TodayCard extends ConsumerWidget {
   const _TodayCard({required this.currentIslandId, required this.islands});
 
