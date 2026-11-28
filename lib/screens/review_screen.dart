@@ -77,16 +77,26 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   Future<void> _finish() async {
     final questions = _questions!;
     final db = ref.read(databaseProvider);
+    final quest = ref.read(questServiceProvider);
     var correct = 0;
+    var combo = 0;
     final wrongQuestions = <Question>[];
     for (var i = 0; i < questions.length; i++) {
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
+        combo++;
       } else {
         wrongQuestions.add(questions[i]);
+        combo = 0;
       }
       await db.logAnswer(questions[i].id, ok, 'review');
+      await quest.onAnswer(
+        ok: ok,
+        comboAfter: combo,
+        skill: questions[i].tags.isEmpty ? null : questions[i].tags.first,
+        mode: 'review',
+      );
     }
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =

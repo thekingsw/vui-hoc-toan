@@ -60,7 +60,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -130,6 +130,10 @@ class AppDatabase {
               'ALTER TABLE settings ADD COLUMN music_enabled INTEGER NOT NULL DEFAULT 1');
           await db.execute(
               'ALTER TABLE settings ADD COLUMN haptics_enabled INTEGER NOT NULL DEFAULT 1');
+        }
+        // v10: F2 — nhiệm vụ ngày + chuỗi ngày.
+        if (oldVersion < 10) {
+          await _createQuestTables(db);
         }
       },
       onCreate: (db, version) async {
@@ -223,9 +227,40 @@ class AppDatabase {
           'unlocked_by_parent': 0,
         });
         await _createContentTables(db);
+        await _createQuestTables(db);
       },
     );
     return database;
+  }
+
+  /// Bảng nhiệm vụ ngày + chuỗi ngày (v10, F2).
+  static Future<void> _createQuestTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_activity(
+        date TEXT PRIMARY KEY,
+        answers INTEGER NOT NULL DEFAULT 0
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_quest(
+        date TEXT NOT NULL,
+        quest_id TEXT NOT NULL,
+        target INTEGER NOT NULL,
+        progress INTEGER NOT NULL DEFAULT 0,
+        extra TEXT,
+        claimed INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(date, quest_id)
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS streak_state(
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        current INTEGER NOT NULL DEFAULT 0,
+        best INTEGER NOT NULL DEFAULT 0,
+        last_active TEXT,
+        shields INTEGER NOT NULL DEFAULT 0,
+        run_start TEXT
+      )''');
+    await db.rawInsert(
+        'INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
   }
 
   /// Bảng nội dung (v4): đảo/bài/thẻ/câu đồng bộ từ app Soạn bài.
@@ -293,14 +328,39 @@ class AppDatabase {
     );
   }
 
-  Future<void> markLessonViewed(String islandId, String lessonId) async {
+  /// Đánh dấu đã xem bài Học. Trả về true nếu đây là lần xem đầu tiên
+  /// (để tính nhiệm vụ `new_lesson`).
+  Future<bool> markLessonViewed(String islandId, String lessonId) async {
     final d = await db;
+    final before = await d.query(
+      'progress',
+      columns: ['lesson_viewed'],
+      where: 'island_id = ? AND lesson_id = ?',
+      whereArgs: [islandId, lessonId],
+      limit: 1,
+    );
+    final firstTime = before.isEmpty ||
+        ((before.first['lesson_viewed'] as int?) ?? 0) == 0;
     await d.rawInsert(
       'INSERT INTO progress(island_id, lesson_id, lesson_viewed) '
       'VALUES(?, ?, 1) '
       'ON CONFLICT(island_id, lesson_id) DO UPDATE SET lesson_viewed = 1',
       [islandId, lessonId],
     );
+    return firstTime;
+  }
+
+  /// Còn bài Học nào chưa xem không (cho nhiệm vụ `new_lesson`).
+  Future<bool> hasUnviewedLesson() async {
+    final d = await db;
+    final rows = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM content_lessons cl '
+      'WHERE cl.kind = ? AND NOT EXISTS ('
+      'SELECT 1 FROM progress p WHERE p.lesson_id = cl.lesson_id '
+      'AND p.lesson_viewed = 1)',
+      ['lesson'],
+    );
+    return ((rows.first['c'] as int?) ?? 0) > 0;
   }
 
   Future<Set<String>> viewedLessonIds(String islandId) async {
@@ -771,6 +831,90 @@ class AppDatabase {
     );
   }
 
+  // --- Nhiệm vụ ngày + chuỗi ngày (F2) ---
+
+  /// Số câu đã trả lời trong ngày [date] (YYYY-MM-DD).
+  Future<int> dailyAnswers(String date) async {
+    final d = await db;
+    final rows = await d.query('daily_activity',
+        where: 'date = ?', whereArgs: [date], limit: 1);
+    if (rows.isEmpty) return 0;
+    return (rows.first['answers'] as int?) ?? 0;
+  }
+
+  /// Tăng số câu trong ngày, trả về tổng mới.
+  Future<int> bumpDailyAnswers(String date) async {
+    final d = await db;
+    await d.rawInsert(
+      'INSERT INTO daily_activity(date, answers) VALUES(?, 1) '
+      'ON CONFLICT(date) DO UPDATE SET answers = answers + 1',
+      [date],
+    );
+    return dailyAnswers(date);
+  }
+
+  Future<List<Map<String, Object?>>> questsForDate(String date) async {
+    final d = await db;
+    return d.query('daily_quest',
+        where: 'date = ?', whereArgs: [date], orderBy: 'rowid');
+  }
+
+  Future<void> insertQuest(
+      String date, String questId, int target, String? extra) async {
+    final d = await db;
+    await d.rawInsert(
+      'INSERT OR IGNORE INTO daily_quest(date, quest_id, target, extra) '
+      'VALUES(?, ?, ?, ?)',
+      [date, questId, target, extra],
+    );
+  }
+
+  /// Đặt tiến độ nhiệm vụ (không vượt mục tiêu, không giảm).
+  Future<void> setQuestProgress(
+      String date, String questId, int progress) async {
+    final d = await db;
+    await d.rawUpdate(
+      'UPDATE daily_quest SET progress = MIN(target, MAX(progress, ?)) '
+      'WHERE date = ? AND quest_id = ?',
+      [progress, date, questId],
+    );
+  }
+
+  Future<void> markQuestClaimed(String date, String questId) async {
+    final d = await db;
+    await d.update(
+      'daily_quest',
+      {'claimed': 1},
+      where: 'date = ? AND quest_id = ?',
+      whereArgs: [date, questId],
+    );
+  }
+
+  Future<Map<String, Object?>?> streakRow() async {
+    final d = await db;
+    final rows =
+        await d.query('streak_state', where: 'id = 1', limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> saveStreakRow({
+    required int current,
+    required int best,
+    required String? lastActive,
+    required int shields,
+    required String? runStart,
+  }) async {
+    final d = await db;
+    await d.rawInsert(
+      'INSERT INTO streak_state(id, current, best, last_active, shields, run_start) '
+      'VALUES(1, ?, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET current = excluded.current, '
+      'best = excluded.best, last_active = excluded.last_active, '
+      'shields = excluded.shields, run_start = excluded.run_start',
+      [current, best, lastActive, shields, runStart],
+    );
+  }
+
   // --- Reset ---
   Future<void> resetProgress() async {
     final d = await db;
@@ -781,6 +925,10 @@ class AppDatabase {
     await d.delete('skill_stats');
     await d.delete('owned_items');
     await d.delete('reward_log');
+    await d.delete('daily_activity');
+    await d.delete('daily_quest');
+    await d.delete('streak_state');
+    await d.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
     await d.update('profile', {'coins': 0}, where: 'id = 1');
     await d.insert('island_progress', {
       'island_id': 'on_tap_bo_sung',

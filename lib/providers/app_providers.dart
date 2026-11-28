@@ -6,6 +6,8 @@ import '../models/question.dart';
 
 import '../services/database_service.dart';
 import '../services/haptic_service.dart';
+import '../services/quest_logic.dart';
+import '../services/quest_service.dart';
 import '../services/review_logic.dart';
 import '../services/sound_service.dart';
 
@@ -40,6 +42,26 @@ final hapticServiceProvider = Provider<HapticService>((ref) {
 
 /// Giảm hiệu ứng cho máy yếu (đồng bộ với bảng settings).
 final reduceEffectsProvider = StateProvider<bool>((ref) => false);
+
+/// Dịch vụ nhiệm vụ ngày + chuỗi ngày (F2).
+final questServiceProvider = Provider<QuestService>(
+    (ref) => QuestService(ref.read(databaseProvider)));
+
+/// Kết quả chốt ngày lúc mở app (chuỗi đứt / khiên đã dùng) — màn
+/// hình chính đọc một lần để linh vật nói đúng câu rồi xóa.
+final dayStartInfoProvider = StateProvider<DayStartInfo?>((ref) => null);
+
+/// 3 nhiệm vụ hôm nay (F2).
+final todayQuestsProvider = FutureProvider<List<QuestView>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.read(questServiceProvider).todayQuests();
+});
+
+/// Trạng thái chuỗi ngày (F2).
+final streakProvider = FutureProvider<StreakState>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.read(questServiceProvider).streakState();
+});
 
 /// Thuyền cần chạy sang đảo mới khi về bản đồ (sau lần đầu mở đảo).
 /// Giá trị là id đảo đích; bản đồ chạy xong thì xóa về null.

@@ -149,6 +149,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               const _LearningOverview(),
+              const SizedBox(height: 16),
+              const _QuestOverview(),
               const Divider(),
               SwitchListTile(
                 title: const Text('Âm thanh',
@@ -381,6 +383,80 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
 
 /// Bảng theo dõi học tập (Đợt B): hoạt động 7 ngày, hộp ôn,
 /// kỹ năng yếu → mạnh, sao từng đảo.
+/// Chuỗi ngày + nhiệm vụ hôm nay (F2) — phụ huynh xem nhanh.
+class _QuestOverview extends ConsumerWidget {
+  const _QuestOverview();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final streak = ref.watch(streakProvider).valueOrNull;
+    final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: GameColors.seaLight, width: 2.5),
+        boxShadow: [
+          BoxShadow(
+            color: GameColors.seaDeep.withOpacity(0.12),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Chuỗi ngày & nhiệm vụ',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            streak == null
+                ? 'Chưa có dữ liệu chuỗi.'
+                : 'Chuỗi hiện tại: ${streak.current} ngày · kỷ lục: '
+                    '${streak.best} ngày · khiên: ${streak.shields}',
+            style: const TextStyle(fontSize: 15),
+          ),
+          const SizedBox(height: 8),
+          if (quests.isEmpty)
+            const Text('Hôm nay chưa có nhiệm vụ.',
+                style: TextStyle(fontSize: 15))
+          else
+            for (final q in quests)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Icon(
+                      q.claimed
+                          ? Icons.check_circle
+                          : (q.done
+                              ? Icons.card_giftcard
+                              : Icons.radio_button_unchecked),
+                      size: 20,
+                      color: q.claimed
+                          ? GameColors.correct
+                          : GameColors.seaDeep,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(q.title,
+                          style: const TextStyle(fontSize: 15)),
+                    ),
+                    Text('${q.progress}/${q.target}',
+                        style: const TextStyle(fontSize: 14)),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LearningOverview extends ConsumerWidget {
   const _LearningOverview();
 

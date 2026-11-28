@@ -13,11 +13,14 @@ import '../game/shop/shop_screen.dart';
 import '../models/question.dart';
 import '../providers/app_providers.dart';
 import '../services/database_service.dart';
+import '../services/quest_logic.dart';
 import '../services/review_logic.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
+import '../widgets/quest_sheet.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
+import '../widgets/streak_milestone_dialog.dart';
 import 'island_screen.dart';
 import 'exam_screen.dart';
 import 'parent_screen.dart';
@@ -66,8 +69,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (mounted) {
         ref.read(soundServiceProvider).startWaves();
         ref.read(soundServiceProvider).startMusic();
+        _questGreeting();
       }
     });
+  }
+
+  /// Linh vật chào theo tình hình chuỗi/nhiệm vụ (DESIGN F2.4) —
+  /// chỉ nói một lần lúc mở app.
+  Future<void> _questGreeting() async {
+    final info = ref.read(dayStartInfoProvider);
+    ref.read(dayStartInfoProvider.notifier).state = null;
+    if (info != null && info.streakBroken) {
+      _say('Mình bắt đầu hành trình mới nhé!');
+      return;
+    }
+    if (info != null && info.shieldUsed) {
+      _say('Khiên đã giữ chuỗi giúp con hôm qua đó.');
+      return;
+    }
+    final quests = await ref.read(questServiceProvider).todayQuests();
+    final left = quests.where((q) => !q.claimed).length;
+    if (left > 0 && mounted) {
+      _say('Hôm nay còn $left nhiệm vụ');
+    }
+  }
+
+  void _openQuests() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const QuestSheet(),
+    );
+  }
+
+  void _checkMilestone() {
+    final m = ref.read(questServiceProvider).consumeMilestone();
+    if (m == null || !mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => StreakMilestoneDialog(days: m),
+    );
   }
 
   @override
@@ -114,6 +158,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     });
     ref.listen<String?>(pendingSailProvider, (prev, next) {
       if (next != null && _layout != null) _startSail(next);
+    });
+    // Mốc chuỗi vừa chạm sau một lượt chơi (F2.5).
+    ref.listen<int>(progressRefreshProvider, (prev, next) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _checkMilestone());
     });
 
     return Scaffold(
@@ -503,6 +552,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ],
               ),
             ),
+            const SizedBox(width: 8),
+            _streakChip(),
             const Spacer(),
             _hudButton(
               icon: Icons.assignment_outlined,
@@ -574,6 +625,67 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ],
         ),
       ),
+    );
+  }
+
+  /// Chip chuỗi ngày (DESIGN F2.2): chạm mở bảng nhiệm vụ.
+  Widget _streakChip() {
+    final streak = ref.watch(streakProvider).valueOrNull;
+    final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
+    final hasClaimable = quests.any((q) => q.claimable);
+    final today = todayString(DateTime.now());
+    final activeToday = streak?.lastActive == today;
+    final current = streak?.current ?? 0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Material(
+          color: activeToday
+              ? GameColors.accent
+              : GameColors.mystery.withOpacity(0.55),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _openQuests,
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    current == 0 ? 'Bắt đầu nào!' : '🔥 $current ngày',
+                    style: const TextStyle(
+                      fontFamily: 'Baloo2',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if ((streak?.shields ?? 0) >= 1) ...[
+                    const SizedBox(width: 4),
+                    const Icon(Icons.shield,
+                        size: 20, color: GameColors.seaDeep),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (hasClaimable)
+          Positioned(
+            right: -2,
+            top: -2,
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: const BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+      ],
     );
   }
 

@@ -80,16 +80,26 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     _timer?.cancel();
     final questions = _questions!;
     final db = ref.read(databaseProvider);
+    final quest = ref.read(questServiceProvider);
     int correct = 0;
+    var combo = 0;
     final wrongQuestions = <Question>[];
     for (var i = 0; i < questions.length; i++) {
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
+        combo++;
       } else {
         wrongQuestions.add(questions[i]);
+        combo = 0;
       }
       await db.logAnswer(questions[i].id, ok, 'quiz');
+      await quest.onAnswer(
+        ok: ok,
+        comboAfter: combo,
+        skill: questions[i].tags.isEmpty ? null : questions[i].tags.first,
+        mode: 'quiz',
+      );
     }
     final stars = starsFor(correct, total: questions.length);
     // Lần đầu đạt ≥1 sao: mở đảo mới + thuyền chạy khi về bản đồ.

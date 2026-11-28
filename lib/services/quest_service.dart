@@ -1,0 +1,216 @@
+import 'database_service.dart';
+import 'quest_logic.dart';
+import 'review_logic.dart';
+
+/// Một nhiệm vụ ngày đã chốt kèm tiến độ (cho giao diện).
+class QuestView {
+  const QuestView({
+    required this.id,
+    required this.target,
+    required this.progress,
+    required this.extra,
+    required this.claimed,
+  });
+
+  final String id;
+  final int target;
+  final int progress;
+  final String? extra;
+  final bool claimed;
+
+  bool get done => progress >= target;
+  bool get claimable => done && !claimed;
+
+  /// Tên hiển thị (DESIGN F2.3 — đúng chữ).
+  String get title => switch (id) {
+        'review_due' => 'Ôn $target câu cũ',
+        'practice_one' => 'Làm 1 lượt Luyện tập',
+        'combo3' => 'Đúng 3 câu liền nhau',
+        'new_lesson' => 'Học 1 bài mới',
+        'weak_skill' => 'Luyện «${prettySkill(extra ?? '')}» 5 câu',
+        'answer_any' => 'Làm 10 câu bất kỳ',
+        _ => id,
+      };
+}
+
+/// Tên kỹ năng tạm thời từ tag thô (F4 sẽ thay bằng skills.json).
+String prettySkill(String tag) {
+  final s = tag.replaceAll('_', ' ').replaceAll('-', ' ').trim();
+  if (s.isEmpty) return s;
+  return '${s[0].toUpperCase()}${s.substring(1)}';
+}
+
+/// Kết quả chốt ngày khi mở app (để linh vật nói đúng câu).
+class DayStartInfo {
+  const DayStartInfo({this.streakBroken = false, this.shieldUsed = false});
+
+  final bool streakBroken;
+  final bool shieldUsed;
+}
+
+/// Dịch vụ nhiệm vụ ngày + chuỗi ngày (SPEC F2). Mọi xu đi qua
+/// `claimReward` với khóa chống nhận lặp.
+class QuestService {
+  QuestService(this._db);
+
+  final AppDatabase _db;
+
+  int? _pendingMilestone;
+
+  /// Mốc chuỗi vừa chạm (3/7/14/30) chưa hiển thị — đọc xong thì xóa.
+  int? consumeMilestone() {
+    final m = _pendingMilestone;
+    _pendingMilestone = null;
+    return m;
+  }
+
+  String get _today => todayString(DateTime.now());
+
+  Future<StreakState> streakState() async {
+    final row = await _db.streakRow();
+    if (row == null) return const StreakState();
+    return StreakState(
+      current: (row['current'] as int?) ?? 0,
+      best: (row['best'] as int?) ?? 0,
+      lastActive: row['last_active'] as String?,
+      shields: (row['shields'] as int?) ?? 0,
+      runStart: row['run_start'] as String?,
+    );
+  }
+
+  Future<void> _saveStreak(StreakState s) => _db.saveStreakRow(
+        current: s.current,
+        best: s.best,
+        lastActive: s.lastActive,
+        shields: s.shields,
+        runStart: s.runStart,
+      );
+
+  /// Gọi lần mở app đầu tiên trong ngày: chốt chuỗi (khiên/đứt) và
+  /// chốt 3 nhiệm vụ nếu chưa có. An toàn khi gọi nhiều lần.
+  Future<DayStartInfo> ensureToday() async {
+    final today = _today;
+    final before = await streakState();
+    final settled = settleStreak(before, today);
+    var info = const DayStartInfo();
+    if (settled.current != before.current ||
+        settled.shields != before.shields ||
+        settled.runStart != before.runStart) {
+      await _saveStreak(settled);
+      info = DayStartInfo(
+        streakBroken: before.current > 0 && settled.current == 0,
+        shieldUsed: settled.shields < before.shields,
+      );
+    }
+
+    final existing = await _db.questsForDate(today);
+    if (existing.isEmpty) {
+      final due = await _db.dueReviewCount();
+      final stats = await _db.skillStats();
+      final weak = weakestSkill(stats);
+      final unviewed = await _db.hasUnviewedLesson();
+      final defs = pickDailyQuests(
+        date: today,
+        dueReviewCount: due,
+        weakSkill: weak?.skill,
+        hasUnviewedLesson: unviewed,
+      );
+      for (final def in defs) {
+        await _db.insertQuest(today, def.id, def.target, def.extra);
+      }
+    }
+    return info;
+  }
+
+  Future<List<QuestView>> todayQuests() async {
+    final rows = await _db.questsForDate(_today);
+    return rows
+        .map((r) => QuestView(
+              id: r['quest_id'] as String,
+              target: (r['target'] as int?) ?? 0,
+              progress: (r['progress'] as int?) ?? 0,
+              extra: r['extra'] as String?,
+              claimed: ((r['claimed'] as int?) ?? 0) == 1,
+            ))
+        .toList();
+  }
+
+  /// Sau mỗi `db.logAnswer` (Luyện tập / Ôn lại / Quiz — không thi thử).
+  Future<void> onAnswer({
+    required bool ok,
+    required int comboAfter,
+    required String? skill,
+    required String mode,
+  }) async {
+    final today = _today;
+    final answers = await _db.bumpDailyAnswers(today);
+
+    // Ngày «có hoạt động» khi đủ 5 câu → tính chuỗi + mốc thưởng.
+    if (answers == 5) {
+      final before = await streakState();
+      final after = markActive(before, today);
+      if (after.current != before.current) {
+        await _saveStreak(after);
+        final reward = streakRewardFor(after.current);
+        if (reward > 0 && after.runStart != null) {
+          final claimed = await _db.claimReward(
+              'streak:m${after.current}:${after.runStart}', reward);
+          if (claimed) _pendingMilestone = after.current;
+        }
+      }
+    }
+
+    final quests = await todayQuests();
+    for (final q in quests) {
+      if (q.claimed || q.done) continue;
+      switch (q.id) {
+        case 'review_due':
+          if (mode == 'review') {
+            await _db.setQuestProgress(today, q.id, q.progress + 1);
+          }
+        case 'weak_skill':
+          if (skill != null && skill == q.extra) {
+            await _db.setQuestProgress(today, q.id, q.progress + 1);
+          }
+        case 'combo3':
+          if (comboAfter > q.progress) {
+            await _db.setQuestProgress(today, q.id, comboAfter);
+          }
+        case 'answer_any':
+          await _db.setQuestProgress(today, q.id, answers);
+      }
+    }
+  }
+
+  Future<void> onPracticeDone() async {
+    await _db.setQuestProgress(_today, 'practice_one', 1);
+  }
+
+  Future<void> onLessonViewed() async {
+    await _db.setQuestProgress(_today, 'new_lesson', 1);
+  }
+
+  /// Bé chạm thẻ để nhận: 10 xu/nhiệm vụ, xong cả 3 thêm 20 xu.
+  /// Trả về (số xu vừa nhận, vừa xong cả 3 hay không).
+  Future<(int, bool)> claim(String questId) async {
+    final today = _today;
+    final quests = await todayQuests();
+    final q = quests.where((e) => e.id == questId).firstOrNull;
+    if (q == null || !q.claimable) return (0, false);
+    final got = await _db.claimReward('daily:$today:$questId', 10);
+    await _db.markQuestClaimed(today, questId);
+    var coins = got ? 10 : 0;
+
+    final after = await todayQuests();
+    final allClaimed = after.every((e) => e.claimed);
+    var allDone = false;
+    if (allClaimed) {
+      final bonus = await _db.claimReward('daily:$today:all', 20);
+      if (bonus) {
+        coins += 20;
+        allDone = true;
+      }
+    }
+    return (coins, allDone);
+  }
+}

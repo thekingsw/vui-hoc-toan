@@ -41,7 +41,10 @@ class _LessonScreenState extends ConsumerState<LessonScreen> {
     final db = ref.read(databaseProvider);
     db
         .markLessonViewed(widget.island.islandId, widget.lesson.lessonId)
-        .then((_) {
+        .then((firstTime) async {
+      if (firstTime) {
+        await ref.read(questServiceProvider).onLessonViewed();
+      }
       if (mounted) ref.read(progressRefreshProvider.notifier).state++;
     });
   }

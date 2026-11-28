@@ -84,17 +84,28 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   Future<void> _finish() async {
     final questions = _questions!;
     final db = ref.read(databaseProvider);
+    final quest = ref.read(questServiceProvider);
     int correct = 0;
+    var combo = 0;
     final wrongQuestions = <Question>[];
     for (var i = 0; i < questions.length; i++) {
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
+        combo++;
       } else {
         wrongQuestions.add(questions[i]);
+        combo = 0;
       }
       await db.logAnswer(questions[i].id, ok, 'practice');
+      await quest.onAnswer(
+        ok: ok,
+        comboAfter: combo,
+        skill: questions[i].tags.isEmpty ? null : questions[i].tags.first,
+        mode: 'practice',
+      );
     }
+    await quest.onPracticeDone();
     await db.markPracticeDone(
         widget.island.islandId, widget.lesson.lessonId);
     // Xu xong 1 lượt Luyện tập: chỉ khi đúng ≥ 6/10 và tối đa 3 lượt
