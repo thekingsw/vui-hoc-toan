@@ -505,9 +505,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          children: [
-            Container(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final starsChip = Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: Colors.white.withOpacity(0.92),
@@ -528,9 +528,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Container(
+            );
+            final coinsChip = Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: Colors.white.withOpacity(0.92),
@@ -551,78 +550,108 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            _streakChip(),
-            const Spacer(),
-            _hudButton(
-              icon: Icons.assignment_outlined,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ExamScreen()),
-                );
-              },
-            ),
-            const SizedBox(width: 8),
-            _hudButton(
-              icon: Icons.storefront,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ShopScreen()),
-                );
-              },
-            ),
-            const SizedBox(width: 8),
-            _hudButton(
-              icon: soundOn ? Icons.volume_up : Icons.volume_off,
-              onTap: () async {
-                final db = ref.read(databaseProvider);
-                final next = !soundOn;
-                ref.read(soundOnProvider.notifier).state = next;
-                ref.read(soundServiceProvider).enabled = next;
-                if (next) ref.read(soundServiceProvider).startWaves();
-                await db.setSoundOn(next);
-              },
-            ),
-            const SizedBox(width: 8),
-            // Nút phụ huynh: giữ 2 giây mới mở (SPEC mục 3).
-            GestureDetector(
-              onTapDown: (_) {
-                _parentHoldTimer?.cancel();
-                _parentHoldTimer = Timer(const Duration(seconds: 2), () {
-                  if (mounted) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const ParentScreen()),
+            );
+            final buttons = <Widget>[
+              _hudButton(
+                icon: Icons.assignment_outlined,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ExamScreen()),
+                  );
+                },
+              ),
+              const SizedBox(width: 8),
+              _hudButton(
+                icon: Icons.storefront,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ShopScreen()),
+                  );
+                },
+              ),
+              const SizedBox(width: 8),
+              _hudButton(
+                icon: soundOn ? Icons.volume_up : Icons.volume_off,
+                onTap: () async {
+                  final db = ref.read(databaseProvider);
+                  final next = !soundOn;
+                  ref.read(soundOnProvider.notifier).state = next;
+                  ref.read(soundServiceProvider).enabled = next;
+                  if (next) ref.read(soundServiceProvider).startWaves();
+                  await db.setSoundOn(next);
+                },
+              ),
+              const SizedBox(width: 8),
+              // Nút phụ huynh: giữ 2 giây mới mở (SPEC mục 3).
+              GestureDetector(
+                onTapDown: (_) {
+                  _parentHoldTimer?.cancel();
+                  _parentHoldTimer = Timer(const Duration(seconds: 2), () {
+                    if (mounted) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const ParentScreen()),
+                      );
+                    }
+                  });
+                },
+                onTapUp: (_) {
+                  final wasHolding = _parentHoldTimer?.isActive ?? false;
+                  _parentHoldTimer?.cancel();
+                  if (wasHolding) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Giữ nút 2 giây để mở Góc phụ huynh'),
+                        duration: Duration(seconds: 2),
+                      ),
                     );
                   }
-                });
-              },
-              onTapUp: (_) {
-                final wasHolding = _parentHoldTimer?.isActive ?? false;
-                _parentHoldTimer?.cancel();
-                if (wasHolding) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Giữ nút 2 giây để mở Góc phụ huynh'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                }
-              },
-              onTapCancel: () => _parentHoldTimer?.cancel(),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.92),
-                  shape: BoxShape.circle,
+                },
+                onTapCancel: () => _parentHoldTimer?.cancel(),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.92),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.family_restroom,
+                      color: GameColors.ink, size: 24),
                 ),
-                child: const Icon(Icons.family_restroom,
-                    color: GameColors.ink, size: 24),
               ),
-            ),
-          ],
+            ];
+            // Màn hẹp: chip chuỗi xuống hàng dưới để không đẩy mất
+            // nút tắt âm + phụ huynh ra ngoài màn hình.
+            if (constraints.maxWidth < 500) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      starsChip,
+                      const SizedBox(width: 8),
+                      coinsChip,
+                      const Spacer(),
+                      ...buttons,
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _streakChip(),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                starsChip,
+                const SizedBox(width: 8),
+                coinsChip,
+                const SizedBox(width: 8),
+                _streakChip(),
+                const Spacer(),
+                ...buttons,
+              ],
+            );
+          },
         ),
       ),
     );
