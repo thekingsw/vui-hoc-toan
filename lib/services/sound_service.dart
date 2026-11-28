@@ -1,29 +1,78 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/widgets.dart';
 
-/// Âm thanh game (file ogg thật, nguồn CC0 — xem assets/sounds/CREDITS.md).
-/// Có thể bật/tắt; lỗi phát âm thanh không được làm crash app.
+/// Âm thanh game «Đảo nhạc cụ» (DESIGN F1): bộ file tổng hợp bằng
+/// `tools/gen_sounds.py` — marimba/kalimba/chuông trên thang ngũ cung C.
+/// Độ to tương đối đã nằm trong file, SFX phát ở volume 1.0.
 ///
-/// Ba kênh: SFX (độ trễ thấp), sóng biển nền ở bản đồ, nhạc nền nhẹ
-/// (chỉ ở bản đồ/màn đảo — vào màn câu hỏi thì tắt). App xuống nền thì
-/// dừng cả sóng lẫn nhạc, quay lại thì phát tiếp.
+/// Quy tắc phát (F1.3):
+/// - Đúng câu thứ n liên tiếp → `correct_{min(n,6)}` (thang nốt sẵn
+///   trong file, không dùng setPlaybackRate).
+/// - Chống chồng tiếng: 3 kênh SFX luân phiên (tối đa 3 tiếng cùng
+///   lúc), `coin` cách nhau ≥ 70 ms, `tap` ≥ 40 ms; âm «Lớn» phát thì
+///   dừng `coin` đang ngân.
+/// - Ducking: âm «Lớn» phát → nhạc xuống 0,05 trong 300 ms, giữ suốt
+///   âm đó, lên lại 0,15 trong 800 ms.
+/// - Nhạc nền + sóng chỉ ở bản đồ/màn đảo: vào màn Học/câu hỏi thì
+///   tắt dần 400 ms, quay ra bật dần 800 ms. App xuống nền thì dừng,
+///   mở lại thì tiếp tục.
+
+/// File tiếng đúng cho câu đúng liên tiếp thứ [combo] (1-based).
+String correctFileForCombo(int combo) {
+  final n = combo < 1 ? 1 : (combo > 6 ? 6 : combo);
+  return 'correct_$n.ogg';
+}
+
+/// Chống chồng tiếng: đủ khoảng cách tối thiểu mới phát tiếp.
+bool gapOk(int lastPlayedMs, int nowMs, int minGapMs) =>
+    nowMs - lastPlayedMs >= minGapMs;
+
 class SoundService with WidgetsBindingObserver {
   SoundService()
-      : _player = AudioPlayer(),
+      : _sfx = [AudioPlayer(), AudioPlayer(), AudioPlayer()],
         _waves = AudioPlayer(),
         _music = AudioPlayer() {
-    _player.setPlayerMode(PlayerMode.lowLatency);
+    for (final p in _sfx) {
+      p.setPlayerMode(PlayerMode.lowLatency);
+    }
     WidgetsBinding.instance.addObserver(this);
     _preload();
   }
 
-  final AudioPlayer _player;
+  final List<AudioPlayer> _sfx;
   final AudioPlayer _waves;
   final AudioPlayer _music;
+  int _nextSfx = 0;
+  int _coinPlayer = -1;
   bool _enabled = true;
   bool _musicEnabled = true;
   bool _musicWanted = false;
   bool _wavesWanted = false;
+
+  /// Âm lượng nhạc nền (mặc định 0,15 — thanh trượt ở màn Thử âm
+  /// thanh chỉnh trực tiếp biến này).
+  double musicBaseVolume = 0.15;
+
+  /// Âm lượng nhạc hiện tại (tự theo dõi vì audioplayers không có
+  /// getVolume) — điểm bắt đầu cho mọi lần fade.
+  double _musicVolume = 0.15;
+  static const _wavesVolume = 0.25;
+  static const _duckVolume = 0.05;
+
+  Timer? _fadeTimer;
+  Timer? _duckTimer;
+  final Map<String, int> _lastPlayedMs = {};
+
+  // Độ dài (ms) các âm «Lớn» — để giữ ducking suốt âm.
+  static const _bigDurationsMs = {
+    'chest.ogg': 2600,
+    'badge.ogg': 2500,
+    'boss_defeat.ogg': 2770,
+    'unlock.ogg': 2170,
+    'bottle.ogg': 1900,
+  };
 
   bool get enabled => _enabled;
 
@@ -47,13 +96,19 @@ class SoundService with WidgetsBindingObserver {
   }
 
   static const _sfxFiles = [
-    'correct.ogg',
-    'wrong.ogg',
     'tap.ogg',
+    'correct.ogg',
+    'correct_1.ogg',
+    'correct_2.ogg',
+    'correct_3.ogg',
+    'correct_4.ogg',
+    'correct_5.ogg',
+    'correct_6.ogg',
+    'wrong.ogg',
     'combo.ogg',
-    'chest.ogg',
-    'star.ogg',
     'coin.ogg',
+    'star.ogg',
+    'chest.ogg',
     'buy.ogg',
     'unlock.ogg',
     'quest_done.ogg',
@@ -61,6 +116,37 @@ class SoundService with WidgetsBindingObserver {
     'badge.ogg',
     'boss_hit.ogg',
     'boss_defeat.ogg',
+    'fish_catch.ogg',
+    'cannon.ogg',
+    'barrel_pop.ogg',
+  ];
+
+  /// Danh sách file cho màn Thử âm thanh (tên, độ dài giây đã đo).
+  static const soundCatalog = <(String, double)>[
+    ('tap', 0.12),
+    ('correct_1', 0.78),
+    ('correct_2', 0.77),
+    ('correct_3', 0.79),
+    ('correct_4', 0.81),
+    ('correct_5', 0.80),
+    ('correct_6', 0.78),
+    ('wrong', 0.38),
+    ('combo', 1.43),
+    ('coin', 0.65),
+    ('star', 1.65),
+    ('chest', 2.60),
+    ('buy', 0.90),
+    ('unlock', 2.17),
+    ('quest_done', 1.21),
+    ('bottle', 1.90),
+    ('badge', 2.50),
+    ('boss_hit', 0.24),
+    ('boss_defeat', 2.77),
+    ('fish_catch', 0.55),
+    ('cannon', 0.50),
+    ('barrel_pop', 0.55),
+    ('waves', 12.0),
+    ('music_sea', 45.7),
   ];
 
   Future<void> _preload() async {
@@ -75,28 +161,76 @@ class SoundService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _play(String file, {double rate = 1.0}) async {
+  int _nowMs() => DateTime.now().millisecondsSinceEpoch;
+
+  Future<void> _play(String file, {int minGapMs = 0}) async {
     if (!_enabled) return;
+    final now = _nowMs();
+    if (minGapMs > 0 &&
+        !gapOk(_lastPlayedMs[file] ?? -1000000, now, minGapMs)) {
+      return;
+    }
+    _lastPlayedMs[file] = now;
+    final idx = _nextSfx;
+    _nextSfx = (_nextSfx + 1) % _sfx.length;
+    if (file == 'coin.ogg') _coinPlayer = idx;
     try {
-      await _player.setPlaybackRate(rate);
-      await _player.play(AssetSource('sounds/$file'));
+      await _sfx[idx].play(AssetSource('sounds/$file'));
     } catch (_) {
       // Bỏ qua lỗi âm thanh.
     }
+    final bigMs = _bigDurationsMs[file];
+    if (bigMs != null) {
+      _stopCoin();
+      _duck(bigMs);
+    }
   }
 
-  /// Âm đúng tăng tông theo chuỗi đúng liên tiếp (combo).
-  Future<void> playCorrect({int combo = 0}) {
-    final rate = 1.0 + 0.05 * (combo > 6 ? 6 : combo);
-    return _play('correct.ogg', rate: rate);
+  void _stopCoin() {
+    if (_coinPlayer >= 0) {
+      _sfx[_coinPlayer].stop().catchError((_) => null);
+      _coinPlayer = -1;
+    }
   }
+
+  /// Hạ nhạc xuống 0,05 trong 300 ms, giữ [holdMs], lên lại trong 800 ms.
+  void _duck(int holdMs) {
+    if (!_musicWanted || !_musicEnabled) return;
+    _duckTimer?.cancel();
+    _fadeMusicTo(_duckVolume, 300);
+    _duckTimer = Timer(Duration(milliseconds: holdMs), () {
+      _fadeMusicTo(musicBaseVolume, 800);
+    });
+  }
+
+  void _fadeMusicTo(double target, int ms) {
+    _fadeTimer?.cancel();
+    final steps = (ms / 40).ceil();
+    var step = 0;
+    final start = _musicVolume;
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 40), (t) async {
+      try {
+        step++;
+        final v = start + (target - start) * (step / steps);
+        _musicVolume = v.clamp(0.0, 1.0);
+        await _music.setVolume(_musicVolume);
+        if (step >= steps) t.cancel();
+      } catch (_) {
+        t.cancel();
+      }
+    });
+  }
+
+  /// Tiếng đúng theo thang combo: câu đúng liên tiếp thứ [combo].
+  Future<void> playCorrect({int combo = 1}) =>
+      _play(correctFileForCombo(combo));
 
   Future<void> playWrong() => _play('wrong.ogg');
-  Future<void> playTap() => _play('tap.ogg');
+  Future<void> playTap() => _play('tap.ogg', minGapMs: 40);
   Future<void> playCombo() => _play('combo.ogg');
   Future<void> playChest() => _play('chest.ogg');
   Future<void> playStar() => _play('star.ogg');
-  Future<void> playCoin() => _play('coin.ogg');
+  Future<void> playCoin() => _play('coin.ogg', minGapMs: 70);
   Future<void> playBuy() => _play('buy.ogg');
   Future<void> playUnlock() => _play('unlock.ogg');
   Future<void> playQuestDone() => _play('quest_done.ogg');
@@ -104,6 +238,12 @@ class SoundService with WidgetsBindingObserver {
   Future<void> playBadge() => _play('badge.ogg');
   Future<void> playBossHit() => _play('boss_hit.ogg');
   Future<void> playBossDefeat() => _play('boss_defeat.ogg');
+  Future<void> playFishCatch() => _play('fish_catch.ogg');
+  Future<void> playCannon() => _play('cannon.ogg');
+  Future<void> playBarrelPop() => _play('barrel_pop.ogg');
+
+  /// Phát một file bất kỳ theo tên (màn Thử âm thanh).
+  Future<void> playNamed(String name) => _play('$name.ogg');
 
   /// Sóng biển nền: vòng lặp nhẹ ở bản đồ.
   Future<void> startWaves() async {
@@ -111,7 +251,7 @@ class SoundService with WidgetsBindingObserver {
     if (!_enabled) return;
     try {
       await _waves.setReleaseMode(ReleaseMode.loop);
-      await _waves.setVolume(0.25);
+      await _waves.setVolume(_wavesVolume);
       await _waves.play(AssetSource('sounds/waves.ogg'));
     } catch (_) {
       // Bỏ qua lỗi âm thanh.
@@ -133,7 +273,8 @@ class SoundService with WidgetsBindingObserver {
     if (!_enabled || !_musicEnabled) return;
     try {
       await _music.setReleaseMode(ReleaseMode.loop);
-      await _music.setVolume(0.15);
+      _musicVolume = musicBaseVolume;
+      await _music.setVolume(_musicVolume);
       await _music.play(AssetSource('sounds/music_sea.ogg'));
     } catch (_) {
       // Bỏ qua lỗi âm thanh.
@@ -149,29 +290,40 @@ class SoundService with WidgetsBindingObserver {
     }
   }
 
-  /// Tạm dừng nhạc + sóng khi vào màn Học/câu hỏi (giữ vị trí phát).
-  /// Dùng pause/resume thay vì stop/play: play lại sau stop trên
-  /// một số máy Android không phát lại được. Nhạc nền chỉ phát ở
-  /// bản đồ + màn đảo, các màn học/luyện thì tắt.
+  /// Vào màn Học/câu hỏi: tắt dần nhạc + sóng trong 400 ms rồi dừng.
   Future<void> pauseAmbience() async {
+    _duckTimer?.cancel();
+    _fadeMusicTo(0, 400);
     try {
-      await _music.pause();
-      await _waves.pause();
-    } catch (_) {
-      // Bỏ qua lỗi âm thanh.
-    }
+      await _waves.setVolume(0);
+    } catch (_) {}
+    Timer(const Duration(milliseconds: 420), () async {
+      try {
+        await _music.pause();
+        await _waves.pause();
+      } catch (_) {
+        // Bỏ qua lỗi âm thanh.
+      }
+    });
   }
 
-  /// Phát tiếp nhạc + sóng sau khi rời màn Học/câu hỏi.
+  /// Quay ra bản đồ/màn đảo: phát tiếp, bật dần trong 800 ms.
   Future<void> resumeAmbience() async {
     if (!_enabled) return;
     try {
-      if (_wavesWanted && _waves.state == PlayerState.paused) {
-        await _waves.resume();
+      if (_wavesWanted) {
+        if (_waves.state == PlayerState.paused) {
+          await _waves.setVolume(0);
+          await _waves.resume();
+        }
+        await _waves.setVolume(_wavesVolume);
       }
       if (!_musicWanted || !_musicEnabled) return;
       if (_music.state == PlayerState.paused) {
+        _musicVolume = 0;
+        await _music.setVolume(0);
         await _music.resume();
+        _fadeMusicTo(musicBaseVolume, 800);
       } else if (_music.state != PlayerState.playing) {
         await startMusic();
       }
@@ -195,7 +347,11 @@ class SoundService with WidgetsBindingObserver {
 
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _player.dispose();
+    _fadeTimer?.cancel();
+    _duckTimer?.cancel();
+    for (final p in _sfx) {
+      p.dispose();
+    }
     _waves.dispose();
     _music.dispose();
   }

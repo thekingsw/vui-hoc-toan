@@ -5,6 +5,7 @@ import '../providers/app_providers.dart';
 import '../services/data_update_service.dart';
 import '../services/review_logic.dart';
 import '../theme/game_theme.dart';
+import 'sound_test_screen.dart';
 
 /// Góc phụ huynh tối giản (MVP):
 /// - Khóa PIN 4 số (mặc định 1234, đổi được ngay trong màn này).
@@ -196,6 +197,17 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                   ref.read(hapticsOnProvider.notifier).state = value;
                   await db.setHapticsEnabled(value);
                 },
+              ),
+              ListTile(
+                title: const Text('Thử âm thanh',
+                    style: TextStyle(fontSize: 18)),
+                subtitle: const Text(
+                    'Nghe trước cả bộ âm thanh và chỉnh âm lượng nhạc nền'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => const SoundTestScreen()),
+                ),
               ),
               const Divider(),
               ListTile(
