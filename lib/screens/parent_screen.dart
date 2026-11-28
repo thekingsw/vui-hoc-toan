@@ -38,7 +38,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
   Future<void> _checkDataUpdate() async {
     setState(() => _checkingData = true);
     final messenger = ScaffoldMessenger.of(context);
-    final result = await checkAndUpdateData();
+    final result =
+        await checkAndUpdateData(null, ref.read(databaseProvider));
     if (!mounted) return;
     setState(() {
       _checkingData = false;

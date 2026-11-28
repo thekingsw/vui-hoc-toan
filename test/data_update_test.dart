@@ -57,6 +57,44 @@ void main() {
       });
       expect(m!.islands.keys, ['c']);
     });
+
+    test('có trường messages (F3) thì đọc được', () {
+      final m = parseDataManifest({
+        'data_version': 9,
+        'schema_version': 1,
+        'islands': [
+          {'island_id': 'a', 'file': 'islands/a.json', 'version': 1},
+        ],
+        'messages': {'file': 'messages.json', 'version': 3, 'sha256': 'abc'},
+      });
+      expect(m, isNotNull);
+      expect(m!.messages?.file, 'messages.json');
+      expect(m.messages?.version, 3);
+      expect(m.messages?.sha256, 'abc');
+    });
+
+    test('không có trường messages thì null, manifest vẫn đọc được', () {
+      final m = parseDataManifest({
+        'data_version': 9,
+        'islands': [
+          {'island_id': 'a', 'file': 'islands/a.json', 'version': 1},
+        ],
+      });
+      expect(m, isNotNull);
+      expect(m!.messages, isNull);
+    });
+
+    test('messages thiếu file thì bỏ qua, không hỏng manifest', () {
+      final m = parseDataManifest({
+        'data_version': 9,
+        'islands': [
+          {'island_id': 'a', 'file': 'islands/a.json', 'version': 1},
+        ],
+        'messages': {'version': 1},
+      });
+      expect(m, isNotNull);
+      expect(m!.messages, isNull);
+    });
   });
 
   group('planDataUpdates', () {

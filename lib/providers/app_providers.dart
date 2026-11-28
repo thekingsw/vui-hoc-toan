@@ -63,6 +63,19 @@ final streakProvider = FutureProvider<StreakState>((ref) async {
   return ref.read(questServiceProvider).streakState();
 });
 
+/// Mọi thư của ba, mới nhất trước (F3).
+final bottleMessagesProvider =
+    FutureProvider<List<Map<String, Object?>>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.read(databaseProvider).bottleMessages();
+});
+
+/// Số thư chưa mở (F3) — cho chai trên bản đồ + chấm đỏ.
+final unopenedBottleProvider = FutureProvider<int>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.read(databaseProvider).unopenedBottleCount();
+});
+
 /// Thuyền cần chạy sang đảo mới khi về bản đồ (sau lần đầu mở đảo).
 /// Giá trị là id đảo đích; bản đồ chạy xong thì xóa về null.
 final pendingSailProvider = StateProvider<String?>((ref) => null);

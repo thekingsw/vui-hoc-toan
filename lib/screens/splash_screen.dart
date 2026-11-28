@@ -43,7 +43,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       await ref.read(islandsProvider.future);
       // Kiểm tra bài học mới ở nền, không chặn vào app. Có bản mới thì
       // nạp lại dữ liệu và báo ở màn hình chính.
-      checkAndUpdateData().then((result) {
+      checkAndUpdateData(null, ref.read(databaseProvider)).then((result) {
+        if (result.newBottleMessages > 0) {
+          ref.read(progressRefreshProvider.notifier).state++;
+        }
         if (!result.hasUpdates) return;
         ref.invalidate(islandsProvider);
         ref.read(dataUpdateNoticeProvider.notifier).state =

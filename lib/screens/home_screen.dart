@@ -16,6 +16,7 @@ import '../services/quest_logic.dart';
 import '../services/review_logic.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
+import '../widgets/bottle_widget.dart';
 import '../widgets/home_dock.dart';
 import '../widgets/home_hud.dart';
 import '../widgets/more_menu.dart';
@@ -24,6 +25,7 @@ import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
 import '../widgets/streak_milestone_dialog.dart';
 import 'island_screen.dart';
+import 'mailbox_screen.dart';
 import 'review_screen.dart';
 
 /// Home: bản đồ biển cuộn dọc (SPEC giao diện mục 3).
@@ -102,6 +104,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ),
       builder: (_) => const QuestSheet(),
     );
+  }
+
+  /// Chạm chai thư (F3): có thư chưa mở thì mở thư cũ nhất chưa mở,
+  /// không thì vào Hộp thư đọc lại.
+  Future<void> _onBottleTap(BuildContext ctx) async {
+    ref.read(soundServiceProvider).playTap();
+    final rows = await ref.read(databaseProvider).bottleMessages();
+    if (!ctx.mounted) return;
+    final unopened = rows.where((r) => r['opened_at'] == null).toList();
+    if (unopened.isNotEmpty) {
+      await openLetter(ctx, ref, unopened.last);
+    } else {
+      await Navigator.of(ctx).push(
+        MaterialPageRoute(builder: (_) => const MailboxScreen()),
+      );
+    }
   }
 
   void _openMore() {
@@ -281,6 +299,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         final streak = ref.watch(streakProvider).valueOrNull;
         final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
         final hasClaimable = quests.any((q) => q.claimable);
+        final hasUnopenedBottle =
+            (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
 
         return Stack(
           children: [
@@ -389,7 +409,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               left: 0,
               right: 0,
               child: HomeDock(
-                dots: {DockSlot.quests: hasClaimable},
+                dots: {
+                  DockSlot.quests: hasClaimable,
+                  DockSlot.more: hasUnopenedBottle,
+                },
                 visibleSlots: const [
                   DockSlot.map,
                   DockSlot.quests,
@@ -397,6 +420,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   DockSlot.more,
                 ],
                 onSelect: _onDockSelect,
+              ),
+            ),
+            Positioned(
+              right: 24,
+              bottom: dockHeight + 16,
+              child: BottleWidget(
+                hasUnopened: hasUnopenedBottle,
+                onTap: () => _onBottleTap(context),
               ),
             ),
             if (_speech != null)

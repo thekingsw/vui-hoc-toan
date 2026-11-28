@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/app_providers.dart';
 import '../screens/exam_screen.dart';
+import '../screens/mailbox_screen.dart';
 import '../screens/parent_screen.dart';
 import '../theme/game_theme.dart';
 
@@ -39,6 +40,18 @@ final kMoreItems = <MoreItem>[
       Navigator.of(context).pop();
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const ExamScreen()),
+      );
+    },
+  ),
+  MoreItem(
+    id: 'mailbox',
+    icon: Icons.mail_outline,
+    label: 'Hộp thư',
+    hasDot: (ref) => (ref.watch(unopenedBottleProvider).value ?? 0) > 0,
+    onTap: (context, ref) {
+      Navigator.of(context).pop();
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const MailboxScreen()),
       );
     },
   ),

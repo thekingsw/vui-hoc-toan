@@ -60,7 +60,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -134,6 +134,10 @@ class AppDatabase {
         // v10: F2 — nhiệm vụ ngày + chuỗi ngày.
         if (oldVersion < 10) {
           await _createQuestTables(db);
+        }
+        // v11: F3 — chai thư từ ba.
+        if (oldVersion < 11) {
+          await _createBottleTable(db);
         }
       },
       onCreate: (db, version) async {
@@ -228,9 +232,23 @@ class AppDatabase {
         });
         await _createContentTables(db);
         await _createQuestTables(db);
+        await _createBottleTable(db);
       },
     );
     return database;
+  }
+
+  /// Bảng chai thư (v11, F3). Không bị xóa khi resetProgress.
+  static Future<void> _createBottleTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bottle_messages(
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        coins INTEGER NOT NULL DEFAULT 0,
+        received_at INTEGER NOT NULL,
+        opened_at INTEGER,
+        claimed INTEGER NOT NULL DEFAULT 0
+      )''');
   }
 
   /// Bảng nhiệm vụ ngày + chuỗi ngày (v10, F2).
@@ -913,6 +931,75 @@ class AppDatabase {
       'shields = excluded.shields, run_start = excluded.run_start',
       [current, best, lastActive, shields, runStart],
     );
+  }
+
+  // --- Chai thư từ ba (F3) ---
+
+  Future<Set<String>> bottleIds() async {
+    final d = await db;
+    final rows = await d.query('bottle_messages', columns: ['id']);
+    return rows.map((r) => r['id'] as String).toSet();
+  }
+
+  /// Số thư đã nhận trong khoảng [fromMs, toMs).
+  Future<int> bottlesReceivedBetween(int fromMs, int toMs) async {
+    final d = await db;
+    final rows = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM bottle_messages '
+      'WHERE received_at >= ? AND received_at < ?',
+      [fromMs, toMs],
+    );
+    return (rows.first['c'] as int?) ?? 0;
+  }
+
+  Future<void> insertBottleMessage(
+      String id, String text, int coins, int receivedAtMs) async {
+    final d = await db;
+    await d.rawInsert(
+      'INSERT OR IGNORE INTO bottle_messages(id, text, coins, received_at) '
+      'VALUES(?, ?, ?, ?)',
+      [id, text, coins, receivedAtMs],
+    );
+  }
+
+  /// Mọi thư, mới nhất trước.
+  Future<List<Map<String, Object?>>> bottleMessages() async {
+    final d = await db;
+    return d.query('bottle_messages', orderBy: 'received_at DESC');
+  }
+
+  Future<int> unopenedBottleCount() async {
+    final d = await db;
+    final rows = await d.rawQuery(
+        'SELECT COUNT(*) AS c FROM bottle_messages WHERE opened_at IS NULL');
+    return (rows.first['c'] as int?) ?? 0;
+  }
+
+  /// Mở thư lần đầu: ghi opened_at và nhận xu (nếu có) đúng 1 lần.
+  /// Trả về số xu vừa nhận (0 nếu đã mở/đã nhận trước đó).
+  Future<int> openBottleMessage(String id) async {
+    final d = await db;
+    final rows = await d.query('bottle_messages',
+        where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return 0;
+    final row = rows.first;
+    if (row['opened_at'] == null) {
+      await d.update(
+        'bottle_messages',
+        {'opened_at': DateTime.now().millisecondsSinceEpoch},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    final coins = (row['coins'] as int?) ?? 0;
+    final claimed = ((row['claimed'] as int?) ?? 0) == 1;
+    if (coins > 0 && !claimed) {
+      final got = await claimReward('bottle:$id', coins);
+      await d.update('bottle_messages', {'claimed': 1},
+          where: 'id = ?', whereArgs: [id]);
+      return got ? coins : 0;
+    }
+    return 0;
   }
 
   // --- Reset ---

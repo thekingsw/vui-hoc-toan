@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'content_store.dart';
+import 'database_service.dart';
+import 'message_logic.dart';
+import 'quest_logic.dart' show todayString;
 import 'validator.dart';
 
 /// Đồng bộ nội dung bài học từ app Soạn bài trên máy 92 (qua Tailscale).
@@ -38,12 +41,21 @@ class IslandDataEntry {
   final String sha256;
 }
 
+class MessagesEntry {
+  const MessagesEntry({required this.file, this.version = 0, this.sha256 = ''});
+
+  final String file;
+  final int version;
+  final String sha256;
+}
+
 class DataManifest {
   const DataManifest({
     required this.version,
     required this.schemaVersion,
     required this.minAppVersion,
     required this.islands,
+    this.messages,
   });
 
   /// Phiên bản chung của bộ dữ liệu (data_version, hiển thị cho phụ huynh).
@@ -57,6 +69,9 @@ class DataManifest {
 
   /// island_id -> thông tin file.
   final Map<String, IslandDataEntry> islands;
+
+  /// File thư của ba (F3, tùy chọn — bản cũ bỏ qua).
+  final MessagesEntry? messages;
 }
 
 /// Đọc manifest JSON (định dạng app Soạn bài); trả về null nếu cấu trúc lạ.
@@ -88,11 +103,26 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
     );
   }
   final schemaRaw = json['schema_version'];
+  MessagesEntry? messages;
+  final msgRaw = json['messages'];
+  if (msgRaw is Map) {
+    final m = Map<String, dynamic>.from(msgRaw);
+    final file = m['file'] as String?;
+    if (file != null && file.isNotEmpty) {
+      final vRaw = m['version'];
+      messages = MessagesEntry(
+        file: file,
+        version: vRaw is num ? vRaw.toInt() : 0,
+        sha256: m['sha256'] as String? ?? '',
+      );
+    }
+  }
   return DataManifest(
     version: version,
     schemaVersion: schemaRaw is num ? schemaRaw.toInt() : 1,
     minAppVersion: json['min_app_version'] as String? ?? '',
     islands: islands,
+    messages: messages,
   );
 }
 
@@ -133,6 +163,7 @@ class DataUpdateResult {
     required this.updatedIslands,
     required this.errors,
     required this.currentVersion,
+    this.newBottleMessages = 0,
   });
 
   /// Các đảo vừa tải bản mới thành công.
@@ -144,6 +175,9 @@ class DataUpdateResult {
   /// Phiên bản dữ liệu hiện tại trên máy sau khi kiểm tra.
   final int currentVersion;
 
+  /// Số thư mới vừa nhận trong lần kiểm tra này (F3).
+  final int newBottleMessages;
+
   bool get hasUpdates => updatedIslands.isNotEmpty;
 }
 
@@ -154,7 +188,9 @@ Future<int> currentDataVersion([ContentStore? store]) async {
 
 /// Kiểm tra và tải nội dung bài học mới từ máy 92. Mọi lỗi đều được ghi
 /// vào [DataUpdateResult.errors] thay vì ném ra ngoài, để app chạy tiếp.
-Future<DataUpdateResult> checkAndUpdateData([ContentStore? store]) async {
+/// Nếu có [appDb] thì tải luôn thư của ba (F3) trong cùng lần kiểm tra.
+Future<DataUpdateResult> checkAndUpdateData(
+    [ContentStore? store, AppDatabase? appDb]) async {
   final contentStore = store ?? ContentStore();
   final errors = <String>[];
   final updated = <String>[];
@@ -259,9 +295,55 @@ Future<DataUpdateResult> checkAndUpdateData([ContentStore? store]) async {
     await contentStore.setDataVersion(remote.version);
   }
 
+  var newBottles = 0;
+  if (appDb != null && remote.messages != null) {
+    newBottles = await _fetchBottleMessages(appDb, remote.messages!, errors);
+  }
+
   return DataUpdateResult(
     updatedIslands: updated,
     errors: errors,
     currentVersion: currentVersion,
+    newBottleMessages: newBottles,
   );
+}
+
+/// Tải messages.json, kiểm sha256, phát thư mới (trần 3/ngày, không
+/// phát lại thư cũ). Lỗi mạng im lặng — trả về số thư mới nhận.
+Future<int> _fetchBottleMessages(
+    AppDatabase db, MessagesEntry entry, List<String> errors) async {
+  try {
+    final resp = await http
+        .get(Uri.parse('$contentBaseUrl${entry.file}'),
+            headers: const {'User-Agent': 'toan-lop-5-app'})
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) return 0;
+    if (entry.sha256.isNotEmpty &&
+        sha256.convert(resp.bodyBytes).toString() != entry.sha256) {
+      errors.add('Thư của ba: file tải về bị hỏng (sai mã kiểm tra).');
+      return 0;
+    }
+    final json = jsonDecode(utf8.decode(resp.bodyBytes));
+    final parsed = parseMessages(json);
+    if (parsed.isEmpty) return 0;
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final receivedToday = await db.bottlesReceivedBetween(
+      startOfDay.millisecondsSinceEpoch,
+      startOfDay.add(const Duration(days: 1)).millisecondsSinceEpoch,
+    );
+    final fresh = pickNewMessages(
+      parsed: parsed,
+      existingIds: await db.bottleIds(),
+      receivedToday: receivedToday,
+      today: todayString(now),
+    );
+    for (final m in fresh) {
+      await db.insertBottleMessage(
+          m.id, m.text, m.coins, now.millisecondsSinceEpoch);
+    }
+    return fresh.length;
+  } catch (_) {
+    return 0;
+  }
 }

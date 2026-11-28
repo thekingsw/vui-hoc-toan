@@ -2,8 +2,10 @@
 // Bắt lỗi «RenderFlex overflowed» ở nhiều cỡ màn hình và cỡ chữ.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/widgets/bottle_widget.dart';
 import 'package:toan_lop_5/widgets/home_dock.dart';
 import 'package:toan_lop_5/widgets/home_hud.dart';
+import 'package:toan_lop_5/widgets/letter_dialog.dart';
 
 const _sizes = <String, Size>{
   'nhỏ 320x568': Size(320, 568),
@@ -109,6 +111,26 @@ void main() {
         ],
         onSelect: (_) {},
       ),
+    ),
+  );
+
+  // Chai thư (F3) có thư chưa mở.
+  layoutCases(
+    'BottleWidget',
+    () => Align(
+      alignment: Alignment.bottomRight,
+      child: BottleWidget(hasUnopened: true, onTap: () {}),
+    ),
+  );
+
+  // Tờ thư (F3) với thư dài nhất 200 ký tự + xu.
+  layoutCases(
+    'LetterDialog',
+    () => LetterDialog(
+      text: 'Ba tự hào về con lắm! ' * 9,
+      dateLabel: '29/11/2026',
+      coins: 50,
+      onClose: () {},
     ),
   );
 }
