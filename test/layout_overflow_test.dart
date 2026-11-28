@@ -2,6 +2,9 @@
 // Bắt lỗi «RenderFlex overflowed» ở nhiều cỡ màn hình và cỡ chữ.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/services/badge_service.dart';
+import 'package:toan_lop_5/widgets/badge_award_dialog.dart';
+import 'package:toan_lop_5/widgets/badge_frame.dart';
 import 'package:toan_lop_5/widgets/bottle_widget.dart';
 import 'package:toan_lop_5/widgets/home_dock.dart';
 import 'package:toan_lop_5/widgets/home_hud.dart';
@@ -133,4 +136,35 @@ void main() {
       onClose: () {},
     ),
   );
+
+  // Khung huy hiệu (F4) các bậc + chưa đạt.
+  layoutCases(
+    'BadgeFrame',
+    () => const Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        BadgeFrame(icon: 'pie_chart', tier: 3, earned: true),
+        BadgeFrame(icon: 'calculate', tier: 1, earned: true),
+        BadgeFrame(icon: 'star', tier: 0, earned: false),
+      ],
+    ),
+  );
+
+  // Dialog nhận huy hiệu (F4) tên dài.
+  layoutCases(
+    'BadgeAwardDialog',
+    () => const BadgeAwardDialog(
+      award: BadgeAward(
+        badgeId: 'skill:phan_so:3',
+        title: 'Thợ săn phân số',
+        subtitle: 'Bậc Vàng · Phân số',
+        icon: 'pie_chart',
+        coins: 40,
+        tier: 3,
+      ),
+      onClose: _noop,
+    ),
+  );
 }
+
+void _noop() {}

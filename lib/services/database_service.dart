@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'review_logic.dart';
+import 'skill_logic.dart';
 
 /// Lưu trữ sqflite — bám bảng mục 7 của SPEC (bản đã sửa):
 /// - progress(island_id, lesson_id, practice_done, last_played):
@@ -60,7 +61,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 11,
+      version: 12,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -138,6 +139,10 @@ class AppDatabase {
         // v11: F3 — chai thư từ ba.
         if (oldVersion < 11) {
           await _createBottleTable(db);
+        }
+        // v12: F4 — huy hiệu theo kỹ năng.
+        if (oldVersion < 12) {
+          await _createBadgeTables(db);
         }
       },
       onCreate: (db, version) async {
@@ -233,9 +238,31 @@ class AppDatabase {
         await _createContentTables(db);
         await _createQuestTables(db);
         await _createBottleTable(db);
+        await _createBadgeTables(db);
       },
     );
     return database;
+  }
+
+  /// Bảng huy hiệu (v12, F4).
+  static Future<void> _createBadgeTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS skill_window(
+        skill TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        ok INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS badges(
+        badge_id TEXT PRIMARY KEY,
+        earned_at INTEGER NOT NULL,
+        seen INTEGER NOT NULL DEFAULT 0
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS badge_counters(
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL DEFAULT 0
+      )''');
   }
 
   /// Bảng chai thư (v11, F3). Không bị xóa khi resetProgress.
@@ -548,6 +575,16 @@ class AppDatabase {
         'last_at = excluded.last_at',
         [skill, correct ? 1 : 0, correct ? 0 : 1, now],
       );
+      // F4: cửa sổ 20 câu gần nhất theo kỹ năng chuẩn hóa.
+      final skillId = skillForTag(skill);
+      await d.insert('skill_window',
+          {'skill': skillId, 'at': now, 'ok': correct ? 1 : 0});
+      await d.rawDelete(
+        'DELETE FROM skill_window WHERE skill = ? AND rowid NOT IN '
+        '(SELECT rowid FROM skill_window WHERE skill = ? '
+        'ORDER BY at DESC, rowid DESC LIMIT 20)',
+        [skillId, skillId],
+      );
     }
 
     // Hộp ôn Leitner.
@@ -577,6 +614,12 @@ class AppDatabase {
       if (nb == 0) {
         await d.delete('review_box',
             where: 'question_id = ?', whereArgs: [questionId]);
+        // F4: đếm câu tốt nghiệp hộp ôn cho huy hiệu «Trí nhớ cá voi».
+        await d.rawInsert(
+          'INSERT INTO badge_counters(key, value) VALUES(?, 1) '
+          'ON CONFLICT(key) DO UPDATE SET value = value + 1',
+          ['graduated'],
+        );
       } else {
         await d.update(
           'review_box',
@@ -1002,6 +1045,69 @@ class AppDatabase {
     return 0;
   }
 
+  // --- Huy hiệu (F4) ---
+
+  /// Cửa sổ 20 câu gần nhất theo kỹ năng: skill -> [(atMs, ok)] cũ→mới.
+  Future<Map<String, List<(int, bool)>>> skillWindows() async {
+    final d = await db;
+    final rows = await d.query('skill_window', orderBy: 'at ASC, rowid ASC');
+    final out = <String, List<(int, bool)>>{};
+    for (final r in rows) {
+      out.putIfAbsent(r['skill'] as String, () => []).add((
+        (r['at'] as int?) ?? 0,
+        ((r['ok'] as int?) ?? 0) == 1,
+      ));
+    }
+    return out;
+  }
+
+  Future<Set<String>> earnedBadgeIds() async {
+    final d = await db;
+    final rows = await d.query('badges', columns: ['badge_id']);
+    return rows.map((r) => r['badge_id'] as String).toSet();
+  }
+
+  Future<List<Map<String, Object?>>> badges() async {
+    final d = await db;
+    return d.query('badges', orderBy: 'earned_at DESC');
+  }
+
+  /// Cấp huy hiệu idempotent: trả true nếu mới cấp (lúc đó mới thưởng xu).
+  Future<bool> awardBadge(String badgeId) async {
+    final d = await db;
+    final n = await d.rawInsert(
+      'INSERT OR IGNORE INTO badges(badge_id, earned_at) VALUES(?, ?)',
+      [badgeId, DateTime.now().millisecondsSinceEpoch],
+    );
+    return n > 0;
+  }
+
+  Future<void> markBadgesSeen() async {
+    final d = await db;
+    await d.update('badges', {'seen': 1});
+  }
+
+  Future<int> unseenBadgeCount() async {
+    final d = await db;
+    final rows = await d
+        .rawQuery('SELECT COUNT(*) AS c FROM badges WHERE seen = 0');
+    return (rows.first['c'] as int?) ?? 0;
+  }
+
+  Future<int> badgeCounter(String key) async {
+    final d = await db;
+    final rows = await d.query('badge_counters',
+        where: 'key = ?', whereArgs: [key], limit: 1);
+    if (rows.isEmpty) return 0;
+    return (rows.first['value'] as int?) ?? 0;
+  }
+
+  /// Nhật ký trả lời theo thứ tự thời gian (cho detectComeback).
+  Future<List<Map<String, Object?>>> answerHistory() async {
+    final d = await db;
+    return d.query('answer_log', orderBy: 'answered_at ASC, id ASC');
+  }
+
   // --- Reset ---
   Future<void> resetProgress() async {
     final d = await db;
@@ -1015,6 +1121,9 @@ class AppDatabase {
     await d.delete('daily_activity');
     await d.delete('daily_quest');
     await d.delete('streak_state');
+    await d.delete('skill_window');
+    await d.delete('badges');
+    await d.delete('badge_counters');
     await d.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
     await d.update('profile', {'coins': 0}, where: 'id = 1');
     await d.insert('island_progress', {

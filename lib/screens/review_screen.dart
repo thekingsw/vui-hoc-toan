@@ -98,6 +98,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         mode: 'review',
       );
     }
+    await checkBadges(ref);
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =
         correct >= questions.length * 0.6

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../providers/app_providers.dart';
+import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
 import '../services/review_logic.dart';
+import '../services/skill_logic.dart';
 import '../theme/game_theme.dart';
 import 'sound_test_screen.dart';
 
@@ -152,6 +154,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
               const _LearningOverview(),
               const SizedBox(height: 16),
               const _QuestOverview(),
+              const SizedBox(height: 16),
+              const _SkillAccuracyTable(),
               const Divider(),
               SwitchListTile(
                 title: const Text('Âm thanh',
@@ -385,6 +389,98 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
 /// Bảng theo dõi học tập (Đợt B): hoạt động 7 ngày, hộp ôn,
 /// kỹ năng yếu → mạnh, sao từng đảo.
 /// Chuỗi ngày + nhiệm vụ hôm nay (F2) — phụ huynh xem nhanh.
+/// Bảng độ chính xác theo kỹ năng (DESIGN F4.6): cửa sổ 20 câu gần
+/// nhất, kỹ năng yếu nhất gắn nhãn «Cần ôn thêm».
+class _SkillAccuracyTable extends ConsumerWidget {
+  const _SkillAccuracyTable();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final db = ref.watch(databaseProvider);
+    return FutureBuilder(
+      future: Future.wait([
+        ref.read(badgeServiceProvider).skills(),
+        db.skillWindows(),
+      ]),
+      builder: (context, snap) {
+        if (!snap.hasData) return const SizedBox.shrink();
+        final skills = snap.data![0] as Map<String, SkillInfo>;
+        final windows = snap.data![1] as Map<String, List<(int, bool)>>;
+        final rows = <(String, double, int)>[];
+        for (final e in windows.entries) {
+          if (e.value.isEmpty) continue;
+          final correct = e.value.where((x) => x.$2).length;
+          rows.add((e.key, correct / e.value.length, e.value.length));
+        }
+        if (rows.isEmpty) return const SizedBox.shrink();
+        rows.sort((a, b) => a.$2.compareTo(b.$2));
+        final weakest = rows.first.$1;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Độ chính xác theo kỹ năng (20 câu gần nhất)',
+                    style: TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 18)),
+                const SizedBox(height: 12),
+                for (final r in rows) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          skills[r.$1]?.name ?? prettySkillName(r.$1),
+                          style: const TextStyle(fontFamily: 'Nunito'),
+                        ),
+                      ),
+                      if (r.$1 == weakest)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: GameColors.accent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text('Cần ôn thêm',
+                              style: TextStyle(
+                                  fontFamily: 'Nunito',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                        ),
+                      const SizedBox(width: 8),
+                      Text('${(r.$2 * 100).round()}%',
+                          style: const TextStyle(
+                              fontFamily: 'Nunito',
+                              fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  LinearProgressIndicator(
+                    value: r.$2,
+                    minHeight: 10,
+                    borderRadius: BorderRadius.circular(5),
+                    color: r.$2 >= 0.8
+                        ? GameColors.correct
+                        : (r.$2 >= 0.6
+                            ? GameColors.accent
+                            : GameColors.wrongSoft),
+                    backgroundColor: GameColors.fog,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _QuestOverview extends ConsumerWidget {
   const _QuestOverview();
 

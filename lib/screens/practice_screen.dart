@@ -126,6 +126,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       );
       if (practiceClaimed) _coinsEarned += coinPracticeDone;
     }
+    await checkBadges(ref);
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =
         correct >= questions.length * 0.6

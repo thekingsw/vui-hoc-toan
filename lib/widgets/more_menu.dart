@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/app_providers.dart';
+import '../screens/collection_screen.dart';
 import '../screens/exam_screen.dart';
 import '../screens/mailbox_screen.dart';
 import '../screens/parent_screen.dart';
@@ -40,6 +41,18 @@ final kMoreItems = <MoreItem>[
       Navigator.of(context).pop();
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const ExamScreen()),
+      );
+    },
+  ),
+  MoreItem(
+    id: 'collection',
+    icon: Icons.emoji_events_outlined,
+    label: 'Bộ sưu tập',
+    hasDot: (ref) => (ref.watch(unseenBadgeProvider).value ?? 0) > 0,
+    onTap: (context, ref) {
+      Navigator.of(context).pop();
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const CollectionScreen()),
       );
     },
   ),

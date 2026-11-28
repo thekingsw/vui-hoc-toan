@@ -67,6 +67,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       }
       await db.logAnswer(questions[i].id, ok, 'exam');
     }
+    await checkBadges(ref);
     ref.read(progressRefreshProvider.notifier).state++;
     final score = examScore(correct, questions.length);
     ref.read(mascotMoodProvider.notifier).state =

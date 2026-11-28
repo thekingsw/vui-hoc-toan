@@ -128,6 +128,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         }
       }
     }
+    await checkBadges(ref);
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =
         stars >= 2 ? MascotMood.excited : MascotMood.happy;

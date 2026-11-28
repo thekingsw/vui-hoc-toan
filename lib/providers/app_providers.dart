@@ -4,6 +4,7 @@ import '../data/island_catalog.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
+import '../services/badge_service.dart';
 import '../services/database_service.dart';
 import '../services/haptic_service.dart';
 import '../services/quest_logic.dart';
@@ -75,6 +76,32 @@ final unopenedBottleProvider = FutureProvider<int>((ref) async {
   ref.watch(progressRefreshProvider);
   return ref.read(databaseProvider).unopenedBottleCount();
 });
+
+/// Dịch vụ huy hiệu (F4).
+final badgeServiceProvider = Provider<BadgeService>((ref) {
+  return BadgeService(ref.read(databaseProvider));
+});
+
+/// Huy hiệu mới cấp, chờ hiện sau màn kết quả (F4).
+final pendingBadgesProvider = StateProvider<List<BadgeAward>>((ref) => []);
+
+/// Số huy hiệu chưa xem (F4) — chấm đỏ menu «Thêm».
+final unseenBadgeProvider = FutureProvider<int>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.read(databaseProvider).unseenBadgeCount();
+});
+
+/// Kiểm tra + cấp huy hiệu sau một lượt học; huy hiệu mới xếp hàng
+/// chờ hiện ở màn kết quả.
+Future<void> checkBadges(WidgetRef ref) async {
+  final awards = await ref.read(badgeServiceProvider).checkAndAward();
+  if (awards.isNotEmpty) {
+    ref.read(pendingBadgesProvider.notifier).state = [
+      ...ref.read(pendingBadgesProvider),
+      ...awards,
+    ];
+  }
+}
 
 /// Thuyền cần chạy sang đảo mới khi về bản đồ (sau lần đầu mở đảo).
 /// Giá trị là id đảo đích; bản đồ chạy xong thì xóa về null.

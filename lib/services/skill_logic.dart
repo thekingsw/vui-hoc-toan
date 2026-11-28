@@ -1,0 +1,97 @@
+// Chuẩn hóa tag câu hỏi thành kỹ năng chuẩn (SPEC F4).
+// Tag trong dữ liệu không nhất quán (có dấu/không dấu, gạch ngang/
+// gạch dưới) nên phải chuẩn hóa rồi gộp theo từ khóa.
+
+/// Bỏ dấu tiếng Việt, thường hóa, [- ] → _.
+String normalizeTag(String tag) {
+  const groups = <String, String>{
+    'a': 'àáâãạảấầẩẫậắằẳẵặă',
+    'e': 'èéêẹẻẽếềểễệ',
+    'i': 'ìíỉị',
+    'o': 'òóôõọỏốồổỗộơớờởỡợ',
+    'u': 'ùúụủứừửữựư',
+    'y': 'ýỳỵỷỹ',
+    'd': 'đ',
+  };
+  final buf = StringBuffer();
+  for (final ch in tag.trim().toLowerCase().split('')) {
+    var done = false;
+    for (final e in groups.entries) {
+      if (e.value.contains(ch)) {
+        buf.write(e.key);
+        done = true;
+        break;
+      }
+    }
+    if (done) continue;
+    if (ch == '-' || ch == ' ') {
+      buf.write('_');
+    } else if (ch == '²') {
+      buf.write('2');
+    } else if (ch == '³') {
+      buf.write('3');
+    } else {
+      buf.write(ch);
+    }
+  }
+  return buf.toString().replaceAll(RegExp(r'_+'), '_');
+}
+
+/// Tag đã chuẩn hóa → skill_id. Thứ tự kiểm tra quan trọng:
+/// trường hợp cụ thể trước, tổng quát sau.
+String skillForTag(String rawTag) {
+  final t = normalizeTag(rawTag);
+  bool has(String s) => t.contains(s);
+
+  if (has('phan_so_thap_phan') || has('viet_so_do_dang_so_thap_phan')) {
+    return 'so_thap_phan';
+  }
+  if (has('phan_so') || has('hon_so') || has('quy_dong') || has('rut_gon') ||
+      has('tu_so_mau_so') || has('cung_mau_so')) {
+    return 'phan_so';
+  }
+  if (has('thap_phan')) {
+    if (has('cong') || has('tru')) return 'cong_tru_thap_phan';
+    if (has('nhan') || has('chia')) return 'nhan_chia_thap_phan';
+    return 'so_thap_phan';
+  }
+  if (has('nhan_chia_10') || has('nhan_voi_10') || has('chia_cho_10') ||
+      has('nhan_10_100') || has('nhan_voi_0_1') || has('chia_cho_0_1')) {
+    return 'nhan_chia_thap_phan';
+  }
+  if (has('loi_van') || has('hai_buoc') || has('bai_toan_thuc_te')) {
+    return 'toan_loi_van';
+  }
+  if (has('doi_don_vi') || has('don_vi') || t == 'ha' || t == 'km2' ||
+      has('km2_sang') || has('ha_sang') || has('m2_sang') ||
+      has('cm2_sang') || has('dm2_sang')) {
+    return 'doi_don_vi';
+  }
+  if (has('dien_tich') || has('chu_vi')) return 'dien_tich_chu_vi';
+  if (has('bieu_do') || has('thong_ke') || has('xac_suat')) return 'thong_ke';
+  if (has('hinh') || has('duong_tron') || has('ban_kinh') ||
+      has('duong_kinh') || has('goc_vuong') || has('duong_thang')) {
+    return 'hinh_hoc';
+  }
+  if (has('ti_so') || has('phan_tram') || has('ti_le')) return 'ti_so';
+  if (has('the_tich')) return 'the_tich';
+  if (has('thoi_gian') || has('van_toc') || has('quang_duong')) {
+    return 'thoi_gian_van_toc';
+  }
+  if (has('so_tu_nhien') || has('stn') || has('doc_so') || has('viet_so') ||
+      has('gia_tri_chu_so') || has('hang_cua_chu_so') || has('lam_tron') ||
+      has('so_sanh') || has('nhan_biet') || has('thu_tu_thuc_hien') ||
+      has('tinh_nhanh') || has('bieu_thuc') || has('chia_co_du') ||
+      has('tong_theo_hang') || has('loi_hay_gap') || has('on_tap')) {
+    return 'so_tu_nhien';
+  }
+  return t;
+}
+
+/// Tên hiển thị rút từ tag khi kỹ năng chưa có trong skills.json:
+/// bỏ gạch dưới, viết hoa chữ đầu.
+String prettySkillName(String skillId) {
+  final s = skillId.replaceAll('_', ' ').trim();
+  if (s.isEmpty) return skillId;
+  return s[0].toUpperCase() + s.substring(1);
+}

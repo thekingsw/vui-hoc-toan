@@ -301,6 +301,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         final hasClaimable = quests.any((q) => q.claimable);
         final hasUnopenedBottle =
             (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
+        final hasUnseenBadge =
+            (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
 
         return Stack(
           children: [
@@ -411,7 +413,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               child: HomeDock(
                 dots: {
                   DockSlot.quests: hasClaimable,
-                  DockSlot.more: hasUnopenedBottle,
+                  DockSlot.more: hasUnopenedBottle || hasUnseenBadge,
                 },
                 visibleSlots: const [
                   DockSlot.map,

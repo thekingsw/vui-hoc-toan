@@ -6,6 +6,7 @@ import '../game/result/chest_ceremony.dart';
 import '../models/question.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
+import '../widgets/badge_award_dialog.dart';
 import '../widgets/fraction_view.dart';
 import '../widgets/mascot.dart';
 import 'lesson_screen.dart';
@@ -15,7 +16,7 @@ import 'practice_screen.dart';
 /// - Thử thách: nghi thức mở rương + sao, câu sai thành "bản đồ cần ôn"
 ///   kèm nút luyện lại đúng bài.
 /// - Luyện tập: màn ngắn, nút "Luyện tiếp" và "Về đảo".
-class ResultScreen extends ConsumerWidget {
+class ResultScreen extends ConsumerStatefulWidget {
   const ResultScreen({
     super.key,
     required this.title,
@@ -54,7 +55,52 @@ class ResultScreen extends ConsumerWidget {
   final int coinsEarned;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ResultScreen> createState() => _ResultScreenState();
+}
+
+class _ResultScreenState extends ConsumerState<ResultScreen> {
+  String get title => widget.title;
+  int get correct => widget.correct;
+  int get total => widget.total;
+  List<Question> get wrongQuestions => widget.wrongQuestions;
+  int? get stars => widget.stars;
+  String? get subtitle => widget.subtitle;
+  String? get elapsedText => widget.elapsedText;
+  IslandData? get island => widget.island;
+  Lesson? get lesson => widget.lesson;
+  IslandMeta? get meta => widget.meta;
+  bool get firstCompletion => widget.firstCompletion;
+  int get coinsEarned => widget.coinsEarned;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPendingBadges());
+  }
+
+  /// Huy hiệu mới (F4): hiện từng cái sau màn kết quả, xếp hàng.
+  Future<void> _showPendingBadges() async {
+    final pending = ref.read(pendingBadgesProvider);
+    if (pending.isEmpty) return;
+    ref.read(pendingBadgesProvider.notifier).state = [];
+    for (final award in pending) {
+      if (!mounted) return;
+      ref.read(soundServiceProvider).playBadge();
+      ref.read(hapticServiceProvider).fire(HapticEvent.chest);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => BadgeAwardDialog(
+          award: award,
+          onClose: () => Navigator.of(ctx).pop(),
+        ),
+      );
+    }
+    await ref.read(databaseProvider).markBadgesSeen();
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isQuiz = stars != null;
     final reduceEffects = ref.watch(reduceEffectsProvider);
     return Scaffold(
