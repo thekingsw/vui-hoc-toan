@@ -8,6 +8,7 @@ import '../../providers/app_providers.dart';
 import '../../services/haptic_service.dart';
 import '../../widgets/mascot.dart';
 import 'emote_logic.dart';
+import 'mascot_controller.dart';
 import 'outfits.dart';
 
 /// Linh vật mặc trang phục ảnh nguyên + hoạt hình (F8 mục 2–3).
@@ -18,7 +19,8 @@ class OutfitMascot extends ConsumerStatefulWidget {
     required this.mood,
     this.size = 96,
     this.animate = true,
-    this.outfitOverride,
+    this.outfit,
+    this.controller,
   });
 
   final MascotMood mood;
@@ -26,7 +28,10 @@ class OutfitMascot extends ConsumerStatefulWidget {
   final bool animate;
 
   /// Trang phục ép dùng (xem trước trong cửa hàng); null = đang mặc.
-  final Outfit? outfitOverride;
+  final Outfit? outfit;
+
+  /// Điều khiển trạng thái từ bên ngoài (F9 mục 2.3).
+  final MascotController? controller;
 
   @override
   ConsumerState<OutfitMascot> createState() => OutfitMascotState();
@@ -46,6 +51,7 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
   @override
   void initState() {
     super.initState();
+    widget.controller?.addListener(_onController);
     _idle = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 60),
@@ -74,6 +80,7 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_onController);
     _tryTimer?.cancel();
     _idle.dispose();
     _emoteCtrl.dispose();
@@ -81,10 +88,29 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     super.dispose();
   }
 
+  void _onController() {
+    final c = widget.controller;
+    if (c == null || !mounted) return;
+    switch (c.state) {
+      case MascotState.tryOn:
+        if (c.outfit != null) changeOutfit(c.outfit!, tryOnly: true);
+      case MascotState.bought:
+        if (c.outfit != null) changeOutfit(c.outfit!);
+      case MascotState.cheer:
+        playEmote(Emote.cheer);
+      case MascotState.cool:
+        playEmote(Emote.cool);
+      case MascotState.spin:
+        playEmote(Emote.spin);
+      default:
+        break;
+    }
+  }
+
   /// Chạy hoạt cảnh của trang phục (hoặc [e] nếu chỉ định).
   void playEmote([Emote? e]) {
     if (!widget.animate) return;
-    final outfit = _shownOutfit ?? widget.outfitOverride ?? _currentOutfit(ref);
+    final outfit = _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
     final emote = e ?? outfit.emote;
     _emote = emote;
     _emoteCtrl.duration =
@@ -161,7 +187,7 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
   Widget build(BuildContext context) {
     final reduceEffects = ref.watch(reduceEffectsProvider);
     final outfit =
-        _shownOutfit ?? widget.outfitOverride ?? _currentOutfit(ref);
+        _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
     final asset = outfit.assetFor(widget.mood);
     final size = widget.size;
 

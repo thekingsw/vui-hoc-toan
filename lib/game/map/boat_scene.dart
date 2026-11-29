@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/app_providers.dart';
 import '../../theme/game_theme.dart';
 import '../game_image.dart';
+import '../mascot/mascot_controller.dart';
 import '../mascot/outfit_mascot.dart';
+import '../mascot/outfits.dart';
 import '../shop/shop_items.dart';
 
 /// Cảnh «linh vật trên thuyền» (F8 mục 4): thuyền → linh vật →
@@ -16,14 +18,21 @@ class BoatScene extends ConsumerStatefulWidget {
     super.key,
     required this.boat,
     required this.size,
+    required this.outfit,
     this.mood = MascotMood.neutral,
     this.animate = true,
+    this.controller,
   });
 
   final ShopItem boat;
   final double size;
+
+  /// Trang phục linh vật mặc trên thuyền (F9 mục 2.3 — không tự đọc
+  /// đồ đang mặc nữa).
+  final Outfit outfit;
   final MascotMood mood;
   final bool animate;
+  final MascotController? controller;
 
   @override
   ConsumerState<BoatScene> createState() => _BoatSceneState();
@@ -68,7 +77,12 @@ class _BoatSceneState extends ConsumerState<BoatScene>
           Positioned(
             left: left,
             top: top,
-            child: OutfitMascot(mood: widget.mood, size: mascotW),
+            child: OutfitMascot(
+              mood: widget.mood,
+              size: mascotW,
+              outfit: widget.outfit,
+              controller: widget.controller,
+            ),
           ),
           // Vẽ lại thân thuyền từ hullY trở xuống đè lên linh vật:
           // vùng đáy cao (1−hullY)×b, ảnh thuyền tràn lên trên bị cắt.

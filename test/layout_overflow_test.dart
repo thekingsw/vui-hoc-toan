@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
+import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
 import 'package:toan_lop_5/game/mascot/outfit_mascot.dart';
+import 'package:toan_lop_5/game/shop/loadout.dart';
+import 'package:toan_lop_5/game/shop/shop_stage.dart';
+import 'package:toan_lop_5/game/mascot/outfits.dart';
 import 'package:toan_lop_5/game/shop/shop_items.dart';
 import 'package:toan_lop_5/providers/app_providers.dart';
 import 'package:toan_lop_5/services/badge_service.dart';
@@ -185,6 +189,7 @@ void main() {
     'BoatScene',
     () => const Center(
       child: BoatScene(
+        outfit: noneOutfit,
         boat: ShopItem(
           id: 'boat_wood',
           name: 'Thuyền gỗ',
@@ -196,6 +201,50 @@ void main() {
           anchorScale: 1,
         ),
         size: 220,
+        animate: false,
+      ),
+    ),
+  );
+  // Sân khấu cửa hàng hợp nhất (F9): đủ trang phục + thuyền + cờ.
+  layoutCases(
+    'ShopStage',
+    () => SizedBox(
+      height: 240,
+      child: ShopStage(
+        preview: const Loadout(
+          outfit: noneOutfit,
+          boat: ShopItem(
+            id: 'boat_gold',
+            name: 'Thuyền vàng',
+            slot: 'boat',
+            price: 300,
+            asset: 'assets/images/items/boat_gold.webp',
+            anchorX: 0.5,
+            anchorY: 0.5,
+            anchorScale: 1,
+          ),
+          flag: ShopItem(
+            id: 'flag_special',
+            name: 'Cờ đảo đặc biệt',
+            slot: 'flag',
+            price: 80,
+            asset: 'assets/images/items/flag_special.webp',
+            anchorX: 0.5,
+            anchorY: 0.5,
+            anchorScale: 1,
+          ),
+        ),
+        controller: MascotController(),
+        defaultBoat: const ShopItem(
+          id: 'boat_wood',
+          name: 'Thuyền gỗ',
+          slot: 'boat',
+          price: 0,
+          asset: 'assets/images/items/boat_wood.webp',
+          anchorX: 0.5,
+          anchorY: 0.5,
+          anchorScale: 1,
+        ),
         animate: false,
       ),
     ),

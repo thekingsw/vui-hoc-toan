@@ -5,14 +5,16 @@ import '../../providers/app_providers.dart';
 import '../../theme/game_theme.dart';
 import '../effects/coin_fly.dart';
 import '../game_image.dart';
-import '../map/boat_scene.dart';
+import '../mascot/mascot_controller.dart';
 import '../mascot/outfit_mascot.dart';
 import '../mascot/outfits.dart';
+import 'loadout.dart';
 import 'shop_items.dart';
+import 'shop_stage.dart';
 
-/// Cửa hàng mới (F8 mục 6 + F7 mục 7B): sân khấu xem trước, chip
-/// Trang phục / Thuyền / Cờ / Của tớ, chạm là mặc thử, mua xong
-/// tự mặc + hoạt cảnh của trang phục.
+/// Cửa hàng «Sạp của Cáo» (F8 mục 6 + F9 mục 2): một sân khấu hợp
+/// nhất luôn hiện trang phục + thuyền + cờ; chạm thẻ chỉ thay đúng
+/// phần của nhóm đó trong bộ đồ đang thử.
 class ShopScreen extends ConsumerStatefulWidget {
   const ShopScreen({super.key});
 
@@ -24,16 +26,21 @@ enum _Group { outfits, boats, flags, mine }
 
 class _ShopScreenState extends ConsumerState<ShopScreen> {
   _Group _group = _Group.outfits;
-  Outfit? _tryOutfit;
-  ShopItem? _tryBoat;
-  ShopItem? _tryFlag;
-  final _mascotKey = GlobalKey<OutfitMascotState>();
+  Loadout? _preview;
+  String? _selectedId;
+  final _controller = MascotController();
   bool _converted = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _convertOldData());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   /// Chuyển đổi dữ liệu cũ (F8 mục 2.4.6): tặng bộ đã đủ món lẻ.
@@ -61,6 +68,20 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   Map<String, int> _itemPrices(List<ShopItem> items) =>
       {for (final i in items) i.id: i.price};
 
+  Loadout _equipped(List<Outfit> outfits, List<ShopItem> items,
+      Set<String> equipped) {
+    return equippedLoadout(equipped, outfits, items);
+  }
+
+  Future<void> _syncPreview() async {
+    final db = ref.read(databaseProvider);
+    final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
+    final items = ref.read(shopItemsProvider).valueOrNull ?? const [];
+    final equipped = await db.equippedItemIds();
+    if (!mounted) return;
+    setState(() => _preview = _equipped(outfits, items, equipped));
+  }
+
   Future<void> _buyOutfit(Outfit outfit, int price) async {
     final db = ref.read(databaseProvider);
     final ok = await db.buyItem(outfit.ownedId, price);
@@ -77,8 +98,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     await db.equipOnly(
         outfit.ownedId, [for (final o in outfits) o.ownedId]);
     ref.read(progressRefreshProvider.notifier).state++;
-    setState(() => _tryOutfit = null);
-    _mascotKey.currentState?.changeOutfit(outfit);
+    await _syncPreview();
+    _controller.play(MascotState.bought, outfit: outfit);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã mua trang phục ${outfit.name}!')),
@@ -105,10 +126,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final items = ref.read(shopItemsProvider).valueOrNull ?? const [];
     await db.equipOnly(item.id, slotItemIds(items, item));
     ref.read(progressRefreshProvider.notifier).state++;
-    setState(() {
-      if (item.slot == 'boat') _tryBoat = null;
-      if (item.slot == 'flag') _tryFlag = null;
-    });
+    await _syncPreview();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã mua ${item.name}!')),
@@ -124,9 +142,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
       await db.equipOnly(
           outfit.ownedId, [for (final o in outfits) o.ownedId]);
-      _mascotKey.currentState?.changeOutfit(outfit);
+      _controller.play(MascotState.tryOn, outfit: outfit);
     }
     ref.read(progressRefreshProvider.notifier).state++;
+    await _syncPreview();
   }
 
   Future<void> _equipItem(ShopItem item, bool equipped) async {
@@ -139,6 +158,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       await db.equipOnly(item.id, slotItemIds(items, item));
     }
     ref.read(progressRefreshProvider.notifier).state++;
+    await _syncPreview();
   }
 
   @override
@@ -165,12 +185,34 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         );
     final boats = items.where((i) => i.slot == 'boat').toList();
     final flags = items.where((i) => i.slot == 'flag').toList();
+    _preview ??= _equipped(outfits, items, equipped);
+    final preview = _preview!;
+    final defaultBoat = boats.firstWhere(
+      (b) => b.id == 'boat_wood',
+      orElse: () => boats.isEmpty
+          ? const ShopItem(
+              id: 'boat_wood',
+              name: 'Thuyền gỗ',
+              slot: 'boat',
+              price: 0,
+              asset: 'assets/images/items/boat_wood.webp',
+              anchorX: 0.5,
+              anchorY: 0.5,
+              anchorScale: 1,
+              rideCx: 0.44,
+              rideHullY: 0.705,
+              rideK: 0.56,
+              rideFeet: 0.8,
+            )
+          : boats.first,
+    );
+    final stageH = (MediaQuery.of(context).size.height * 0.36)
+        .clamp(220.0, double.infinity);
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            // Bảng gỗ: nút về + tên sạp + xu.
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
               child: Row(
@@ -197,91 +239,21 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 ],
               ),
             ),
-            _stage(outfits, boats, flags, equipped),
+            SizedBox(
+              height: stageH,
+              child: ShopStage(
+                preview: preview,
+                controller: _controller,
+                defaultBoat: defaultBoat,
+              ),
+            ),
             _chips(),
-            Expanded(child: _grid(outfits, boats, flags, owned, equipped, coins)),
+            Expanded(
+                child: _grid(outfits, boats, flags, owned, equipped, coins)),
             _bottomBar(outfits, items, owned, equipped, coins),
           ],
         ),
       ),
-    );
-  }
-
-  ShopItem? _usedBoat(List<ShopItem> boats, Set<String> equipped) {
-    for (final b in boats) {
-      if (equipped.contains(b.id)) return b;
-    }
-    for (final b in boats) {
-      if (b.id == 'boat_wood') return b;
-    }
-    return boats.isEmpty ? null : boats.first;
-  }
-
-  Widget _stage(List<Outfit> outfits, List<ShopItem> boats,
-      List<ShopItem> flags, Set<String> equipped) {
-    final h = MediaQuery.of(context).size.height * 0.34;
-    Widget content;
-    // Sân khấu theo món đang chọn (kể cả ở «Của tớ»); chưa chọn
-    // thì theo nhóm đang xem.
-    final showBoat = _tryBoat != null || _group == _Group.boats;
-    final showFlag = !showBoat && (_tryFlag != null || _group == _Group.flags);
-    if (showBoat) {
-      final boat = _tryBoat ?? _usedBoat(boats, equipped);
-      content = boat == null
-          ? const SizedBox.shrink()
-          : BoatScene(boat: boat, size: h * 0.92, mood: MascotMood.happy);
-    } else if (showFlag) {
-      final flag = _tryFlag ??
-          (flags.where((f) => equipped.contains(f.id)).firstOrNull);
-        content = SizedBox(
-          width: h * 1.4,
-          height: h * 0.92,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              OutfitMascot(
-                key: _mascotKey,
-                mood: MascotMood.happy,
-                size: h * 0.62,
-                outfitOverride: _tryOutfit,
-              ),
-              Positioned(
-                left: h * 1.4 * (flag?.sceneX ?? 0.78) - h * 0.2,
-                bottom: h * 0.08,
-                child: IslandFlag(
-                  size: h * 0.62 * (flag?.sceneScale ?? 0.62),
-                  flagAsset: flag?.asset,
-                ),
-              ),
-            ],
-          ),
-        );
-    } else {
-        content = GestureDetector(
-          onTap: () => _mascotKey.currentState?.playRandomEmote(),
-          child: OutfitMascot(
-            key: _mascotKey,
-            mood: MascotMood.happy,
-            size: h * 0.72,
-            outfitOverride: _tryOutfit,
-          ),
-        );
-    }
-    return Container(
-      width: double.infinity,
-      height: h,
-      padding: const EdgeInsets.only(top: 12),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            GameColors.seaLight.withOpacity(0.35),
-            GameColors.seaLight.withOpacity(0.08),
-          ],
-        ),
-      ),
-      child: Center(child: content),
     );
   }
 
@@ -314,6 +286,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       List<ShopItem> flags, Set<String> owned, Set<String> equipped, int coins) {
     final prices = _itemPrices(
         ref.read(shopItemsProvider).valueOrNull ?? const []);
+    final equippedOutfit = _equipped(outfits,
+            ref.read(shopItemsProvider).valueOrNull ?? const [], equipped)
+        .outfit;
     final cells = <Widget>[];
     bool showOutfit(Outfit o) =>
         _group == _Group.outfits ||
@@ -331,44 +306,60 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         rarity: o.rarity,
         owned: owned.contains(o.ownedId),
         equipped: equipped.contains(o.ownedId),
-        selected: _tryOutfit?.id == o.id,
+        selected: _selectedId == o.ownedId,
         price: price,
         coins: coins,
         onTap: () {
-          final trying = _tryOutfit?.id == o.id;
-          setState(() => _tryOutfit = trying ? null : o);
-          if (!trying) {
-            _mascotKey.currentState
-                ?.changeOutfit(o, tryOnly: !owned.contains(o.ownedId));
+          if (_selectedId == o.ownedId) {
+            setState(() {
+              _selectedId = null;
+              _preview = _preview!.withOutfit(equippedOutfit);
+            });
+            _controller.play(MascotState.tryOn, outfit: equippedOutfit);
           } else {
-            // Bỏ thử: quay về bộ đang mặc.
-            var worn = noneOutfit;
-            for (final x in outfits) {
-              if (equipped.contains(x.ownedId)) worn = x;
-            }
-            _mascotKey.currentState?.changeOutfit(worn);
+            setState(() {
+              _selectedId = o.ownedId;
+              _preview = _preview!.withOutfit(o);
+            });
+            _controller.play(MascotState.tryOn, outfit: o);
           }
         },
       ));
     }
     for (final i in [...boats, ...flags].where(showItem)) {
-      final isBoat = i.slot == 'boat';
       cells.add(_card(
         image: i.asset,
         name: i.name,
         rarity: 'common',
         owned: owned.contains(i.id) || i.price == 0,
         equipped: equipped.contains(i.id),
-        selected: (isBoat ? _tryBoat?.id : _tryFlag?.id) == i.id,
+        selected: _selectedId == i.id,
         price: i.price,
         coins: coins,
-        onTap: () => setState(() {
-          if (isBoat) {
-            _tryBoat = _tryBoat?.id == i.id ? null : i;
-          } else {
-            _tryFlag = _tryFlag?.id == i.id ? null : i;
-          }
-        }),
+        onTap: () {
+          final eq = _equipped(
+              outfits, ref.read(shopItemsProvider).valueOrNull ?? const [], equipped);
+          setState(() {
+            if (_selectedId == i.id) {
+              _selectedId = null;
+              _preview = i.slot == 'boat'
+                  ? Loadout(
+                      outfit: _preview!.outfit,
+                      boat: eq.boat,
+                      flag: _preview!.flag)
+                  : Loadout(
+                      outfit: _preview!.outfit,
+                      boat: _preview!.boat,
+                      flag: eq.flag);
+            } else {
+              _selectedId = i.id;
+              _preview = i.slot == 'boat'
+                  ? _preview!.withBoat(i)
+                  : _preview!.withFlag(i);
+            }
+          });
+          _controller.play(MascotState.browse);
+        },
       ));
     }
     if (cells.isEmpty) {
@@ -418,7 +409,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            GameImage(assetPath: image, width: 52, height: 52, fallback: const Icon(Icons.star, size: 44, color: GameColors.seaDeep)),
+            GameImage(
+                assetPath: image,
+                width: 52,
+                height: 52,
+                fallback: const Icon(Icons.star,
+                    size: 44, color: GameColors.seaDeep)),
             const SizedBox(height: 6),
             Text(
               name,
@@ -466,49 +462,58 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       Set<String> owned, Set<String> equipped, int coins) {
     final prices = _itemPrices(items);
     Widget? button;
-    final outfit = _tryOutfit;
-    final item = _group == _Group.boats
-        ? _tryBoat
-        : (_group == _Group.flags ? _tryFlag : null);
-    if (outfit != null) {
-      final isOwned = owned.contains(outfit.ownedId);
-      final isEquipped = equipped.contains(outfit.ownedId);
-      final price = outfitPriceFor(outfit, owned, prices);
-      button = isOwned
-          ? FilledButton(
-              onPressed: () => _equipOutfit(outfit, isEquipped),
-              child: Text(isEquipped ? 'Cởi ra' : 'Mặc vào',
-                  style: const TextStyle(fontSize: 18)),
-            )
-          : FilledButton.icon(
-              onPressed: coins >= price ? () => _buyOutfit(outfit, price) : null,
-              icon: const CoinWidget(size: 20),
-              label: Text(
-                coins >= price
-                    ? 'Mua — $price xu'
-                    : 'Còn thiếu ${price - coins} xu',
-                style: const TextStyle(fontSize: 18),
-              ),
-            );
-    } else if (item != null) {
-      final isOwned = owned.contains(item.id) || item.price == 0;
-      final isEquipped = equipped.contains(item.id);
-      button = isOwned
-          ? FilledButton(
-              onPressed: () => _equipItem(item, isEquipped),
-              child: Text(isEquipped ? 'Tháo ra' : 'Dùng món này',
-                  style: const TextStyle(fontSize: 18)),
-            )
-          : FilledButton.icon(
-              onPressed: coins >= item.price ? () => _buyItem(item) : null,
-              icon: const CoinWidget(size: 20),
-              label: Text(
-                coins >= item.price
-                    ? 'Mua — ${item.price} xu'
-                    : 'Còn thiếu ${item.price - coins} xu',
-                style: const TextStyle(fontSize: 18),
-              ),
-            );
+    final sel = _selectedId;
+    if (sel != null) {
+      Outfit? outfit;
+      for (final o in outfits) {
+        if (o.ownedId == sel) outfit = o;
+      }
+      ShopItem? item;
+      for (final i in items) {
+        if (i.id == sel) item = i;
+      }
+      if (outfit != null) {
+        final isOwned = owned.contains(outfit.ownedId);
+        final isEquipped = equipped.contains(outfit.ownedId);
+        final price = outfitPriceFor(outfit, owned, prices);
+        button = isOwned
+            ? FilledButton(
+                onPressed: () => _equipOutfit(outfit!, isEquipped),
+                child: Text(isEquipped ? 'Cởi ra' : 'Mặc vào',
+                    style: const TextStyle(fontSize: 18)),
+              )
+            : FilledButton.icon(
+                onPressed:
+                    coins >= price ? () => _buyOutfit(outfit!, price) : null,
+                icon: const CoinWidget(size: 20),
+                label: Text(
+                  coins >= price
+                      ? 'Mua — $price xu'
+                      : 'Còn thiếu ${price - coins} xu',
+                  style: const TextStyle(fontSize: 18),
+                ),
+              );
+      } else if (item != null) {
+        final isOwned = owned.contains(item.id) || item.price == 0;
+        final isEquipped = equipped.contains(item.id);
+        button = isOwned
+            ? FilledButton(
+                onPressed: () => _equipItem(item!, isEquipped),
+                child: Text(isEquipped ? 'Tháo ra' : 'Dùng món này',
+                    style: const TextStyle(fontSize: 18)),
+              )
+            : FilledButton.icon(
+                onPressed:
+                    coins >= item.price ? () => _buyItem(item!) : null,
+                icon: const CoinWidget(size: 20),
+                label: Text(
+                  coins >= item.price
+                      ? 'Mua — ${item.price} xu'
+                      : 'Còn thiếu ${item.price - coins} xu',
+                  style: const TextStyle(fontSize: 18),
+                ),
+              );
+      }
     }
     if (button == null) return const SizedBox.shrink();
     return SafeArea(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
+import 'package:toan_lop_5/game/mascot/outfits.dart';
 import 'package:toan_lop_5/game/shop/shop_items.dart';
 
 void main() {
@@ -48,14 +49,17 @@ void main() {
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     BoatScene(
+                        outfit: noneOutfit,
                         boat: boat('boat_wood', 0.44, 0.705, 0.8),
                         size: 280,
                         animate: false),
                     BoatScene(
+                        outfit: noneOutfit,
                         boat: boat('boat_star', 0.5, 0.695, 0.8),
                         size: 280,
                         animate: false),
                     BoatScene(
+                        outfit: noneOutfit,
                         boat: boat('boat_gold', 0.46, 0.725, 0.82),
                         size: 280,
                         animate: false),

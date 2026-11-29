@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../game/map/boat_scene.dart';
+import '../game/mascot/outfit_mascot.dart';
+import '../game/shop/loadout.dart';
 import '../game/shop/shop_items.dart';
 import '../game/map/island_sprite.dart';
 import '../game/map/island_state.dart';
@@ -368,6 +370,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             child: BoatScene(
                               size: 56,
                               boat: _boatItem(ref),
+                              outfit: equippedLoadout(
+                                ref.watch(equippedItemsProvider).maybeWhen(
+                                      data: (s) => s,
+                                      orElse: () => const <String>{},
+                                    ),
+                                ref.watch(outfitsProvider).maybeWhen(
+                                      data: (l) => l,
+                                      orElse: () => const [],
+                                    ),
+                                ref.watch(shopItemsProvider).maybeWhen(
+                                      data: (l) => l,
+                                      orElse: () => const [],
+                                    ),
+                              ).outfit,
                             ),
                           ),
                         );
