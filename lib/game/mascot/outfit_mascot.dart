@@ -9,10 +9,12 @@ import '../../services/haptic_service.dart';
 import '../../widgets/mascot.dart';
 import 'emote_logic.dart';
 import 'mascot_controller.dart';
+import 'mascot_state_logic.dart';
 import 'outfits.dart';
 
-/// Linh vật mặc trang phục ảnh nguyên + hoạt hình (F8 mục 2–3).
-/// Thay DressedMascot/MascotWithItems: không còn ghép lớp đồ.
+/// Linh vật mặc trang phục ảnh nguyên + máy trạng thái (F8 mục 2–3,
+/// F9 mục 3). Dáng ảnh và chuyển động lấy từ hàm thuần
+/// `spriteAt`/`motionAt`; widget chỉ chạy đồng hồ và vẽ.
 class OutfitMascot extends ConsumerStatefulWidget {
   const OutfitMascot({
     super.key,
@@ -40,12 +42,17 @@ class OutfitMascot extends ConsumerStatefulWidget {
 class OutfitMascotState extends ConsumerState<OutfitMascot>
     with TickerProviderStateMixin {
   late final AnimationController _idle;
-  late final AnimationController _emoteCtrl;
+  late final AnimationController _stateCtrl;
   late final AnimationController _changeCtrl;
-  Emote? _emote;
+  late final AnimationController _trickCtrl;
+  MascotState? _state;
+  IdleTrick? _trick;
+  IdleTrick? _lastTrick;
   Outfit? _shownOutfit;
   Outfit? _pendingOutfit;
+  bool _changeTryOnly = false;
   Timer? _tryTimer;
+  Timer? _trickTimer;
   final _rng = math.Random();
 
   @override
@@ -56,15 +63,48 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       vsync: this,
       duration: const Duration(seconds: 60),
     )..repeat();
-    _emoteCtrl = AnimationController(vsync: this);
+    _stateCtrl = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) {
+          final done = _state;
+          _state = null;
+          // bought: hoạt cảnh xong thì giữ happy 0,8 s.
+          if (done == MascotState.cheer ||
+              done == MascotState.cool ||
+              done == MascotState.spin) {
+            if (_afterEmoteHappy) {
+              _afterEmoteHappy = false;
+              _runState(MascotState.bought,
+                  from: 0.6 / stateDuration(MascotState.bought));
+              return;
+            }
+          }
+          _scheduleTrick();
+        }
+      });
+    _trickCtrl = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) {
+          _trick = null;
+          _scheduleTrick();
+        }
+      });
     _changeCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
     )..addStatusListener((s) {
         if (s == AnimationStatus.completed) {
-          // Sau khi thay đồ xong: chạy hoạt cảnh của trang phục.
           final o = _shownOutfit;
-          if (o != null) playEmote(o.emote);
+          if (o == null) return;
+          if (_changeTryOnly) {
+            // Mặc thử: happy 1 s kèm nhảy nhỏ (phần đuôi của tryOn).
+            _runState(MascotState.tryOn,
+                from: 0.6 / stateDuration(MascotState.tryOn));
+          } else {
+            // Mua xong: hoạt cảnh của bộ, rồi giữ happy 0,8 s.
+            _afterEmoteHappy = true;
+            playEmote(o.emote);
+          }
         }
       });
     _changeCtrl.addListener(() {
@@ -76,16 +116,55 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
         });
       }
     });
+    _scheduleTrick();
   }
+
+  bool _afterEmoteHappy = false;
 
   @override
   void dispose() {
     widget.controller?.removeListener(_onController);
     _tryTimer?.cancel();
+    _trickTimer?.cancel();
     _idle.dispose();
-    _emoteCtrl.dispose();
+    _stateCtrl.dispose();
+    _trickCtrl.dispose();
     _changeCtrl.dispose();
     super.dispose();
+  }
+
+  bool get _busy =>
+      _stateCtrl.isAnimating || _changeCtrl.isAnimating || _trick != null;
+
+  void _scheduleTrick() {
+    _trickTimer?.cancel();
+    if (!widget.animate) return;
+    _trickTimer = Timer(Duration(milliseconds: 6000 + _rng.nextInt(3000)), () {
+      if (!mounted) return;
+      if (_busy) {
+        _scheduleTrick();
+        return;
+      }
+      final options =
+          IdleTrick.values.where((t) => t != _lastTrick).toList();
+      final trick = options[_rng.nextInt(options.length)];
+      _lastTrick = trick;
+      _trick = trick;
+      _trickCtrl.duration =
+          Duration(milliseconds: (trickDuration(trick) * 1000).round());
+      _trickCtrl.forward(from: 0);
+    });
+  }
+
+  void _runState(MascotState s, {double from = 0}) {
+    if (!widget.animate) return;
+    _trickTimer?.cancel();
+    _trick = null;
+    _trickCtrl.stop();
+    _state = s;
+    _stateCtrl.duration =
+        Duration(milliseconds: (stateDuration(s) * 1000).round());
+    _stateCtrl.forward(from: from);
   }
 
   void _onController() {
@@ -102,7 +181,12 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
         playEmote(Emote.cool);
       case MascotState.spin:
         playEmote(Emote.spin);
-      default:
+      case MascotState.browse:
+      case MascotState.cantAfford:
+      case MascotState.dance:
+      case MascotState.comfort:
+        _runState(c.state);
+      case MascotState.idle:
         break;
     }
   }
@@ -112,10 +196,11 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     if (!widget.animate) return;
     final outfit = _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
     final emote = e ?? outfit.emote;
-    _emote = emote;
-    _emoteCtrl.duration =
-        Duration(milliseconds: ((emoteDuration[emote] ?? 1) * 1000).round());
-    _emoteCtrl.forward(from: 0);
+    _runState(switch (emote) {
+      Emote.cheer => MascotState.cheer,
+      Emote.cool => MascotState.cool,
+      Emote.spin => MascotState.spin,
+    });
     // Âm/rung theo F8 mục 3.3.
     final sound = ref.read(soundServiceProvider);
     final haptics = ref.read(hapticServiceProvider);
@@ -146,6 +231,7 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       return;
     }
     _tryTimer?.cancel();
+    _changeTryOnly = tryOnly;
     _pendingOutfit = outfit;
     ref.read(hapticServiceProvider).fire(HapticEvent.tap);
     _changeCtrl.forward(from: 0);
@@ -183,76 +269,65 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     return MascotPose(sy: sy, sx: 1 + 0.5 * (1 - sy));
   }
 
+  MascotMood get _spriteMood {
+    if (_trick != null && _trickCtrl.isAnimating) {
+      return trickSprite(_trick!);
+    }
+    final s = _state;
+    if (s != null && (_stateCtrl.isAnimating || _stateCtrl.value > 0)) {
+      return spriteAt(s, _stateCtrl.value * stateDuration(s));
+    }
+    return widget.mood;
+  }
+
   @override
   Widget build(BuildContext context) {
     final reduceEffects = ref.watch(reduceEffectsProvider);
-    final outfit =
-        _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
-    final asset = outfit.assetFor(widget.mood);
+    final outfit = _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
     final size = widget.size;
 
-    Widget image = Image.asset(
-      asset,
-      width: size * 1.3,
-      height: size * 1.3,
-      fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) =>
-          MascotWidget(mood: widget.mood, size: size),
-    );
-
-    if (widget.animate) {
-      image = AnimatedBuilder(
-        animation: Listenable.merge([_idle, _emoteCtrl, _changeCtrl]),
-        builder: (context, child) {
-          MascotPose pose;
-          if (_changeCtrl.isAnimating) {
-            pose = reduceEffects
-                ? idlePose(_idle.value * 60)
-                : _changePose(_changeCtrl.value);
-          } else if (_emote != null && _emoteCtrl.isAnimating) {
-            pose = reduceEffects
-                ? idlePose(_idle.value * 60)
-                : emotePose(_emote!, _emoteCtrl.value);
-          } else {
-            pose = idlePose(_idle.value * 60);
-            if (reduceEffects) {
-              pose = MascotPose(sy: 1 + (pose.sy - 1) * 0.5);
-            }
-          }
-          // Chớp trắng quanh mốc đổi ảnh (300 ms trong 600 ms).
-          double flash = 0;
-          if (_changeCtrl.isAnimating && !reduceEffects) {
-            final u = _changeCtrl.value;
-            flash = (1 - (u - 0.5).abs() / 0.15).clamp(0.0, 1.0) * 0.9;
-          }
-          return Transform.translate(
-            offset: Offset(pose.dx * size, pose.dy * size),
-            child: Transform.rotate(
-              angle: pose.rot * math.pi / 180,
-              child: Transform.scale(
-                scaleX: pose.sx,
-                scaleY: pose.sy,
-                alignment: const Alignment(0, 0.86),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    child!,
-                    if (flash > 0)
-                      Container(
-                        width: size * 1.3,
-                        height: size * 1.3,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(flash),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+    Widget content(bool animate) {
+      final mood = animate ? _spriteMood : widget.mood;
+      final asset = outfit.assetFor(mood);
+      return AnimatedSwitcher(
+        duration: Duration(milliseconds: reduceEffects ? 220 : 100),
+        transitionBuilder: (child, animation) {
+          return AnimatedBuilder(
+            animation: animation,
+            builder: (_, inner) {
+              final v = animation.value;
+              final scale = reduceEffects ? 1.0 : 1 + 0.04 * math.sin(v * math.pi);
+              return Opacity(
+                opacity: v,
+                child: Transform.scale(scale: scale, child: inner),
+              );
+            },
+            child: child,
           );
         },
-        child: image,
+        child: KeyedSubtree(
+          key: ValueKey(asset),
+          child: Image.asset(
+            asset,
+            width: size * 1.3,
+            height: size * 1.3,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) =>
+                MascotWidget(mood: mood, size: size),
+          ),
+        ),
+      );
+    }
+
+    if (!widget.animate) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: OverflowBox(
+          maxWidth: size * 1.3,
+          maxHeight: size * 1.3,
+          child: content(false),
+        ),
       );
     }
 
@@ -262,9 +337,64 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       child: OverflowBox(
         maxWidth: size * 1.3,
         maxHeight: size * 1.3,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 120),
-          child: KeyedSubtree(key: ValueKey(asset), child: image),
+        child: AnimatedBuilder(
+          animation:
+              Listenable.merge([_idle, _stateCtrl, _changeCtrl, _trickCtrl]),
+          builder: (context, _) {
+            MascotPose pose;
+            if (_changeCtrl.isAnimating) {
+              pose = reduceEffects
+                  ? idlePose(_idle.value * 60)
+                  : _changePose(_changeCtrl.value);
+            } else if (_trick != null && _trickCtrl.isAnimating) {
+              pose = reduceEffects
+                  ? idlePose(_idle.value * 60)
+                  : trickMotion(
+                      _trick!, _trickCtrl.value * trickDuration(_trick!));
+            } else if (_state != null && _stateCtrl.isAnimating) {
+              pose = reduceEffects
+                  ? idlePose(_idle.value * 60)
+                  : motionAt(
+                      _state!, _stateCtrl.value * stateDuration(_state!));
+            } else {
+              pose = idlePose(_idle.value * 60);
+              if (reduceEffects) {
+                pose = MascotPose(sy: 1 + (pose.sy - 1) * 0.5);
+              }
+            }
+            // Chớp trắng quanh mốc đổi ảnh (300 ms trong 600 ms).
+            double flash = 0;
+            if (_changeCtrl.isAnimating && !reduceEffects) {
+              final u = _changeCtrl.value;
+              flash = (1 - (u - 0.5).abs() / 0.15).clamp(0.0, 1.0) * 0.9;
+            }
+            return Transform.translate(
+              offset: Offset(pose.dx * size, pose.dy * size),
+              child: Transform.rotate(
+                angle: pose.rot * math.pi / 180,
+                child: Transform.scale(
+                  scaleX: pose.sx,
+                  scaleY: pose.sy,
+                  alignment: const Alignment(0, 0.86),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      content(true),
+                      if (flash > 0)
+                        Container(
+                          width: size * 1.3,
+                          height: size * 1.3,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(flash),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

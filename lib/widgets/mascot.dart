@@ -15,7 +15,8 @@ class MascotWidget extends StatelessWidget {
         MascotMood.happy || MascotMood.excited =>
           'assets/images/mascot/mascot_happy.webp',
         MascotMood.sad => 'assets/images/mascot/mascot_sad.webp',
-        MascotMood.neutral => 'assets/images/mascot/mascot_idle.webp',
+        MascotMood.neutral || MascotMood.think =>
+          'assets/images/mascot/mascot_idle.webp',
       };
 
   @override
@@ -147,6 +148,7 @@ class _FoxPainter extends CustomPainter {
         );
         break;
       case MascotMood.neutral:
+      case MascotMood.think:
         canvas.drawLine(
           Offset(cx - w * 0.08, mouthY),
           Offset(cx + w * 0.08, mouthY),

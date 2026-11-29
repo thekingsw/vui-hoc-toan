@@ -82,6 +82,15 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     setState(() => _preview = _equipped(outfits, items, equipped));
   }
 
+  /// Bấm mua khi thiếu xu (F9 mục 3.2 cantAfford): linh vật buồn
+  /// rồi nghĩ, không đỏ, không phạt.
+  void _cantAfford(int missing) {
+    _controller.play(MascotState.cantAfford);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Cần thêm $missing xu nhé!')),
+    );
+  }
+
   Future<void> _buyOutfit(Outfit outfit, int price) async {
     final db = ref.read(databaseProvider);
     final ok = await db.buyItem(outfit.ownedId, price);
@@ -483,8 +492,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     style: const TextStyle(fontSize: 18)),
               )
             : FilledButton.icon(
-                onPressed:
-                    coins >= price ? () => _buyOutfit(outfit!, price) : null,
+                onPressed: coins >= price
+                    ? () => _buyOutfit(outfit!, price)
+                    : () => _cantAfford(price - coins),
                 icon: const CoinWidget(size: 20),
                 label: Text(
                   coins >= price
@@ -503,8 +513,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     style: const TextStyle(fontSize: 18)),
               )
             : FilledButton.icon(
-                onPressed:
-                    coins >= item.price ? () => _buyItem(item!) : null,
+                onPressed: coins >= item.price
+                    ? () => _buyItem(item!)
+                    : () => _cantAfford(item!.price - coins),
                 icon: const CoinWidget(size: 20),
                 label: Text(
                   coins >= item.price

@@ -152,7 +152,7 @@ final viewedLessonsProvider =
 });
 
 /// Cảm xúc linh vật hiện tại.
-enum MascotMood { neutral, happy, sad, excited }
+enum MascotMood { neutral, happy, sad, excited, think }
 
 final mascotMoodProvider = StateProvider<MascotMood>((ref) => MascotMood.neutral);
 

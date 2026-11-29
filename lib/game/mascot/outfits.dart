@@ -35,6 +35,7 @@ class Outfit {
       MascotMood.happy || MascotMood.excited => 'happy',
       MascotMood.neutral => 'neutral',
       MascotMood.sad => 'sad',
+      MascotMood.think => 'think',
     };
     return 'assets/images/outfits/outfit_${id}_$key.webp';
   }

@@ -1,0 +1,89 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
+import 'package:toan_lop_5/game/mascot/mascot_state_logic.dart';
+import 'package:toan_lop_5/providers/app_providers.dart';
+
+void main() {
+  group('spriteAt', () {
+    test('browse: think 0,9 s rồi neutral', () {
+      expect(spriteAt(MascotState.browse, 0.5), MascotMood.think);
+      expect(spriteAt(MascotState.browse, 1.0), MascotMood.neutral);
+    });
+
+    test('tryOn: thay đồ neutral, rồi happy 1 s, rồi neutral', () {
+      expect(spriteAt(MascotState.tryOn, 0.3), MascotMood.neutral);
+      expect(spriteAt(MascotState.tryOn, 1.0), MascotMood.happy);
+      expect(spriteAt(MascotState.tryOn, 1.7), MascotMood.neutral);
+    });
+
+    test('cantAfford: sad 1,2 s → think 1 s → neutral', () {
+      expect(spriteAt(MascotState.cantAfford, 0.5), MascotMood.sad);
+      expect(spriteAt(MascotState.cantAfford, 1.5), MascotMood.think);
+      expect(spriteAt(MascotState.cantAfford, 2.3), MascotMood.neutral);
+    });
+
+    test('comfort: sad 0,8 s → think 1,2 s → neutral', () {
+      expect(spriteAt(MascotState.comfort, 0.4), MascotMood.sad);
+      expect(spriteAt(MascotState.comfort, 1.2), MascotMood.think);
+      expect(spriteAt(MascotState.comfort, 2.1), MascotMood.neutral);
+    });
+
+    test('cool: neutral tới 70% rồi happy', () {
+      expect(spriteAt(MascotState.cool, 0.5), MascotMood.neutral);
+      expect(spriteAt(MascotState.cool, 1.3), MascotMood.happy);
+    });
+
+    test('dance: lật sổ happy/neutral mỗi 0,18 s', () {
+      expect(spriteAt(MascotState.dance, 0), MascotMood.happy);
+      expect(spriteAt(MascotState.dance, 0.2), MascotMood.neutral);
+      expect(spriteAt(MascotState.dance, 0.4), MascotMood.happy);
+      expect(spriteAt(MascotState.dance, 0.6), MascotMood.neutral);
+    });
+
+    test('cheer/spin luôn happy, idle luôn neutral', () {
+      expect(spriteAt(MascotState.cheer, 0.7), MascotMood.happy);
+      expect(spriteAt(MascotState.spin, 0.5), MascotMood.happy);
+      expect(spriteAt(MascotState.idle, 3), MascotMood.neutral);
+    });
+  });
+
+  group('motionAt', () {
+    test('cantAfford lắc đầu trong 0,4 s đầu', () {
+      final p = motionAt(MascotState.cantAfford, 0.1);
+      expect(p.rot.abs(), greaterThan(0));
+      expect(p.rot.abs(), lessThanOrEqualTo(4));
+    });
+
+    test('dance: dx/rot theo sin chu kỳ 0,72, dy không dương', () {
+      final p = motionAt(MascotState.dance, 0.18);
+      expect(p.dx, greaterThan(0));
+      expect(p.dy, lessThanOrEqualTo(0));
+      expect(p.rot, greaterThan(0));
+    });
+
+    test('tryOn sau 0,6 s nhảy nhỏ (dy âm)', () {
+      expect(motionAt(MascotState.tryOn, 1.1).dy, lessThan(0));
+    });
+  });
+
+  group('tật nhỏ', () {
+    test('dáng và thời lượng từng tật', () {
+      expect(trickSprite(IdleTrick.lookAround), MascotMood.think);
+      expect(trickSprite(IdleTrick.smile), MascotMood.happy);
+      expect(trickDuration(IdleTrick.lookAround), 1.3);
+      expect(trickDuration(IdleTrick.smile), 0.9);
+      expect(trickDuration(IdleTrick.stretch), 0.8);
+    });
+
+    test('stretch giãn sy tối đa 1,06', () {
+      expect(trickMotion(IdleTrick.stretch, 0.4).sy, closeTo(1.06, 0.001));
+    });
+  });
+
+  test('stateDuration: idle vô hạn, các trạng thái hữu hạn', () {
+    expect(stateDuration(MascotState.idle), double.infinity);
+    expect(stateDuration(MascotState.dance), 1.8);
+    expect(stateDuration(MascotState.cantAfford), 2.2);
+    expect(stateDuration(MascotState.comfort), 2.0);
+  });
+}
