@@ -172,3 +172,20 @@ int streakRewardFor(int current) => switch (current) {
       30 => 200,
       _ => 0,
     };
+
+/// Theo dõi ngày hiện tại để phát hiện lúc qua ngày mới khi app
+/// quay lại từ nền. Trước đây `ensureToday` chỉ chạy ở màn chờ
+/// (khởi động lạnh) nên app sống qua đêm sẽ giữ nguyên nhiệm vụ
+/// của hôm qua.
+class DayTracker {
+  String? _lastDay;
+
+  /// True nếu [now] thuộc ngày khác lần kiểm tra trước (lần đầu
+  /// luôn true). Mỗi lần gọi đều ghi lại ngày hiện tại.
+  bool dayChanged(DateTime now) {
+    final today = todayString(now);
+    if (_lastDay == today) return false;
+    _lastDay = today;
+    return true;
+  }
+}

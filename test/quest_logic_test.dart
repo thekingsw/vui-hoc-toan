@@ -183,4 +183,14 @@ void main() {
       expect(todayString(DateTime(2026, 1, 5)), '2026-01-05');
     });
   });
+
+  group('DayTracker', () {
+    test('lần đầu true, cùng ngày false, qua ngày mới true', () {
+      final t = DayTracker();
+      expect(t.dayChanged(DateTime(2026, 11, 29, 23, 59)), isTrue);
+      expect(t.dayChanged(DateTime(2026, 11, 29, 23, 59)), isFalse);
+      expect(t.dayChanged(DateTime(2026, 11, 30, 0, 1)), isTrue);
+      expect(t.dayChanged(DateTime(2026, 11, 30, 8, 0)), isFalse);
+    });
+  });
 }
