@@ -52,7 +52,8 @@ class _ShopStageState extends State<ShopStage>
     _boatIn = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 350),
-      value: 1,
+      // Tắt hoạt cảnh (test) thì đứng luôn ở vị trí nghỉ.
+      value: widget.animate ? 0 : 1,
     );
     _flagIn = AnimationController(
       vsync: this,
@@ -69,7 +70,14 @@ class _ShopStageState extends State<ShopStage>
       duration: const Duration(milliseconds: 500),
       value: 1,
     );
-    if (widget.animate) _waves.repeat();
+    if (widget.animate) {
+      _waves.repeat();
+      // Xuất hiện: thuyền + linh vật ở bên phải, trượt sang trái
+      // rồi dừng hẳn ở vị trí nghỉ (anh chốt 29/11).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _boatIn.forward();
+      });
+    }
   }
 
   @override
@@ -87,6 +95,9 @@ class _ShopStageState extends State<ShopStage>
       _ring.forward(from: 0);
     }
     if (old.preview.outfit.id != widget.preview.outfit.id) {
+      // Đổi trang phục cũng trượt từ phải sang trái như đổi thuyền
+      // (anh chốt 29/11), dừng ở vị trí nghỉ bên trái.
+      _boatIn.forward(from: 0);
       _pop.forward(from: 0);
       _ringTarget = 2;
       _ring.forward(from: 0);
