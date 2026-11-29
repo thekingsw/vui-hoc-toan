@@ -70,12 +70,18 @@ class _BoatSceneState extends ConsumerState<BoatScene>
             top: top,
             child: OutfitMascot(mood: widget.mood, size: mascotW),
           ),
-          // Vẽ lại thân thuyền từ hullY trở xuống đè lên linh vật.
-          Positioned.fill(
+          // Vẽ lại thân thuyền từ hullY trở xuống đè lên linh vật:
+          // vùng đáy cao (1−hullY)×b, ảnh thuyền tràn lên trên bị cắt.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: (1 - boat.rideHullY) * b,
             child: ClipRect(
-              child: Align(
+              child: OverflowBox(
+                maxWidth: b,
+                maxHeight: b,
                 alignment: Alignment.bottomCenter,
-                heightFactor: 1 - boat.rideHullY,
                 child: GameImage(assetPath: boat.asset, width: b, height: b, fallback: SizedBox(width: b, height: b)),
               ),
             ),
