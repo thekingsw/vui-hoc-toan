@@ -7,6 +7,7 @@ import '../../theme/game_theme.dart';
 import '../map/boat_scene.dart';
 import '../mascot/emote_effects.dart';
 import '../mascot/mascot_controller.dart';
+import 'boat_entrance.dart';
 import 'loadout.dart';
 import 'shop_items.dart';
 
@@ -51,9 +52,10 @@ class _ShopStageState extends State<ShopStage>
     );
     _boatIn = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: const Duration(milliseconds: 470),
+      // Bắt đầu ở mốc mờ hẳn: lần mở đầu hiện từ phải trượt trái.
       // Tắt hoạt cảnh (test) thì đứng luôn ở vị trí nghỉ.
-      value: widget.animate ? 0 : 1,
+      value: widget.animate ? boatEntranceSplit : 1,
     );
     _flagIn = AnimationController(
       vsync: this,
@@ -80,12 +82,20 @@ class _ShopStageState extends State<ShopStage>
     }
   }
 
+  /// Phát hoạt cảnh thuyền vào: mờ dần tại chỗ rồi hiện ở phải
+  /// trượt trái (cú nhảy dx xảy ra lúc opacity = 0). Đang trượt vào
+  /// dở thì để chạy hết, KHÔNG khởi động lại (tránh nhảy).
+  void _playBoatEntrance() {
+    if (_boatIn.isAnimating && _boatIn.value > boatEntranceSplit) return;
+    _boatIn.forward(from: 0);
+  }
+
   @override
   void didUpdateWidget(ShopStage old) {
     super.didUpdateWidget(old);
     if (!widget.animate) return;
     if (old.preview.boat?.id != widget.preview.boat?.id) {
-      _boatIn.forward(from: 0);
+      _playBoatEntrance();
       _ringTarget = 0;
       _ring.forward(from: 0);
     }
@@ -97,7 +107,7 @@ class _ShopStageState extends State<ShopStage>
     if (old.preview.outfit.id != widget.preview.outfit.id) {
       // Đổi trang phục cũng trượt từ phải sang trái như đổi thuyền
       // (anh chốt 29/11), dừng ở vị trí nghỉ bên trái.
-      _boatIn.forward(from: 0);
+      _playBoatEntrance();
       _pop.forward(from: 0);
       _ringTarget = 2;
       _ring.forward(from: 0);
@@ -187,17 +197,30 @@ class _ShopStageState extends State<ShopStage>
                   ),
                 ),
               ),
-              // Bóng dưới thuyền.
+              // Bóng dưới thuyền (đi theo thuyền khi trượt vào).
               Positioned(
                 left: w * 0.38 - boatSize * 0.4,
                 bottom: h * 0.02,
-                child: Container(
-                  width: boatSize * 0.8,
-                  height: h * 0.06,
-                  decoration: BoxDecoration(
-                    color: GameColors.seaDeep.withOpacity(0.18),
-                    borderRadius:
-                        const BorderRadius.all(Radius.elliptical(120, 20)),
+                child: AnimatedBuilder(
+                  animation: _boatIn,
+                  builder: (_, child) {
+                    final e = boatEntrance(_boatIn.value, w);
+                    return Opacity(
+                      opacity: e.opacity,
+                      child: Transform.translate(
+                        offset: Offset(e.dx, 0),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Container(
+                    width: boatSize * 0.8,
+                    height: h * 0.06,
+                    decoration: BoxDecoration(
+                      color: GameColors.seaDeep.withOpacity(0.18),
+                      borderRadius:
+                          const BorderRadius.all(Radius.elliptical(120, 20)),
+                    ),
                   ),
                 ),
               ),
@@ -208,14 +231,14 @@ class _ShopStageState extends State<ShopStage>
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_boatIn, _pop]),
                   builder: (_, child) {
-                    final slide =
-                        (1 - Curves.easeOutCubic.transform(_boatIn.value)) *
-                            w *
-                            0.3;
+                    final e = boatEntrance(_boatIn.value, w);
                     final scale = 1.06 - 0.06 * _pop.value;
-                    return Transform.translate(
-                      offset: Offset(slide, 0),
-                      child: Transform.scale(scale: scale, child: child),
+                    return Opacity(
+                      opacity: e.opacity,
+                      child: Transform.translate(
+                        offset: Offset(e.dx, 0),
+                        child: Transform.scale(scale: scale, child: child),
+                      ),
                     );
                   },
                   child: BoatScene(
