@@ -78,7 +78,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         outfit.ownedId, [for (final o in outfits) o.ownedId]);
     ref.read(progressRefreshProvider.notifier).state++;
     setState(() => _tryOutfit = null);
-    _mascotKey.currentState?.playEmote();
+    _mascotKey.currentState?.changeOutfit(outfit);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã mua trang phục ${outfit.name}!')),
@@ -124,7 +124,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
       await db.equipOnly(
           outfit.ownedId, [for (final o in outfits) o.ownedId]);
-      _mascotKey.currentState?.playEmote();
+      _mascotKey.currentState?.changeOutfit(outfit);
     }
     ref.read(progressRefreshProvider.notifier).state++;
   }
@@ -221,15 +221,18 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       List<ShopItem> flags, Set<String> equipped) {
     final h = MediaQuery.of(context).size.height * 0.34;
     Widget content;
-    switch (_group) {
-      case _Group.boats:
-        final boat = _tryBoat ?? _usedBoat(boats, equipped);
-        content = boat == null
-            ? const SizedBox.shrink()
-            : BoatScene(boat: boat, size: h * 0.92, mood: MascotMood.happy);
-      case _Group.flags:
-        final flag = _tryFlag ??
-            (flags.where((f) => equipped.contains(f.id)).firstOrNull);
+    // Sân khấu theo món đang chọn (kể cả ở «Của tớ»); chưa chọn
+    // thì theo nhóm đang xem.
+    final showBoat = _tryBoat != null || _group == _Group.boats;
+    final showFlag = !showBoat && (_tryFlag != null || _group == _Group.flags);
+    if (showBoat) {
+      final boat = _tryBoat ?? _usedBoat(boats, equipped);
+      content = boat == null
+          ? const SizedBox.shrink()
+          : BoatScene(boat: boat, size: h * 0.92, mood: MascotMood.happy);
+    } else if (showFlag) {
+      final flag = _tryFlag ??
+          (flags.where((f) => equipped.contains(f.id)).firstOrNull);
         content = SizedBox(
           width: h * 1.4,
           height: h * 0.92,
@@ -253,9 +256,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
             ],
           ),
         );
-      default:
+    } else {
         content = GestureDetector(
-          onTap: () => _mascotKey.currentState?.playEmote(),
+          onTap: () => _mascotKey.currentState?.playRandomEmote(),
           child: OutfitMascot(
             key: _mascotKey,
             mood: MascotMood.happy,
@@ -331,8 +334,21 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         selected: _tryOutfit?.id == o.id,
         price: price,
         coins: coins,
-        onTap: () => setState(
-            () => _tryOutfit = _tryOutfit?.id == o.id ? null : o),
+        onTap: () {
+          final trying = _tryOutfit?.id == o.id;
+          setState(() => _tryOutfit = trying ? null : o);
+          if (!trying) {
+            _mascotKey.currentState
+                ?.changeOutfit(o, tryOnly: !owned.contains(o.ownedId));
+          } else {
+            // Bỏ thử: quay về bộ đang mặc.
+            var worn = noneOutfit;
+            for (final x in outfits) {
+              if (equipped.contains(x.ownedId)) worn = x;
+            }
+            _mascotKey.currentState?.changeOutfit(worn);
+          }
+        },
       ));
     }
     for (final i in [...boats, ...flags].where(showItem)) {
