@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,22 +26,29 @@ class ShopScreen extends ConsumerStatefulWidget {
 
 enum _Group { outfits, boats, flags, mine }
 
-class _ShopScreenState extends ConsumerState<ShopScreen> {
+class _ShopScreenState extends ConsumerState<ShopScreen>
+    with SingleTickerProviderStateMixin {
   _Group _group = _Group.outfits;
   Loadout? _preview;
   String? _selectedId;
   final _controller = MascotController();
+  late final AnimationController _coinShake;
   bool _converted = false;
 
   @override
   void initState() {
     super.initState();
+    _coinShake = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _convertOldData());
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _coinShake.dispose();
     super.dispose();
   }
 
@@ -83,12 +92,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   }
 
   /// Bấm mua khi thiếu xu (F9 mục 3.2 cantAfford): linh vật buồn
-  /// rồi nghĩ, không đỏ, không phạt.
+  /// rồi nghĩ, ví xu rung, bong bóng «Cần thêm N xu nhé!».
   void _cantAfford(int missing) {
-    _controller.play(MascotState.cantAfford);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Cần thêm $missing xu nhé!')),
-    );
+    _controller.play(MascotState.cantAfford,
+        bubbleText: 'Cần thêm $missing xu nhé!');
+    _coinShake.forward(from: 0);
   }
 
   Future<void> _buyOutfit(Outfit outfit, int price) async {
@@ -240,11 +248,27 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     ),
                   ),
                   const Spacer(),
-                  const CoinWidget(size: 22),
-                  const SizedBox(width: 4),
-                  Text('$coins',
-                      style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.bold)),
+                  AnimatedBuilder(
+                    animation: _coinShake,
+                    builder: (_, child) {
+                      final u = _coinShake.value;
+                      final dx = _coinShake.isAnimating
+                          ? 4 * math.sin(2 * math.pi * 3 * u) * (1 - u)
+                          : 0.0;
+                      return Transform.translate(
+                          offset: Offset(dx, 0), child: child);
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CoinWidget(size: 22),
+                        const SizedBox(width: 4),
+                        Text('$coins',
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

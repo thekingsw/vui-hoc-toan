@@ -6,7 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/app_providers.dart';
 import '../../services/haptic_service.dart';
+import '../../theme/game_theme.dart';
 import '../../widgets/mascot.dart';
+import '../effects/confetti_burst.dart';
+import 'emote_effects.dart';
 import 'emote_logic.dart';
 import 'mascot_controller.dart';
 import 'mascot_state_logic.dart';
@@ -46,6 +49,9 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
   late final AnimationController _changeCtrl;
   late final AnimationController _trickCtrl;
   MascotState? _state;
+  String? _bubbleText;
+  bool _confettiFired = false;
+  int _confettiKey = 0;
   IdleTrick? _trick;
   IdleTrick? _lastTrick;
   Outfit? _shownOutfit;
@@ -64,6 +70,16 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       duration: const Duration(seconds: 60),
     )..repeat();
     _stateCtrl = AnimationController(vsync: this)
+      ..addListener(() {
+        // cheer: pháo giấy bắn ở lần nhảy thứ hai (u ≈ 0,5).
+        if (_state == MascotState.cheer &&
+            !_confettiFired &&
+            _stateCtrl.value >= 0.5) {
+          _confettiFired = true;
+          _confettiKey++;
+          if (mounted) setState(() {});
+        }
+      })
       ..addStatusListener((s) {
         if (s == AnimationStatus.completed) {
           final done = _state;
@@ -156,12 +172,14 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     });
   }
 
-  void _runState(MascotState s, {double from = 0}) {
+  void _runState(MascotState s, {double from = 0, String? bubbleText}) {
     if (!widget.animate) return;
     _trickTimer?.cancel();
     _trick = null;
     _trickCtrl.stop();
     _state = s;
+    _bubbleText = bubbleText;
+    _confettiFired = false;
     _stateCtrl.duration =
         Duration(milliseconds: (stateDuration(s) * 1000).round());
     _stateCtrl.forward(from: from);
@@ -185,7 +203,7 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       case MascotState.cantAfford:
       case MascotState.dance:
       case MascotState.comfort:
-        _runState(c.state);
+        _runState(c.state, bubbleText: c.bubbleText);
       case MascotState.idle:
         break;
     }
@@ -267,6 +285,39 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     final k = (u - 0.58) / 0.42;
     final sy = k < 0.5 ? 1.12 - 0.22 * (k * 2) : 0.9 + 0.1 * ((k - 0.5) * 2);
     return MascotPose(sy: sy, sx: 1 + 0.5 * (1 - sy));
+  }
+
+  /// Hiệu ứng theo trạng thái đang chạy (F9 mục 3.4).
+  List<Widget> _effects(double size, double stateT, double stateU) {
+    final out = <Widget>[];
+    // Vòng sao lúc thay đồ (300–800 ms của chuỗi 600 ms → u 0,5–1
+    // của changeCtrl, kéo dài thêm một nhịp sau khi hạ cánh).
+    if (_changeCtrl.isAnimating && _changeCtrl.value > 0.5) {
+      out.add(StarRing(u: (_changeCtrl.value - 0.5) * 2, size: size * 1.3));
+    }
+    switch (_state) {
+      case MascotState.cheer:
+        if (_confettiFired) {
+          out.add(Positioned.fill(
+            child: ConfettiBurst(key: ValueKey(_confettiKey)),
+          ));
+        }
+      case MascotState.cool:
+        out.add(SparkleStars(u: stateU, size: size));
+      case MascotState.spin:
+        if (stateU > 0.7) {
+          out.add(StarRing(u: (stateU - 0.7) / 0.3, size: size * 1.3));
+        }
+      case MascotState.dance:
+        out.add(MusicNotes(t: stateT, size: size));
+      case MascotState.browse:
+        out.add(ThoughtDots(t: stateT, size: size));
+      case MascotState.bought:
+        out.add(StarRing(u: stateU, size: size * 1.3));
+      default:
+        break;
+    }
+    return out;
   }
 
   MascotMood get _spriteMood {
@@ -362,11 +413,27 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
                 pose = MascotPose(sy: 1 + (pose.sy - 1) * 0.5);
               }
             }
-            // Chớp trắng quanh mốc đổi ảnh (300 ms trong 600 ms).
+            // Chớp trắng quanh mốc đổi ảnh (300 ms trong 600 ms):
+            // làm trắng chính hình linh vật (F9 mục 3.4).
             double flash = 0;
             if (_changeCtrl.isAnimating && !reduceEffects) {
               final u = _changeCtrl.value;
               flash = (1 - (u - 0.5).abs() / 0.15).clamp(0.0, 1.0) * 0.9;
+            }
+            final stateT = _state == null
+                ? 0.0
+                : _stateCtrl.value * stateDuration(_state!);
+            final stateU = _state == null ? 0.0 : _stateCtrl.value;
+            Widget mascot = content(true);
+            if (_state == MascotState.cool && !reduceEffects) {
+              mascot = ShineSweep(u: stateU, child: mascot);
+            }
+            if (flash > 0) {
+              mascot = ColorFiltered(
+                colorFilter: ColorFilter.mode(
+                    Colors.white.withOpacity(flash), BlendMode.srcATop),
+                child: mascot,
+              );
             }
             return Transform.translate(
               offset: Offset(pose.dx * size, pose.dy * size),
@@ -378,15 +445,31 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
                   alignment: const Alignment(0, 0.86),
                   child: Stack(
                     alignment: Alignment.center,
+                    clipBehavior: Clip.none,
                     children: [
-                      content(true),
-                      if (flash > 0)
-                        Container(
-                          width: size * 1.3,
-                          height: size * 1.3,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(flash),
-                            shape: BoxShape.circle,
+                      mascot,
+                      if (!reduceEffects) ..._effects(size, stateT, stateU),
+                      if (_state == MascotState.cantAfford &&
+                          _bubbleText != null)
+                        Positioned(
+                          top: -size * 0.18,
+                          right: -size * 0.25,
+                          child: Container(
+                            constraints:
+                                BoxConstraints(maxWidth: size * 1.5),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                  color: GameColors.seaLight, width: 2),
+                            ),
+                            child: Text(
+                              _bubbleText!,
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ),
                     ],

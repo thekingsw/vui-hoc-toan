@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../providers/app_providers.dart';
 import '../../theme/game_theme.dart';
 import '../map/boat_scene.dart';
+import '../mascot/emote_effects.dart';
 import '../mascot/mascot_controller.dart';
 import 'loadout.dart';
 import 'shop_items.dart';
@@ -36,6 +37,10 @@ class _ShopStageState extends State<ShopStage>
   late final AnimationController _boatIn;
   late final AnimationController _flagIn;
   late final AnimationController _pop;
+  late final AnimationController _ring;
+
+  /// Phần vừa đổi để vòng sao tỏa quanh nó: 0 thuyền, 1 cờ, 2 linh vật.
+  int _ringTarget = 0;
 
   @override
   void initState() {
@@ -59,6 +64,11 @@ class _ShopStageState extends State<ShopStage>
       duration: const Duration(milliseconds: 300),
       value: 1,
     );
+    _ring = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+      value: 1,
+    );
     if (widget.animate) _waves.repeat();
   }
 
@@ -68,12 +78,18 @@ class _ShopStageState extends State<ShopStage>
     if (!widget.animate) return;
     if (old.preview.boat?.id != widget.preview.boat?.id) {
       _boatIn.forward(from: 0);
+      _ringTarget = 0;
+      _ring.forward(from: 0);
     }
     if (old.preview.flag?.id != widget.preview.flag?.id) {
       _flagIn.forward(from: 0);
+      _ringTarget = 1;
+      _ring.forward(from: 0);
     }
     if (old.preview.outfit.id != widget.preview.outfit.id) {
       _pop.forward(from: 0);
+      _ringTarget = 2;
+      _ring.forward(from: 0);
     }
   }
 
@@ -83,6 +99,7 @@ class _ShopStageState extends State<ShopStage>
     _boatIn.dispose();
     _flagIn.dispose();
     _pop.dispose();
+    _ring.dispose();
     super.dispose();
   }
 
@@ -199,6 +216,27 @@ class _ShopStageState extends State<ShopStage>
                     controller: widget.controller,
                   ),
                 ),
+              ),
+              // Vòng sao tỏa quanh phần vừa đổi (F9 mục 2.2).
+              AnimatedBuilder(
+                animation: _ring,
+                builder: (_, __) {
+                  if (_ring.value >= 1) return const SizedBox.shrink();
+                  final (cx, cy, ringSize) = switch (_ringTarget) {
+                    1 => (w * 0.80, h * 0.55, h * 0.6),
+                    2 => (
+                        w * 0.38 - boatSize / 2 + boatSize * 0.44,
+                        h * 0.45,
+                        boatSize * 0.8
+                      ),
+                    _ => (w * 0.38, h * 0.5, boatSize),
+                  };
+                  return Positioned(
+                    left: cx - ringSize / 2,
+                    top: cy - ringSize / 2,
+                    child: StarRing(u: _ring.value, size: ringSize),
+                  );
+                },
               ),
             ],
           ),

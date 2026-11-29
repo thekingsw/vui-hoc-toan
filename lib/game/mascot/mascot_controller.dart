@@ -22,15 +22,20 @@ enum MascotState {
 class MascotController extends ChangeNotifier {
   MascotState _state = MascotState.idle;
   Outfit? _outfit;
+  String? _bubbleText;
   int _counter = 0;
 
   MascotState get state => _state;
   Outfit? get outfit => _outfit;
+
+  /// Chữ trong bong bóng trên đầu linh vật (cantAfford).
+  String? get bubbleText => _bubbleText;
   int get counter => _counter;
 
-  void play(MascotState s, {Outfit? outfit}) {
+  void play(MascotState s, {Outfit? outfit, String? bubbleText}) {
     _state = s;
     _outfit = outfit;
+    _bubbleText = bubbleText;
     _counter++;
     notifyListeners();
   }

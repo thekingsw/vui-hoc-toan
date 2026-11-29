@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
+import 'package:toan_lop_5/game/mascot/emote_effects.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
 import 'package:toan_lop_5/game/mascot/outfit_mascot.dart';
 import 'package:toan_lop_5/game/shop/loadout.dart';
@@ -246,6 +247,22 @@ void main() {
           anchorScale: 1,
         ),
         animate: false,
+      ),
+    ),
+  );
+  // Hiệu ứng hoạt cảnh (F9 mục 3.4) chồng trên linh vật.
+  layoutCases(
+    'EmoteEffects',
+    () => const SizedBox(
+      width: 160,
+      height: 160,
+      child: Stack(
+        children: [
+          StarRing(u: 0.5, size: 160),
+          SparkleStars(u: 0.55, size: 160),
+          MusicNotes(t: 0.6, size: 160),
+          ThoughtDots(t: 0.6, size: 160),
+        ],
       ),
     ),
   );
