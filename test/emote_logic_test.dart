@@ -25,10 +25,18 @@ void main() {
       expect(emotePose(Emote.spin, 1).sx, closeTo(1, 1e-9));
     });
 
-    test('cool: không trượt ngang (dx = 0), kết thúc nghiêng −3°', () {
-      expect(emotePose(Emote.cool, 0).dx, closeTo(0, 1e-9));
-      expect(emotePose(Emote.cool, 0.25).dx, closeTo(0, 1e-9));
-      expect(emotePose(Emote.cool, 1).rot, closeTo(-3, 1e-9));
+    test('cool: tại chỗ, dx luôn 0', () {
+      for (var i = 0; i <= 100; i++) {
+        expect(emotePose(Emote.cool, i / 100).dx, 0);
+      }
+    });
+
+    test('không emote nào dịch ngang quá 0,03 cỡ linh vật', () {
+      for (final e in Emote.values) {
+        for (var i = 0; i <= 100; i++) {
+          expect(emotePose(e, i / 100).dx.abs(), lessThanOrEqualTo(0.03));
+        }
+      }
     });
 
     test('mọi giá trị hữu hạn trong [0,1]', () {

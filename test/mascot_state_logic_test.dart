@@ -64,6 +64,17 @@ void main() {
     test('tryOn sau 0,6 s nhảy nhỏ (dy âm)', () {
       expect(motionAt(MascotState.tryOn, 1.1).dy, lessThan(0));
     });
+
+    test('mọi trạng thái: không dịch ngang quá 0,03 cỡ linh vật', () {
+      for (final s in MascotState.values) {
+        final dur = stateDuration(s);
+        final limit = dur.isInfinite ? 10.0 : dur;
+        for (var t = 0.0; t <= limit; t += 0.05) {
+          expect(motionAt(s, t).dx.abs(), lessThanOrEqualTo(0.03),
+              reason: '$s tại t=$t');
+        }
+      }
+    });
   });
 
   group('phản ứng sự kiện game (F9 mục 3.3)', () {

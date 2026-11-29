@@ -3,6 +3,12 @@ import 'dart:math' as math;
 /// Hoạt hình linh vật (F8 mục 3): mọi chuyển động là phép biến đổi
 /// trên một ảnh, tính từ thời gian — hàm thuần, test được.
 /// dx, dy theo cỡ linh vật; rot độ. Trục co/giãn là chân linh vật.
+///
+/// QUY TẮC (anh chốt 29/11): chuyển động ngang lớn của cảnh cửa hàng
+/// CHỈ thuộc về ShopStage._boatIn (thuyền trượt phải→trái rồi dừng
+/// bên trái). Hoạt cảnh của linh vật không được dịch ngang quá 0,03
+/// cỡ linh vật — có test quét trong emote_logic_test.dart và
+/// mascot_state_logic_test.dart canh quy tắc này.
 
 class MascotPose {
   const MascotPose({
@@ -58,11 +64,8 @@ MascotPose emotePose(Emote e, double u) {
       );
     case Emote.cool:
       if (uu < 0.25) {
-        // Linh vật không trượt ngang nữa (anh chốt 29/11: chỉ thuyền
-        // trượt phải→trái rồi dừng bên trái, linh vật đứng yên trong
-        // thuyền) — «ngầu» chỉ nghiêng đầu + vệt sáng/sao.
         final k = _easeOutCubic(uu / 0.25);
-        return MascotPose(rot: -6 * (1 - k));
+        return MascotPose(sy: 0.94 + 0.06 * k, sx: 1.03 - 0.03 * k, rot: -6 * (1 - k));
       }
       if (uu < 0.7) {
         return MascotPose(rot: -3 * math.sin((uu - 0.25) / 0.45 * math.pi));
