@@ -60,6 +60,7 @@ MascotPose emotePose(Emote e, double u) {
       if (uu < 0.25) {
         // Xuất hiện bên phải, chạy sang trái về vị trí neo rồi
         // giữ nguyên ở đó (anh chốt 29/11 — không trượt về phải).
+        // (1.16.2: đảo chiều so với bản cũ bắt đầu ở −0,25.)
         final k = _easeOutCubic(uu / 0.25);
         return MascotPose(dx: 0.25 * (1 - k), rot: -6 * (1 - k));
       }
