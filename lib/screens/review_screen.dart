@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../game/question_play_area.dart';
 import '../models/question.dart';
+import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../services/review_logic.dart';
@@ -181,12 +182,18 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   haptic.fire(HapticEvent.correct);
                   ref.read(mascotMoodProvider.notifier).state =
                       MascotMood.happy;
+                  fireMascotReaction(
+                      ref,
+                      (_combo == 3 || _combo == 5 || _combo == 7)
+                          ? MascotState.cheer
+                          : MascotState.happyHop);
                 } else {
                   _combo = 0;
                   sound.playWrong();
                   haptic.fire(HapticEvent.wrong);
                   ref.read(mascotMoodProvider.notifier).state =
-                      MascotMood.sad;
+                      MascotMood.think;
+                  fireMascotReaction(ref, MascotState.thinkHold);
                 }
               },
               onSettled: () => setState(() => _settled = true),

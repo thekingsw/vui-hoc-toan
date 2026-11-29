@@ -65,6 +65,7 @@ List<Outfit> parseOutfits(Map<String, dynamic> json) {
         emote: switch ('${r['emote'] ?? 'cheer'}') {
           'cool' => Emote.cool,
           'spin' => Emote.spin,
+          'dance' => Emote.dance,
           _ => Emote.cheer,
         },
       ));

@@ -8,6 +8,7 @@ import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../services/quest_logic.dart';
 import '../theme/game_theme.dart';
+import '../game/mascot/mascot_controller.dart';
 
 /// Khoảnh khắc mốc chuỗi 3/7/14/30 ngày (DESIGN F2.5 — tầng «Lớn»):
 /// lửa bùng lên, số ngày đếm lên, xu thưởng, tự đóng sau 5 giây.
@@ -37,6 +38,8 @@ class _StreakMilestoneDialogState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(soundServiceProvider).playBadge();
       ref.read(hapticServiceProvider).fire(HapticEvent.chest);
+      // Mốc chuỗi: linh vật xoay (F9 mục 3.3).
+      fireMascotReaction(ref, MascotState.spin);
     });
     _autoClose = Timer(const Duration(seconds: 5), () {
       if (mounted) Navigator.of(context).pop();

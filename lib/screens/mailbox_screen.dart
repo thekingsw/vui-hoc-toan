@@ -5,6 +5,7 @@ import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../theme/game_theme.dart';
 import '../widgets/letter_dialog.dart';
+import '../game/mascot/mascot_controller.dart';
 
 /// Mở một lá thư: lần đầu thì ghi opened + nhận xu + âm bottle,
 /// đọc lại thì chỉ hiện tờ thư. Dùng chung cho bản đồ và Hộp thư.
@@ -21,6 +22,8 @@ Future<void> openLetter(
     coins = await db.openBottleMessage(id);
     ref.read(soundServiceProvider).playBottle();
     ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+    // Mở thư của ba: linh vật vui nhảy (F9 mục 3.3).
+    fireMascotReaction(ref, MascotState.happyHop);
     ref.read(progressRefreshProvider.notifier).state++;
   }
   if (!context.mounted) return;

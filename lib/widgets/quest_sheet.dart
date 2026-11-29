@@ -8,6 +8,7 @@ import '../services/haptic_service.dart';
 import '../services/quest_service.dart';
 import '../theme/game_theme.dart';
 import '../game/game_image.dart';
+import '../game/mascot/mascot_controller.dart';
 
 IconData questIcon(String id) => switch (id) {
       'review_due' => Icons.menu_book,
@@ -46,6 +47,8 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
     final sound = ref.read(soundServiceProvider);
     sound.playQuestDone();
     ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+    // Xong nhiệm vụ ngày: linh vật nhảy múa (F9 mục 3.3).
+    fireMascotReaction(ref, MascotState.dance);
     ref.read(progressRefreshProvider.notifier).state++;
     if (allDone) {
       sound.playChest();

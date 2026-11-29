@@ -20,6 +20,8 @@ double stateDuration(MascotState s) => switch (s) {
       MascotState.spin => emoteDuration[Emote.spin]!,
       MascotState.dance => 1.8,
       MascotState.comfort => 2.0,
+      MascotState.happyHop => 0.6,
+      MascotState.thinkHold => 1.0,
     };
 
 /// Dáng ảnh tại thời điểm [t] giây của trạng thái [s].
@@ -45,6 +47,8 @@ MascotMood spriteAt(MascotState s, double t) => switch (s) {
       MascotState.comfort => t < 0.8
           ? MascotMood.sad
           : (t < 2.0 ? MascotMood.think : MascotMood.neutral),
+      MascotState.happyHop => MascotMood.happy,
+      MascotState.thinkHold => MascotMood.think,
     };
 
 /// Chuyển động tại thời điểm [t] giây của trạng thái [s].
@@ -80,6 +84,10 @@ MascotPose motionAt(MascotState s, double t) {
         rot: 6 * math.sin(2 * math.pi * t / 0.72),
       );
     case MascotState.comfort:
+      return idlePose(t);
+    case MascotState.happyHop:
+      return MascotPose(dy: -0.06 * math.sin(math.pi * (t / 0.6).clamp(0.0, 1.0)));
+    case MascotState.thinkHold:
       return idlePose(t);
   }
 }

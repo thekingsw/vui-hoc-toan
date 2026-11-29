@@ -7,6 +7,7 @@ import '../services/data_update_service.dart';
 import '../services/review_logic.dart';
 import '../services/skill_logic.dart';
 import '../theme/game_theme.dart';
+import 'emote_test_screen.dart';
 import 'sound_test_screen.dart';
 
 /// Góc phụ huynh tối giản (MVP):
@@ -214,6 +215,17 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                       builder: (_) => const SoundTestScreen()),
+                ),
+              ),
+              ListTile(
+                title: const Text('Thử hoạt cảnh',
+                    style: TextStyle(fontSize: 18)),
+                subtitle: const Text(
+                    'Xem trước mọi trạng thái và hoạt cảnh của linh vật'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => const EmoteTestScreen()),
                 ),
               ),
               const Divider(),

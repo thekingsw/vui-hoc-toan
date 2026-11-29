@@ -188,11 +188,16 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
   void _onController() {
     final c = widget.controller;
     if (c == null || !mounted) return;
-    switch (c.state) {
+    _handleState(c.state, outfit: c.outfit, bubbleText: c.bubbleText);
+  }
+
+  void _handleState(MascotState state,
+      {Outfit? outfit, String? bubbleText}) {
+    switch (state) {
       case MascotState.tryOn:
-        if (c.outfit != null) changeOutfit(c.outfit!, tryOnly: true);
+        if (outfit != null) changeOutfit(outfit, tryOnly: true);
       case MascotState.bought:
-        if (c.outfit != null) changeOutfit(c.outfit!);
+        if (outfit != null) changeOutfit(outfit);
       case MascotState.cheer:
         playEmote(Emote.cheer);
       case MascotState.cool:
@@ -203,7 +208,9 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       case MascotState.cantAfford:
       case MascotState.dance:
       case MascotState.comfort:
-        _runState(c.state, bubbleText: c.bubbleText);
+      case MascotState.happyHop:
+      case MascotState.thinkHold:
+        _runState(state, bubbleText: bubbleText);
       case MascotState.idle:
         break;
     }
@@ -218,6 +225,7 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
       Emote.cheer => MascotState.cheer,
       Emote.cool => MascotState.cool,
       Emote.spin => MascotState.spin,
+      Emote.dance => MascotState.dance,
     });
     // Âm/rung theo F8 mục 3.3.
     final sound = ref.read(soundServiceProvider);
@@ -230,6 +238,9 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
         sound.playStar();
         haptics.fire(HapticEvent.tap);
       case Emote.spin:
+        sound.playCombo();
+        haptics.fire(HapticEvent.combo);
+      case Emote.dance:
         sound.playCombo();
         haptics.fire(HapticEvent.combo);
     }
@@ -333,6 +344,13 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
 
   @override
   Widget build(BuildContext context) {
+    // Phản ứng theo sự kiện game (F9 mục 3.3).
+    ref.listen<MascotReaction?>(mascotReactionProvider, (prev, next) {
+      if (next == null || !widget.animate) return;
+      if (prev != null && prev.seq == next.seq) return;
+      _handleState(next.state,
+          outfit: next.outfit, bubbleText: next.bubbleText);
+    });
     final reduceEffects = ref.watch(reduceEffectsProvider);
     final outfit = _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
     final size = widget.size;

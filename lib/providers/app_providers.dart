@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/data_loader.dart';
 import '../data/island_catalog.dart';
+import '../game/mascot/mascot_controller.dart';
+import '../game/mascot/outfits.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
@@ -155,6 +157,22 @@ final viewedLessonsProvider =
 enum MascotMood { neutral, happy, sad, excited, think }
 
 final mascotMoodProvider = StateProvider<MascotMood>((ref) => MascotMood.neutral);
+
+/// Sự kiện phản ứng linh vật (F9 mục 3.3): các màn phát sự kiện,
+/// `OutfitMascot` đang hiển thị lắng nghe và chạy trạng thái.
+final mascotReactionProvider = StateProvider<MascotReaction?>((ref) => null);
+
+/// Phát một phản ứng linh vật (tự tăng số thứ tự).
+void fireMascotReaction(WidgetRef ref, MascotState state,
+    {Outfit? outfit, String? bubbleText}) {
+  final prev = ref.read(mascotReactionProvider);
+  ref.read(mascotReactionProvider.notifier).state = MascotReaction(
+    state,
+    outfit: outfit,
+    bubbleText: bubbleText,
+    seq: (prev?.seq ?? 0) + 1,
+  );
+}
 
 /// Danh mục cửa hàng (assets/config/shop_items.json).
 final shopItemsProvider = FutureProvider<List<ShopItem>>((ref) async {

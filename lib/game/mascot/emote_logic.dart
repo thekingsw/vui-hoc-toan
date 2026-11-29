@@ -20,12 +20,13 @@ class MascotPose {
   final double rot;
 }
 
-enum Emote { cheer, cool, spin }
+enum Emote { cheer, cool, spin, dance }
 
 const emoteDuration = <Emote, double>{
   Emote.cheer: 1.4,
   Emote.cool: 1.6,
   Emote.spin: 1.0,
+  Emote.dance: 1.8,
 };
 
 /// Nghỉ: thở + lắc nhẹ, lặp theo t (giây).
@@ -72,6 +73,13 @@ MascotPose emotePose(Emote e, double u) {
         sx: math.cos(2 * math.pi * uu),
         sy: squash,
         dy: -0.12 * h,
+      );
+    case Emote.dance:
+      final t = uu * 1.8;
+      return MascotPose(
+        dx: 0.03 * math.sin(2 * math.pi * t / 0.72),
+        dy: -0.02 * math.sin(2 * math.pi * t / 0.36).abs(),
+        rot: 6 * math.sin(2 * math.pi * t / 0.72),
       );
   }
 }

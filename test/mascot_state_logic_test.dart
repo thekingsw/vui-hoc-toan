@@ -66,6 +66,19 @@ void main() {
     });
   });
 
+  group('phản ứng sự kiện game (F9 mục 3.3)', () {
+    test('happyHop: happy + nhảy nhẹ 0,6 s', () {
+      expect(spriteAt(MascotState.happyHop, 0.3), MascotMood.happy);
+      expect(motionAt(MascotState.happyHop, 0.3).dy, lessThan(0));
+      expect(stateDuration(MascotState.happyHop), 0.6);
+    });
+
+    test('thinkHold: think 1,0 s', () {
+      expect(spriteAt(MascotState.thinkHold, 0.5), MascotMood.think);
+      expect(stateDuration(MascotState.thinkHold), 1.0);
+    });
+  });
+
   group('tật nhỏ', () {
     test('dáng và thời lượng từng tật', () {
       expect(trickSprite(IdleTrick.lookAround), MascotMood.think);

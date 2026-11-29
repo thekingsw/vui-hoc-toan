@@ -11,6 +11,7 @@ import '../widgets/fraction_view.dart';
 import '../game/mascot/outfit_mascot.dart';
 import 'lesson_screen.dart';
 import 'practice_screen.dart';
+import '../game/mascot/mascot_controller.dart';
 
 /// Màn kết quả (SPEC giao diện mục 7):
 /// - Thử thách: nghi thức mở rương + sao, câu sai thành "bản đồ cần ôn"
@@ -74,7 +75,18 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showPendingBadges());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showPendingBadges();
+      // Phản ứng linh vật theo sao (F9 mục 3.3).
+      final s = stars;
+      if (s != null) {
+        fireMascotReaction(
+            ref,
+            s >= 3
+                ? MascotState.cheer
+                : (s >= 1 ? MascotState.happyHop : MascotState.comfort));
+      }
+    });
   }
 
   /// Huy hiệu mới (F4): hiện từng cái sau màn kết quả, xếp hàng.

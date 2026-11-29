@@ -4,6 +4,7 @@ import '../data/island_catalog.dart';
 import '../game/question_play_area.dart';
 import '../game/shop/rewards.dart';
 import '../models/question.dart';
+import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../services/scoring.dart';
@@ -209,13 +210,19 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                   haptic.fire(HapticEvent.correct);
                   ref.read(mascotMoodProvider.notifier).state =
                       MascotMood.happy;
+                  fireMascotReaction(
+                      ref,
+                      (_combo == 3 || _combo == 5 || _combo == 7)
+                          ? MascotState.cheer
+                          : MascotState.happyHop);
                   _claimFirstCorrect(q);
                 } else {
                   _combo = 0;
                   sound.playWrong();
                   haptic.fire(HapticEvent.wrong);
                   ref.read(mascotMoodProvider.notifier).state =
-                      MascotMood.sad;
+                      MascotMood.think;
+                  fireMascotReaction(ref, MascotState.thinkHold);
                 }
               },
               onSettled: () => setState(() => _settled = true),

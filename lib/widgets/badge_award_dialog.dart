@@ -1,19 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/app_providers.dart';
 import '../services/badge_service.dart';
 import '../theme/game_theme.dart';
 import 'badge_frame.dart';
+import '../game/mascot/mascot_controller.dart';
 
 /// Khoảnh khắc nhận huy hiệu (DESIGN F4.4, bản gọn): khung scale pop,
 /// tên + bậc, xu, nút «Tuyệt vời!». Âm badge + rung do nơi gọi phát.
-class BadgeAwardDialog extends StatelessWidget {
+class BadgeAwardDialog extends ConsumerStatefulWidget {
   const BadgeAwardDialog({super.key, required this.award, required this.onClose});
 
   final BadgeAward award;
   final VoidCallback onClose;
 
   @override
+  ConsumerState<BadgeAwardDialog> createState() => _BadgeAwardDialogState();
+}
+
+class _BadgeAwardDialogState extends ConsumerState<BadgeAwardDialog> {
+  @override
+  void initState() {
+    super.initState();
+    // Nhận huy hiệu: linh vật ngầu (F9 mục 3.3).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      fireMascotReaction(ref, MascotState.cool);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final award = widget.award;
+    final onClose = widget.onClose;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 32),
