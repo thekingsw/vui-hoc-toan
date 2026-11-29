@@ -54,9 +54,9 @@ void main() {
       expect(p.rot.abs(), lessThanOrEqualTo(4));
     });
 
-    test('dance: dx/rot theo sin chu kỳ 0,72, dy không dương', () {
+    test('dance: không trượt ngang (dx = 0), rot theo sin chu kỳ 0,72, dy không dương', () {
       final p = motionAt(MascotState.dance, 0.18);
-      expect(p.dx, greaterThan(0));
+      expect(p.dx, closeTo(0, 1e-9));
       expect(p.dy, lessThanOrEqualTo(0));
       expect(p.rot, greaterThan(0));
     });

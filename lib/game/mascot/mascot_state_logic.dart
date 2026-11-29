@@ -79,7 +79,6 @@ MascotPose motionAt(MascotState s, double t) {
       return emotePose(Emote.spin, _u(s, t));
     case MascotState.dance:
       return MascotPose(
-        dx: 0.03 * math.sin(2 * math.pi * t / 0.72),
         dy: -0.02 * math.sin(2 * math.pi * t / 0.36).abs(),
         rot: 6 * math.sin(2 * math.pi * t / 0.72),
       );

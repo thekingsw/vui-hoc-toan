@@ -58,11 +58,11 @@ MascotPose emotePose(Emote e, double u) {
       );
     case Emote.cool:
       if (uu < 0.25) {
-        // Xuất hiện bên phải, chạy sang trái về vị trí neo rồi
-        // giữ nguyên ở đó (anh chốt 29/11 — không trượt về phải).
-        // (1.16.2: đảo chiều so với bản cũ bắt đầu ở −0,25.)
+        // Linh vật không trượt ngang nữa (anh chốt 29/11: chỉ thuyền
+        // trượt phải→trái rồi dừng bên trái, linh vật đứng yên trong
+        // thuyền) — «ngầu» chỉ nghiêng đầu + vệt sáng/sao.
         final k = _easeOutCubic(uu / 0.25);
-        return MascotPose(dx: 0.25 * (1 - k), rot: -6 * (1 - k));
+        return MascotPose(rot: -6 * (1 - k));
       }
       if (uu < 0.7) {
         return MascotPose(rot: -3 * math.sin((uu - 0.25) / 0.45 * math.pi));
@@ -80,7 +80,6 @@ MascotPose emotePose(Emote e, double u) {
     case Emote.dance:
       final t = uu * 1.8;
       return MascotPose(
-        dx: 0.03 * math.sin(2 * math.pi * t / 0.72),
         dy: -0.02 * math.sin(2 * math.pi * t / 0.36).abs(),
         rot: 6 * math.sin(2 * math.pi * t / 0.72),
       );
