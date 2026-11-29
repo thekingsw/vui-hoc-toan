@@ -25,8 +25,8 @@ void main() {
       expect(emotePose(Emote.spin, 1).sx, closeTo(1, 1e-9));
     });
 
-    test('cool: bắt đầu dx = −0,25, kết thúc đứng yên', () {
-      expect(emotePose(Emote.cool, 0).dx, closeTo(-0.25, 1e-9));
+    test('cool: bắt đầu dx = +0,25 (bên phải), chạy sang trái về neo', () {
+      expect(emotePose(Emote.cool, 0).dx, closeTo(0.25, 1e-9));
       expect(emotePose(Emote.cool, 0.25).dx, closeTo(0, 1e-9));
       expect(emotePose(Emote.cool, 1).rot, closeTo(-3, 1e-9));
     });

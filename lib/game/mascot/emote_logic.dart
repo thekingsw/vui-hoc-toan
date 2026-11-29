@@ -58,8 +58,10 @@ MascotPose emotePose(Emote e, double u) {
       );
     case Emote.cool:
       if (uu < 0.25) {
+        // Xuất hiện bên phải, chạy sang trái về vị trí neo rồi
+        // giữ nguyên ở đó (anh chốt 29/11 — không trượt về phải).
         final k = _easeOutCubic(uu / 0.25);
-        return MascotPose(dx: -0.25 * (1 - k), rot: -6 * (1 - k));
+        return MascotPose(dx: 0.25 * (1 - k), rot: -6 * (1 - k));
       }
       if (uu < 0.7) {
         return MascotPose(rot: -3 * math.sin((uu - 0.25) / 0.45 * math.pi));
