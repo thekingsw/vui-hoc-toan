@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../game/chest_widget.dart';
 import '../game/game_image.dart';
-import '../game/shop/dressed_mascot.dart';
+import '../game/mascot/outfit_mascot.dart';
 import '../game/scene/node_state.dart';
 import '../game/scene/scene_config.dart';
 import '../models/question.dart';
@@ -254,7 +254,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                       left: mascotPoint.dx - 28,
                       top: mascotPoint.dy - 28,
                       child: const IgnorePointer(
-                        child: DressedMascot(
+                        child: OutfitMascot(
                             mood: MascotMood.neutral, size: 56),
                       ),
                     ),

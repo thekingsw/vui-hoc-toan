@@ -4,7 +4,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
-import '../game/map/boat_widget.dart';
+import '../game/map/boat_scene.dart';
+import '../game/shop/shop_items.dart';
 import '../game/map/island_sprite.dart';
 import '../game/map/island_state.dart';
 import '../game/map/map_layout.dart';
@@ -364,9 +365,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           left: pos.dx - 28,
                           top: pos.dy - 28,
                           child: IgnorePointer(
-                            child: BoatWidget(
+                            child: BoatScene(
                               size: 56,
-                              assetPath: _boatAsset(ref),
+                              boat: _boatItem(ref),
                             ),
                           ),
                         );
@@ -502,8 +503,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       children: [
         Stack(
           alignment: Alignment.center,
+          clipBehavior: Clip.none,
           children: [
             sprite,
+            // Cờ cắm trên đảo đã đạt ≥1 sao (F8 mục 5).
+            if (stars >= 1)
+              Positioned(
+                right: spriteSize * 0.08,
+                top: -spriteSize * 0.18,
+                child: IgnorePointer(
+                  child: IslandFlag(
+                    size: spriteSize * 0.38,
+                    flagAsset: _flagAsset(ref),
+                    phase: meta.order * 0.7,
+                    animate: !reduceEffects,
+                  ),
+                ),
+              ),
             if (showFog)
               AnimatedBuilder(
                 animation: _sail,
@@ -591,19 +607,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  /// Ảnh thuyền theo món đang dùng trong cửa hàng.
-  String _boatAsset(WidgetRef ref) {
+  /// Thuyền đang dùng trong cửa hàng (F8: cảnh linh vật trên thuyền).
+  ShopItem _boatItem(WidgetRef ref) {
     final equipped = ref.watch(equippedItemsProvider).maybeWhen(
           data: (s) => s,
           orElse: () => const <String>{},
         );
-    if (equipped.contains('boat_gold')) {
-      return 'assets/images/items/boat_gold.webp';
+    final items = ref.watch(shopItemsProvider).maybeWhen(
+          data: (l) => l,
+          orElse: () => const <ShopItem>[],
+        );
+    for (final id in ['boat_gold', 'boat_star', 'boat_wood']) {
+      if (equipped.contains(id)) {
+        for (final i in items) {
+          if (i.id == id) return i;
+        }
+      }
     }
-    if (equipped.contains('boat_star')) {
-      return 'assets/images/items/boat_star.webp';
+    for (final i in items) {
+      if (i.id == 'boat_wood') return i;
     }
-    return 'assets/images/items/boat_wood.webp';
+    return const ShopItem(
+      id: 'boat_wood',
+      name: 'Thuyền gỗ',
+      slot: 'boat',
+      price: 0,
+      asset: 'assets/images/items/boat_wood.webp',
+      anchorX: 0.5,
+      anchorY: 0.5,
+      anchorScale: 1,
+      rideCx: 0.44,
+      rideHullY: 0.705,
+      rideK: 0.56,
+      rideFeet: 0.8,
+    );
+  }
+
+  /// Cờ đang dùng (null = cờ mặc định vẽ bằng code).
+  String? _flagAsset(WidgetRef ref) {
+    final equipped = ref.watch(equippedItemsProvider).maybeWhen(
+          data: (s) => s,
+          orElse: () => const <String>{},
+        );
+    final items = ref.watch(shopItemsProvider).maybeWhen(
+          data: (l) => l,
+          orElse: () => const <ShopItem>[],
+        );
+    for (final i in items) {
+      if (i.slot == 'flag' && equipped.contains(i.id)) return i.asset;
+    }
+    return null;
   }
 }
 

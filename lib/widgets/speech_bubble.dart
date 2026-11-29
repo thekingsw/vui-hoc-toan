@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../game/shop/dressed_mascot.dart';
+import '../game/mascot/outfit_mascot.dart';
 import '../providers/app_providers.dart';
 import '../theme/game_theme.dart';
 import 'fraction_view.dart';
@@ -23,7 +23,7 @@ class SpeechBubble extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        DressedMascot(mood: mood, size: mascotSize),
+        OutfitMascot(mood: mood, size: mascotSize),
         const SizedBox(width: 8),
         Expanded(
           child: Container(

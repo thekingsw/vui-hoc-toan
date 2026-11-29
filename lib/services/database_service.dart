@@ -867,6 +867,20 @@ class AppDatabase {
     });
   }
 
+  /// Tặng món (ghi sở hữu, không trừ xu) — chuyển đổi trang phục F8.
+  Future<void> grantItem(String itemId) async {
+    final d = await db;
+    await d.insert(
+      'owned_items',
+      {
+        'item_id': itemId,
+        'equipped': 0,
+        'acquired_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
   /// Mặc [itemId], đồng thời tháo các món cùng nhóm ([slotItemIds]).
   Future<void> equipOnly(String itemId, List<String> slotItemIds) async {
     final d = await db;

@@ -16,6 +16,12 @@ class ShopItem {
     required this.anchorX,
     required this.anchorY,
     required this.anchorScale,
+    this.rideCx = 0.5,
+    this.rideHullY = 0.7,
+    this.rideK = 0.56,
+    this.rideFeet = 0.8,
+    this.sceneX = 0.78,
+    this.sceneScale = 0.62,
   });
 
   final String id;
@@ -26,6 +32,16 @@ class ShopItem {
   final double anchorX;
   final double anchorY;
   final double anchorScale;
+
+  /// Tham số cảnh «linh vật trên thuyền» (F8 mục 4).
+  final double rideCx;
+  final double rideHullY;
+  final double rideK;
+  final double rideFeet;
+
+  /// Tham số cảnh cờ trong cửa hàng (F8 mục 5).
+  final double sceneX;
+  final double sceneScale;
 
   /// Món mặc lên linh vật (thuyền + cờ hiển thị ở bản đồ).
   bool get isMascotItem =>
@@ -39,6 +55,10 @@ List<ShopItem> parseShopItems(Map<String, dynamic> json) {
     for (final raw in rawItems) {
       if (raw is! Map) continue;
       final anchor = raw['anchor'];
+      final ride = raw['ride'];
+      final scene = raw['scene'];
+      double numOf(Object? m, String k, double dflt) =>
+          m is Map ? (m[k] as num?)?.toDouble() ?? dflt : dflt;
       items.add(ShopItem(
         id: '${raw['id'] ?? ''}',
         name: '${raw['name'] ?? ''}',
@@ -49,6 +69,12 @@ List<ShopItem> parseShopItems(Map<String, dynamic> json) {
         anchorY: anchor is Map ? (anchor['y'] as num?)?.toDouble() ?? 0.5 : 0.5,
         anchorScale:
             anchor is Map ? (anchor['scale'] as num?)?.toDouble() ?? 0.5 : 0.5,
+        rideCx: numOf(ride, 'cx', 0.5),
+        rideHullY: numOf(ride, 'hullY', 0.7),
+        rideK: numOf(ride, 'k', 0.56),
+        rideFeet: numOf(ride, 'feet', 0.8),
+        sceneX: numOf(scene, 'x', 0.78),
+        sceneScale: numOf(scene, 'scale', 0.62),
       ));
     }
   }

@@ -1,0 +1,74 @@
+{
+  "canvas_scale": 1.3,
+  "outfits": [
+    {
+      "id": "voyage",
+      "name": "Du lịch biển",
+      "parts": [
+        "hat_straw",
+        "scarf_red"
+      ],
+      "price": 120,
+      "rarity": "common",
+      "emote": "cheer"
+    },
+    {
+      "id": "diver",
+      "name": "Thợ lặn",
+      "parts": [
+        "goggles_dive",
+        "scarf_red"
+      ],
+      "price": 150,
+      "rarity": "common",
+      "emote": "spin"
+    },
+    {
+      "id": "cool",
+      "name": "Ngầu lòi",
+      "parts": [
+        "glasses_sun",
+        "cape_blue"
+      ],
+      "price": 200,
+      "rarity": "rare",
+      "emote": "cool"
+    },
+    {
+      "id": "captain",
+      "name": "Thuyền trưởng",
+      "parts": [
+        "hat_captain",
+        "cape_blue"
+      ],
+      "price": 220,
+      "rarity": "rare",
+      "emote": "cheer"
+    },
+    {
+      "id": "explorer",
+      "name": "Nhà thám hiểm",
+      "parts": [
+        "hat_straw",
+        "goggles_dive",
+        "pet_parrot"
+      ],
+      "price": 320,
+      "rarity": "rare",
+      "emote": "spin"
+    },
+    {
+      "id": "pirate",
+      "name": "Hải tặc vẹt",
+      "parts": [
+        "hat_captain",
+        "glasses_sun",
+        "pet_parrot",
+        "cape_blue"
+      ],
+      "price": 450,
+      "rarity": "epic",
+      "emote": "cool"
+    }
+  ]
+}

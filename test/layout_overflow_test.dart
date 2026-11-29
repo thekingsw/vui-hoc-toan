@@ -1,7 +1,12 @@
 // test/layout_overflow_test.dart
 // Bắt lỗi «RenderFlex overflowed» ở nhiều cỡ màn hình và cỡ chữ.
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/map/boat_scene.dart';
+import 'package:toan_lop_5/game/mascot/outfit_mascot.dart';
+import 'package:toan_lop_5/game/shop/shop_items.dart';
+import 'package:toan_lop_5/providers/app_providers.dart';
 import 'package:toan_lop_5/services/badge_service.dart';
 import 'package:toan_lop_5/widgets/badge_award_dialog.dart';
 import 'package:toan_lop_5/widgets/badge_frame.dart';
@@ -28,15 +33,17 @@ Future<void> pumpLayout(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(
-      builder: (context, c) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: c!,
-      ),
-      home: Scaffold(
-        backgroundColor: const Color(0xFF4FC3F7),
-        body: child,
+    ProviderScope(
+      child: MaterialApp(
+        builder: (context, c) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: c!,
+        ),
+        home: Scaffold(
+          backgroundColor: const Color(0xFF4FC3F7),
+          body: child,
+        ),
       ),
     ),
   );
@@ -163,6 +170,34 @@ void main() {
         tier: 3,
       ),
       onClose: _noop,
+    ),
+  );
+  // Linh vật trang phục (F8) — canvas 1,3× không tràn.
+  layoutCases(
+    'OutfitMascot',
+    () => const Center(
+      child: OutfitMascot(mood: MascotMood.happy, size: 140, animate: false),
+    ),
+  );
+
+  // Cảnh thuyền (F8) ở cỡ sân khấu cửa hàng.
+  layoutCases(
+    'BoatScene',
+    () => const Center(
+      child: BoatScene(
+        boat: ShopItem(
+          id: 'boat_wood',
+          name: 'Thuyền gỗ',
+          slot: 'boat',
+          price: 0,
+          asset: 'assets/images/items/boat_wood.webp',
+          anchorX: 0.5,
+          anchorY: 0.5,
+          anchorScale: 1,
+        ),
+        size: 220,
+        animate: false,
+      ),
     ),
   );
 }

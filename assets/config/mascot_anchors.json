@@ -1,0 +1,79 @@
+{
+  "_ghi_chu": "Điểm gắn đồ trên linh vật theo từng dáng. x,y là tỉ lệ 0..1 của ảnh vuông linh vật. tilt: độ nghiêng đầu (âm = ngược chiều kim đồng hồ), áp cho đồ gắn ở hat và eyes.",
+  "happy": {
+    "hat": {
+      "x": 0.43,
+      "y": 0.25
+    },
+    "eyes": {
+      "x": 0.43,
+      "y": 0.345
+    },
+    "neck": {
+      "x": 0.43,
+      "y": 0.545
+    },
+    "shoulder": {
+      "x": 0.24,
+      "y": 0.56
+    },
+    "tilt": 0
+  },
+  "neutral": {
+    "hat": {
+      "x": 0.41,
+      "y": 0.26
+    },
+    "eyes": {
+      "x": 0.405,
+      "y": 0.365
+    },
+    "neck": {
+      "x": 0.4,
+      "y": 0.575
+    },
+    "shoulder": {
+      "x": 0.21,
+      "y": 0.58
+    },
+    "tilt": 0
+  },
+  "think": {
+    "hat": {
+      "x": 0.46,
+      "y": 0.3
+    },
+    "eyes": {
+      "x": 0.46,
+      "y": 0.37
+    },
+    "neck": {
+      "x": 0.4,
+      "y": 0.615
+    },
+    "shoulder": {
+      "x": 0.19,
+      "y": 0.62
+    },
+    "tilt": -8
+  },
+  "sad": {
+    "hat": {
+      "x": 0.43,
+      "y": 0.23
+    },
+    "eyes": {
+      "x": 0.43,
+      "y": 0.335
+    },
+    "neck": {
+      "x": 0.43,
+      "y": 0.6
+    },
+    "shoulder": {
+      "x": 0.24,
+      "y": 0.6
+    },
+    "tilt": 0
+  }
+}

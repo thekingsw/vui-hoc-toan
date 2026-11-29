@@ -8,7 +8,7 @@ import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../widgets/badge_award_dialog.dart';
 import '../widgets/fraction_view.dart';
-import '../widgets/mascot.dart';
+import '../game/mascot/outfit_mascot.dart';
 import 'lesson_screen.dart';
 import 'practice_screen.dart';
 
@@ -123,7 +123,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
             )
           else
             Center(
-              child: MascotWidget(
+              child: OutfitMascot(
                 mood: correct >= total * 0.6
                     ? MascotMood.excited
                     : MascotMood.neutral,
