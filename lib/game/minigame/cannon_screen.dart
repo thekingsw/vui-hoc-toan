@@ -352,7 +352,13 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
+        // fit expand: Stack lớp phủ toàn màn phải luôn đầy khung.
+        // Mặc định (loose) Stack co theo con không-Positioned lớn nhất —
+        // con duy nhất là lớp đạn; đạn xong nó thành SizedBox.shrink
+        // khiến Stack sập chiều rộng về 0, cắt sạch thùng + pháo hoa
+        // đúng lúc nổ (lỗi test thật 30/11).
         return Stack(
+          fit: StackFit.expand,
           children: [
             // Thẻ câu hỏi trên cùng.
             Positioned(
