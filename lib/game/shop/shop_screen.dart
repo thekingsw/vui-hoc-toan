@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/app_providers.dart';
+import '../../services/database_service.dart';
 import '../../theme/game_theme.dart';
 import '../effects/coin_fly.dart';
 import '../game_image.dart';
@@ -77,6 +78,14 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   Map<String, int> _itemPrices(List<ShopItem> items) =>
       {for (final i in items) i.id: i.price};
 
+  /// Món có điều kiện đảo: chưa qua boss đảo đó (bestStars < 1)
+  /// thì chưa mua được (vẫn xem trước được).
+  bool _isLocked(ShopItem item, Map<String, IslandProgress> progress) {
+    final island = item.unlockIsland;
+    if (island == null) return false;
+    return (progress[island]?.bestStars ?? 0) < 1;
+  }
+
   Loadout _equipped(List<Outfit> outfits, List<ShopItem> items,
       Set<String> equipped) {
     return equippedLoadout(equipped, outfits, items);
@@ -125,6 +134,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   }
 
   Future<void> _buyItem(ShopItem item) async {
+    final progress =
+        ref.read(islandProgressProvider).valueOrNull ?? const {};
+    if (_isLocked(item, progress)) return;
     final db = ref.read(databaseProvider);
     if (item.price == 0) {
       await db.grantItem(item.id);
@@ -199,6 +211,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     final items = ref.watch(shopItemsProvider).maybeWhen(
           data: (l) => l,
           orElse: () => const <ShopItem>[],
+        );
+    final islandProgress = ref.watch(islandProgressProvider).maybeWhen(
+          data: (m) => m,
+          orElse: () => const <String, IslandProgress>{},
         );
     final boats = items.where((i) => i.slot == 'boat').toList();
     final flags = items.where((i) => i.slot == 'flag').toList();
@@ -282,8 +298,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             ),
             _chips(),
             Expanded(
-                child: _grid(outfits, boats, flags, owned, equipped, coins)),
-            _bottomBar(outfits, items, owned, equipped, coins),
+                child: _grid(outfits, boats, flags, owned, equipped, coins,
+                    islandProgress)),
+            _bottomBar(outfits, items, owned, equipped, coins, islandProgress),
           ],
         ),
       ),
@@ -316,7 +333,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   }
 
   Widget _grid(List<Outfit> outfits, List<ShopItem> boats,
-      List<ShopItem> flags, Set<String> owned, Set<String> equipped, int coins) {
+      List<ShopItem> flags, Set<String> owned, Set<String> equipped, int coins,
+      Map<String, IslandProgress> islandProgress) {
     final prices = _itemPrices(
         ref.read(shopItemsProvider).valueOrNull ?? const []);
     final equippedOutfit = _equipped(outfits,
@@ -369,6 +387,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         selected: _selectedId == i.id,
         price: i.price,
         coins: coins,
+        locked: !owned.contains(i.id) && _isLocked(i, islandProgress),
         onTap: () {
           final eq = _equipped(
               outfits, ref.read(shopItemsProvider).valueOrNull ?? const [], equipped);
@@ -421,6 +440,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     required int price,
     required int coins,
     required VoidCallback onTap,
+    bool locked = false,
   }) {
     final bg = switch (rarity) {
       'rare' => GameColors.seaLight.withOpacity(0.25),
@@ -462,6 +482,15 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                       fontSize: 12,
                       color: GameColors.correct,
                       fontWeight: FontWeight.bold))
+            else if (locked)
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.lock, size: 16, color: GameColors.mystery),
+                  SizedBox(width: 3),
+                  Text('Khóa', style: TextStyle(fontSize: 12)),
+                ],
+              )
             else if (owned)
               const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -492,7 +521,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   }
 
   Widget _bottomBar(List<Outfit> outfits, List<ShopItem> items,
-      Set<String> owned, Set<String> equipped, int coins) {
+      Set<String> owned, Set<String> equipped, int coins,
+      Map<String, IslandProgress> islandProgress) {
     final prices = _itemPrices(items);
     Widget? button;
     final sel = _selectedId;
@@ -536,7 +566,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 child: Text(isEquipped ? 'Tháo ra' : 'Dùng món này',
                     style: const TextStyle(fontSize: 18)),
               )
-            : FilledButton.icon(
+            : _isLocked(item, islandProgress)
+                ? const BossLockButton(
+                    text: 'Đánh bại boss Tàu Ma ở đảo 6 để mở khóa!')
+                : FilledButton.icon(
                 onPressed: coins >= item.price
                     ? () => _buyItem(item!)
                     : () => _cantAfford(item!.price - coins),
@@ -555,6 +588,25 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: SizedBox(height: 56, width: double.infinity, child: button),
+      ),
+    );
+  }
+}
+
+/// Nút khóa ở thanh dưới khi món cần qua boss đảo mới mua được.
+class BossLockButton extends StatelessWidget {
+  const BossLockButton({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: null,
+      icon: const Icon(Icons.lock),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, style: const TextStyle(fontSize: 18)),
       ),
     );
   }

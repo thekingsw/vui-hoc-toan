@@ -22,6 +22,7 @@ class ShopItem {
     this.rideFeet = 0.8,
     this.sceneX = 0.78,
     this.sceneScale = 0.62,
+    this.unlockIsland,
   });
 
   final String id;
@@ -42,6 +43,10 @@ class ShopItem {
   /// Tham số cảnh cờ trong cửa hàng (F8 mục 5).
   final double sceneX;
   final double sceneScale;
+
+  /// Đảo phải qua boss (bestStars ≥ 1) mới mua được món này.
+  /// Null = mua tự do.
+  final String? unlockIsland;
 
   /// Món mặc lên linh vật (thuyền + cờ hiển thị ở bản đồ).
   bool get isMascotItem =>
@@ -75,6 +80,7 @@ List<ShopItem> parseShopItems(Map<String, dynamic> json) {
         rideFeet: numOf(ride, 'feet', 0.8),
         sceneX: numOf(scene, 'x', 0.78),
         sceneScale: numOf(scene, 'scale', 0.62),
+        unlockIsland: raw['unlock_island'] as String?,
       ));
     }
   }

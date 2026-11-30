@@ -10,6 +10,7 @@ import 'package:toan_lop_5/game/mascot/emote_effects.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
 import 'package:toan_lop_5/game/mascot/outfit_mascot.dart';
 import 'package:toan_lop_5/game/shop/loadout.dart';
+import 'package:toan_lop_5/game/shop/shop_screen.dart';
 import 'package:toan_lop_5/game/shop/shop_stage.dart';
 import 'package:toan_lop_5/game/mascot/outfits.dart';
 import 'package:toan_lop_5/game/shop/shop_items.dart';
@@ -352,6 +353,23 @@ void main() {
     expect(retried, 1);
     expect(reviewed, 1);
   });
+
+  // Nút khóa Tàu ma ở thanh dưới cửa hàng (chữ dài, màn hẹp).
+  layoutCases(
+    'BossLockButton',
+    () => const Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: SizedBox(
+          height: 56,
+          width: double.infinity,
+          child: BossLockButton(
+              text: 'Đánh bại boss Tàu Ma ở đảo 6 để mở khóa!'),
+        ),
+      ),
+    ),
+  );
 }
 
 void _noop() {}
