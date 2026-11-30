@@ -14,6 +14,12 @@ import 'shop_items.dart';
 /// Sân khấu cửa hàng hợp nhất (F9 mục 2.2): luôn đủ trang phục +
 /// thuyền + cờ cùng lúc. Linh vật mặc đồ đang thử đứng trong
 /// thuyền; cờ cắm trên bãi cát bên phải.
+///
+/// Tọa độ nghỉ của thuyền tách hẳn khỏi offset hoạt cảnh (anh chốt
+/// 30/11): tâm thuyền nghỉ ở [boatRestCx] chiều rộng sân khấu (bên
+/// trái), hoạt cảnh vào chỉ cộng offset tạm thời lên tọa độ nghỉ
+/// này và kết thúc với offset = 0 — thuyền luôn dừng ở bên trái.
+const boatRestCx = 0.30;
 class ShopStage extends StatefulWidget {
   const ShopStage({
     super.key,
@@ -131,7 +137,9 @@ class _ShopStageState extends State<ShopStage>
         final w = c.maxWidth;
         final h = c.maxHeight;
         final boat = widget.preview.boat ?? widget.defaultBoat;
-        final boatSize = h * 0.86;
+        // Thuyền không rộng quá 58% sân khấu để khi nghỉ ở tâm
+        // boatRestCx vẫn nằm hẳn phía trái, không tràn mép trái.
+        final boatSize = math.min(h * 0.86, w * 0.58);
         return Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
@@ -199,7 +207,7 @@ class _ShopStageState extends State<ShopStage>
               ),
               // Bóng dưới thuyền (đi theo thuyền khi trượt vào).
               Positioned(
-                left: w * 0.38 - boatSize * 0.4,
+                left: w * boatRestCx - boatSize * 0.4,
                 bottom: h * 0.02,
                 child: AnimatedBuilder(
                   animation: _boatIn,
@@ -226,7 +234,7 @@ class _ShopStageState extends State<ShopStage>
               ),
               // Thuyền + linh vật mặc đồ đang thử.
               Positioned(
-                left: w * 0.38 - boatSize / 2,
+                left: w * boatRestCx - boatSize / 2,
                 bottom: h * 0.03,
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_boatIn, _pop]),
@@ -259,11 +267,11 @@ class _ShopStageState extends State<ShopStage>
                   final (cx, cy, ringSize) = switch (_ringTarget) {
                     1 => (w * 0.80, h * 0.55, h * 0.6),
                     2 => (
-                        w * 0.38 - boatSize / 2 + boatSize * 0.44,
+                        w * boatRestCx - boatSize / 2 + boatSize * 0.44,
                         h * 0.45,
                         boatSize * 0.8
                       ),
-                    _ => (w * 0.38, h * 0.5, boatSize),
+                    _ => (w * boatRestCx, h * 0.5, boatSize),
                   };
                   return Positioned(
                     left: cx - ringSize / 2,
