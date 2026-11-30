@@ -33,6 +33,7 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
   late final AnimationController _aim;
   late final AnimationController _shot;
   late final AnimationController _burst;
+  late final AnimationController _bounce;
   AnimationController? _timer;
 
   List<Question>? _questions;
@@ -73,6 +74,8 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
     _shot = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 350));
     _burst = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 600));
+    _bounce = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 400));
     if (_timerOn) {
       _timer = AnimationController(vsync: this, duration: _timeLimit)
@@ -90,6 +93,7 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
     _aim.dispose();
     _shot.dispose();
     _burst.dispose();
+    _bounce.dispose();
     _timer?.dispose();
     super.dispose();
   }
@@ -195,6 +199,7 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
         _bouncedIdx = idx;
         _showCorrect = true;
       });
+      if (!_reduce) _bounce.forward(from: 0);
       _nextTimer = Timer(const Duration(milliseconds: 1400), _next);
     }
   }
@@ -233,9 +238,6 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
           recordScore: _correct,
           timedOutMessage:
               timedOut ? 'Hết giờ rồi, con làm được $_answered câu!' : null,
-          onReplay: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const CannonScreen()),
-          ),
         ),
       ),
     );
@@ -386,7 +388,7 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
               right: 0,
               top: size.height * 0.42,
               child: AnimatedBuilder(
-                animation: Listenable.merge([_bob, _burst]),
+                animation: Listenable.merge([_bob, _burst, _bounce]),
                 builder: (_, __) => Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,7 +399,7 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
                 ),
               ),
             ),
-            // Đạn bay.
+            // Đạn bay: viên đạn to + vệt đuôi sáng phía sau.
             if (_targetIdx != null && !_reduce)
               AnimatedBuilder(
                 animation: _shot,
@@ -410,20 +412,46 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
                   final ty = size.height * 0.42 + 60;
                   final sx = size.width / 2;
                   final sy = size.height - 130;
+                  Offset at(double t) => Offset(
+                        sx + (tx - sx) * t,
+                        sy + (ty - sy) * t - sin(t * pi) * 40,
+                      );
                   final t = _shot.value;
-                  final x = sx + (tx - sx) * t;
-                  final y = sy + (ty - sy) * t - sin(t * pi) * 40;
-                  return Positioned(
-                    left: x - 9,
-                    top: y - 9,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: const BoxDecoration(
-                        color: GameColors.ink,
-                        shape: BoxShape.circle,
+                  final head = at(t);
+                  return Stack(
+                    children: [
+                      // Vệt đuôi: 3 chấm mờ dần phía sau đạn.
+                      for (var k = 3; k >= 1; k--)
+                        if (t - k * 0.07 > 0)
+                          Positioned(
+                            left: at(t - k * 0.07).dx - (12 - k * 2.5),
+                            top: at(t - k * 0.07).dy - (12 - k * 2.5),
+                            child: Container(
+                              width: 24 - k * 5,
+                              height: 24 - k * 5,
+                              decoration: BoxDecoration(
+                                color: GameColors.sand
+                                    .withOpacity(0.55 - k * 0.12),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      Positioned(
+                        left: head.dx - 12,
+                        top: head.dy - 12,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: GameColors.ink,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                                color: Colors.white.withOpacity(0.85),
+                                width: 2),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   );
                 },
               ),
@@ -460,18 +488,37 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
     // DESIGN 72 dp là cỡ tối đa ở màn rộng.
     final barrelSize = min(72.0, (size.width - 16) / _options.length - 24);
     if (_explodedIdx == i) {
-      // Thùng nổ: mảnh gỗ + sao văng ra.
-      return SizedBox(
-        width: barrelSize + 24,
-        height: 110,
-        child: CustomPaint(painter: _BurstPainter(t: _burst.value)),
+      // Thùng trúng đạn: giữ hình thùng vỡ mờ (không biến mất trắng)
+      // + pháo hoa nổ tràn khung phía trên (600 ms). reduce_effects
+      // thì chỉ mờ thùng.
+      return Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Opacity(
+            opacity: 0.35,
+            child: BarrelAnswer(label: _options[i], size: barrelSize),
+          ),
+          if (!_reduce)
+            Positioned(
+              left: -(barrelSize * 0.6),
+              top: -(barrelSize * 0.6),
+              child: FireworkBurst(
+                u: _burst.value,
+                size: barrelSize * 2.2,
+              ),
+            ),
+        ],
       );
     }
     final bobDy =
         _reduce ? 0.0 : 5 * sin(2 * pi * _bob.value + i * 1.3);
     var bounceDx = 0.0;
-    if (_bouncedIdx == i && _showCorrect) {
-      bounceDx = (i.isEven ? -1 : 1) * 14.0;
+    if (_bouncedIdx == i && _showCorrect && !_reduce) {
+      // Thùng bị bắn sai: nảy ra xa rồi lắc nhẹ về chỗ (400 ms).
+      final dir = i.isEven ? -1.0 : 1.0;
+      bounceDx = dir * 16 * sin(_bounce.value * pi) *
+          (1 - 0.4 * _bounce.value);
     }
     final isCorrectAnswer = _options[i] == _answerText(q);
     return Transform.translate(
@@ -486,39 +533,4 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
       ),
     );
   }
-}
-
-/// Mảnh gỗ + sao khi thùng nổ (DESIGN F6.4).
-class _BurstPainter extends CustomPainter {
-  const _BurstPainter({required this.t});
-
-  final double t;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final wood = Paint()..color = const Color(0xFF8D6E63);
-    final star = Paint()..color = GameColors.accent;
-    for (var i = 0; i < 8; i++) {
-      final a = i * pi / 4;
-      final d = t * size.width * 0.42;
-      final p = Offset(c.dx + cos(a) * d, c.dy + sin(a) * d);
-      canvas.save();
-      canvas.translate(p.dx, p.dy);
-      canvas.rotate(a + t * 2);
-      canvas.drawRect(
-          Rect.fromCenter(center: Offset.zero, width: 12, height: 5), wood);
-      canvas.restore();
-    }
-    for (var i = 0; i < 3; i++) {
-      final a = -pi / 2 + (i - 1) * 0.7;
-      final d = t * size.width * 0.3;
-      final p = Offset(c.dx + cos(a) * d, c.dy + sin(a) * d);
-      canvas.drawCircle(p, 4, star);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _BurstPainter oldDelegate) =>
-      oldDelegate.t != t;
 }

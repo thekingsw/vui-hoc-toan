@@ -442,7 +442,6 @@ void main() {
       coinsEarned: 5,
       isNewRecord: true,
       timedOutMessage: 'Hết giờ rồi, con làm được 8 câu!',
-      onReplay: _noop,
       onBack: _noop,
     ),
   );

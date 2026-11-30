@@ -7,6 +7,7 @@ import '../../theme/game_theme.dart';
 import '../../widgets/mascot.dart';
 import '../boss/boss_logic.dart';
 import '../game_image.dart';
+import '../mascot/emote_effects.dart';
 
 /// Widget thuần cho F6 mini game (Sân chơi, Câu cá số, Đại bác, kết quả).
 /// Tách riêng để test tràn layout ở nhiều cỡ màn (luật F0).
@@ -286,7 +287,8 @@ class BucketPainter extends CustomPainter {
 
 /// Một thùng gỗ mang đáp án (DESIGN F6.4): ảnh node_barrels 72 dp +
 /// tấm biển đáp án Baloo2 22 sp dán trên thùng. [highlightCorrect] =
-/// viền xanh correct khi hiện đáp án đúng.
+/// viền xanh correct quanh cả biển lẫn thùng + nền xanh nhạt khi hiện
+/// đáp án đúng (phải thấy rõ từ xa).
 class BarrelAnswer extends StatelessWidget {
   const BarrelAnswer({
     super.key,
@@ -301,8 +303,16 @@ class BarrelAnswer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: size + 24,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: highlightCorrect
+          ? BoxDecoration(
+              color: GameColors.correct.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: GameColors.correct, width: 3),
+            )
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -406,7 +416,9 @@ class CannonPainter extends CustomPainter {
 
 /// Phần thuần của màn kết quả mini game (DESIGN F6.5): linh vật 120 dp,
 /// «Con trả lời đúng X/Y!», lời linh vật, xu nhận được, dải kỷ lục mới,
-/// hai nút «Chơi lại» / «Về sân chơi».
+/// nút «Về sân chơi» (chơi xong là quay về màn mini game — người dùng
+/// chốt bỏ nút «Chơi lại» ngày 30/11 sau khi test thật thấy bấm không
+/// tác dụng).
 class MiniResultView extends StatelessWidget {
   const MiniResultView({
     super.key,
@@ -415,7 +427,6 @@ class MiniResultView extends StatelessWidget {
     required this.praise,
     required this.coinsEarned,
     required this.isNewRecord,
-    required this.onReplay,
     required this.onBack,
     this.timedOutMessage,
   });
@@ -425,7 +436,6 @@ class MiniResultView extends StatelessWidget {
   final String praise;
   final int coinsEarned;
   final bool isNewRecord;
-  final VoidCallback onReplay;
   final VoidCallback onBack;
 
   /// Dòng «Hết giờ rồi, con làm được X câu!» khi lượt dừng vì hết giờ.
@@ -521,32 +531,9 @@ class MiniResultView extends StatelessWidget {
             width: double.infinity,
             height: 56,
             child: FilledButton(
-              onPressed: onReplay,
-              style: FilledButton.styleFrom(
-                backgroundColor: GameColors.accent,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: const Text(
-                'Chơi lại',
-                style: TextStyle(
-                  fontFamily: 'Baloo2',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 20,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: FilledButton(
               onPressed: onBack,
               style: FilledButton.styleFrom(
-                backgroundColor: GameColors.seaDeep,
+                backgroundColor: GameColors.accent,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -606,4 +593,92 @@ class StarBurstPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant StarBurstPainter oldDelegate) =>
       oldDelegate.t != t;
+}
+
+/// Pháo hoa nổ khi đạn đại bác trúng thùng (F6.4, sửa 30/11 theo test
+/// thật: hiệu ứng cũ chỉ là mấy mảnh gỗ nhỏ 400 ms nên không thấy).
+/// Tia lửa + sao ✦ + chấm tròn bắn mọi hướng từ tâm, rơi nhẹ theo
+/// trọng lực, mờ dần. [u] ∈ [0,1] tương ứng ~600 ms. Vẽ tràn khung
+/// (nơi gọi dùng Stack clipBehavior: Clip.none).
+class FireworkBurst extends StatelessWidget {
+  const FireworkBurst({super.key, required this.u, required this.size});
+
+  final double u;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (u <= 0 || u >= 1) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: CustomPaint(
+        size: Size(size, size),
+        painter: _FireworkPainter(u),
+      ),
+    );
+  }
+}
+
+class _FireworkPainter extends CustomPainter {
+  _FireworkPainter(this.u);
+
+  final double u;
+
+  static const _colors = [
+    GameColors.accent,
+    GameColors.sand,
+    Colors.white,
+    GameColors.correct,
+  ];
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final center = Offset(s.width / 2, s.height / 2);
+    final fade = (1 - u).clamp(0.0, 1.0);
+    // Tia lửa: đoạn thẳng từ gần tâm bắn ra ngoài, dài dần rồi mờ.
+    final rayPaint = Paint()
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 14; i++) {
+      final a = i * 2 * pi / 14 + 0.2;
+      final r0 = s.width * (0.06 + 0.30 * u);
+      final r1 = s.width * (0.18 + 0.34 * u);
+      rayPaint.color = _colors[i % _colors.length].withOpacity(fade);
+      canvas.drawLine(
+        Offset(center.dx + r0 * cos(a), center.dy + r0 * sin(a)),
+        Offset(center.dx + r1 * cos(a), center.dy + r1 * sin(a)),
+        rayPaint,
+      );
+    }
+    // Sao ✦ bay ra kèm rơi nhẹ.
+    for (var i = 0; i < 8; i++) {
+      final a = i * pi / 4 + 0.45;
+      final d = s.width * (0.10 + 0.36 * u);
+      final p = Offset(
+        center.dx + d * cos(a),
+        center.dy + d * sin(a) + s.height * 0.10 * u * u,
+      );
+      final paint = Paint()
+        ..color = _colors[(i + 1) % _colors.length].withOpacity(fade);
+      drawSparkle(canvas, p, s.width * 0.055 * (1 - 0.4 * u), paint);
+    }
+    // Chấm tròn rơi theo trọng lực.
+    for (var i = 0; i < 10; i++) {
+      final a = i * 2 * pi / 10 + 0.9;
+      final d = s.width * (0.08 + 0.30 * u);
+      final p = Offset(
+        center.dx + d * cos(a),
+        center.dy + d * sin(a) + s.height * 0.16 * u * u,
+      );
+      canvas.drawCircle(
+        p,
+        s.width * 0.022,
+        Paint()
+          ..color = _colors[(i + 2) % _colors.length].withOpacity(fade),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FireworkPainter oldDelegate) =>
+      oldDelegate.u != u;
 }

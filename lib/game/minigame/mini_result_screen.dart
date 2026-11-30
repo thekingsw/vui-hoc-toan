@@ -15,7 +15,6 @@ class MiniResultScreen extends ConsumerStatefulWidget {
     required this.correct,
     required this.total,
     required this.recordScore,
-    required this.onReplay,
     this.timedOutMessage,
   });
 
@@ -29,9 +28,6 @@ class MiniResultScreen extends ConsumerStatefulWidget {
   /// Điểm ghi vào minigame_stats.best_score (cá: số vòng sạch /5;
   /// đại bác: số câu đúng).
   final int recordScore;
-
-  /// Bấm «Chơi lại»: màn cha đẩy lại màn trò mới.
-  final VoidCallback onReplay;
 
   final String? timedOutMessage;
 
@@ -91,7 +87,6 @@ class _MiniResultScreenState extends ConsumerState<MiniResultScreen> {
             coinsEarned: _coinsEarned,
             isNewRecord: _isNewRecord,
             timedOutMessage: widget.timedOutMessage,
-            onReplay: widget.onReplay,
             onBack: () => Navigator.of(context).pop(),
           ),
         ),

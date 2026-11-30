@@ -219,9 +219,6 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
           recordScore: _cleanRounds,
           timedOutMessage:
               timedOut ? 'Hết giờ rồi, con bắt được $caughtCount con cá!' : null,
-          onReplay: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const FishingScreen()),
-          ),
         ),
       ),
     );
