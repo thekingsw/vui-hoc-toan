@@ -206,6 +206,20 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                   await db.setHapticsEnabled(value);
                 },
               ),
+              SwitchListTile(
+                title: const Text('Cho phép bỏ qua câu hỏi',
+                    style: TextStyle(fontSize: 18)),
+                subtitle: const Text(
+                    'Hiện nút «Câu tiếp» để xem trước câu hỏi mà không '
+                    'cần trả lời — câu bỏ qua không tính sai, không ghi '
+                    'vào tiến độ (dành cho phụ huynh)'),
+                value: ref.watch(allowSkipProvider),
+                onChanged: (value) async {
+                  final db = ref.read(databaseProvider);
+                  ref.read(allowSkipProvider.notifier).state = value;
+                  await db.setAllowSkipQuestion(value);
+                },
+              ),
               ListTile(
                 title: const Text('Thử âm thanh',
                     style: TextStyle(fontSize: 18)),

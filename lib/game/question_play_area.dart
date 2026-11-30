@@ -25,6 +25,8 @@ class QuestionPlayArea extends StatefulWidget {
     required this.onSettled,
     this.onCombo,
     this.onTapAnswer,
+    this.allowSkip = false,
+    this.onSkip,
     this.coins = 0,
     this.coinFlyKey = 0,
   });
@@ -35,6 +37,12 @@ class QuestionPlayArea extends StatefulWidget {
   final bool reduceEffects;
   final void Function(bool correct, String userInput) onAnswered;
   final VoidCallback onSettled;
+
+  /// Cho phép bỏ qua câu hiện tại (công tắc phụ huynh, DB v13):
+  /// hiện nút «Câu tiếp»; bấm thì gọi [onSkip] — KHÔNG gọi
+  /// [onAnswered] nên không ghi log, không tính sai.
+  final bool allowSkip;
+  final VoidCallback? onSkip;
 
   /// Gọi khi combo đạt từ 3 trở lên (để phát tiếng combo).
   final void Function(int combo)? onCombo;
@@ -160,6 +168,20 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
                 onSelect: widget.onTapAnswer,
               ),
             ),
+            if (widget.allowSkip && !_settled) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onSkip,
+                  icon: const Icon(Icons.skip_next),
+                  label: const Text(
+                    'Câu tiếp',
+                    style: TextStyle(fontSize: 18),
+                  ),
+                ),
+              ),
+            ],
             if (_settled && !_lastCorrect) ...[
               const SizedBox(height: 12),
               _infoBox(

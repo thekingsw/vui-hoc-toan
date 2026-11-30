@@ -83,6 +83,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     var combo = 0;
     final wrongQuestions = <Question>[];
     for (var i = 0; i < questions.length; i++) {
+      // Câu bị bỏ qua bằng công tắc phụ huynh: không ghi log,
+      // không tính sai, không đụng combo/nhiệm vụ.
+      if (!_results.containsKey(i)) continue;
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
@@ -161,6 +164,17 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               question: q,
               totalQuestions: questions.length,
               allowRetry: false,
+              allowSkip: ref.watch(allowSkipProvider),
+              onSkip: () {
+                if (isLast) {
+                  _finish();
+                } else {
+                  setState(() {
+                    _index++;
+                    _settled = false;
+                  });
+                }
+              },
               reduceEffects: ref.watch(reduceEffectsProvider),
               onCombo: (combo) {
                 ref.read(soundServiceProvider).playCombo();

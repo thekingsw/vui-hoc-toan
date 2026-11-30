@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/boss/boss_arena.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/emote_effects.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
@@ -263,6 +264,40 @@ void main() {
           MusicNotes(t: 0.6, size: 160),
           ThoughtDots(t: 0.6, size: 160),
         ],
+      ),
+    ),
+  );
+
+  // Sân boss thanh máu (F5) — dạng đầy đủ với tên boss dài nhất.
+  layoutCases(
+    'BossArena',
+    () => const Align(
+      alignment: Alignment.topCenter,
+      child: BossArena(
+        hits: 5,
+        total: 10,
+        bossId: 'crab',
+        bossName: 'Bạch Tuộc Tám Chiêu',
+        hue: 40,
+        combo: 3,
+        lastCorrect: true,
+        answerSeq: 5,
+      ),
+    ),
+  );
+
+  // Sân boss dạng mini 56 dp khi bàn phím mở (F5).
+  layoutCases(
+    'BossArena mini',
+    () => const Align(
+      alignment: Alignment.topCenter,
+      child: BossArena(
+        hits: 9,
+        total: 10,
+        bossId: 'ghostship',
+        bossName: 'Tàu Ma Cầu Vồng',
+        hue: 440,
+        mini: true,
       ),
     ),
   );

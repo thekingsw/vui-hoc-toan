@@ -90,6 +90,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     var combo = 0;
     final wrongQuestions = <Question>[];
     for (var i = 0; i < questions.length; i++) {
+      // Câu bị bỏ qua bằng công tắc phụ huynh: không ghi log,
+      // không tính sai, không đụng combo/nhiệm vụ.
+      if (!_results.containsKey(i)) continue;
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
@@ -184,6 +187,17 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
               question: q,
               totalQuestions: questions.length,
               allowRetry: true,
+              allowSkip: ref.watch(allowSkipProvider),
+              onSkip: () {
+                if (isLast) {
+                  _finish();
+                } else {
+                  setState(() {
+                    _index++;
+                    _settled = false;
+                  });
+                }
+              },
               reduceEffects: ref.watch(reduceEffectsProvider),
               coins: ref.watch(coinsProvider).maybeWhen(
                     data: (c) => c,

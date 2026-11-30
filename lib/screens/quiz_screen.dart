@@ -2,7 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
+import '../game/boss/boss_arena.dart';
+import '../game/boss/boss_logic.dart';
 import '../game/question_play_area.dart';
+import '../game/scene/scene_config.dart';
 import '../game/shop/rewards.dart';
 import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
@@ -36,6 +39,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   int _coinsEarned = 0;
   int _coinFlyKey = 0;
 
+  // F5: trạng thái boss thanh máu.
+  IslandSceneConfig? _scene;
+  int _hits = 0;
+  bool? _lastCorrect;
+  int _answerSeq = 0;
+  BossFinish _bossFinished = BossFinish.none;
+  bool _finishing = false;
+
   /// Nhận xu câu đúng lần đầu (mỗi câu chỉ 1 lần — reward_log chống lặp).
   Future<void> _claimFirstCorrect(Question q) async {
     final db = ref.read(databaseProvider);
@@ -59,6 +70,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       if (mounted) ref.read(soundServiceProvider).pauseAmbience();
     });
     _questions = selectQuizQuestions(widget.island.bossQuestions);
+    // F5: nạp cấu hình boss của đảo (sprite/tên/màu).
+    loadSceneConfig(widget.island.islandId).then((config) {
+      if (mounted && config != null) setState(() => _scene = config);
+    });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSeconds++);
     });
@@ -78,14 +93,33 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   Future<void> _finish() async {
+    if (_finishing) return;
+    _finishing = true;
     _timer?.cancel();
     final questions = _questions!;
+    // F5: chạy cảnh kết thúc boss trước khi ghi kết quả/chuyển màn.
+    // ≥6 đúng: boss gục + boss_defeat + rung heavy; <6: boss chạy
+    // thoát. Luồng sang ResultScreen giữ nguyên như cũ.
+    final correctCount = _results.values.where((ok) => ok).length;
+    if (correctCount >= 6) {
+      setState(() => _bossFinished = BossFinish.defeated);
+      ref.read(soundServiceProvider).playBossDefeat();
+      ref.read(hapticServiceProvider).fire(HapticEvent.chest);
+      await Future<void>.delayed(const Duration(milliseconds: 1600));
+    } else {
+      setState(() => _bossFinished = BossFinish.escaped);
+      await Future<void>.delayed(const Duration(milliseconds: 1400));
+    }
+    if (!mounted) return;
     final db = ref.read(databaseProvider);
     final quest = ref.read(questServiceProvider);
     int correct = 0;
     var combo = 0;
     final wrongQuestions = <Question>[];
     for (var i = 0; i < questions.length; i++) {
+      // Câu bị bỏ qua bằng công tắc phụ huynh: không ghi log,
+      // không tính sai, không đụng combo/nhiệm vụ.
+      if (!_results.containsKey(i)) continue;
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
@@ -183,10 +217,38 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // F5: sân boss thanh máu ở đầu màn Thử thách.
+            BossArena(
+              hits: _hits,
+              total: questions.length,
+              bossId: _scene?.bossSprite ?? 'crab',
+              bossName: _scene?.bossName ?? 'Cua Càng Vàng',
+              hue: _scene?.bossHue ?? 0,
+              reduceEffects: ref.watch(reduceEffectsProvider),
+              combo: _combo,
+              lastCorrect: _lastCorrect,
+              answerSeq: _answerSeq,
+              finished: _bossFinished,
+              mini: MediaQuery.of(context).viewInsets.bottom > 0,
+            ),
+            const SizedBox(height: 12),
             QuestionPlayArea(
               question: q,
               totalQuestions: questions.length,
               allowRetry: false,
+              allowSkip: ref.watch(allowSkipProvider),
+              onSkip: () {
+                // Bỏ qua câu (công tắc phụ huynh): không ghi kết quả,
+                // sang câu tiếp hoặc kết thúc lượt như thường.
+                if (isLast) {
+                  _finish();
+                } else {
+                  setState(() {
+                    _index++;
+                    _settled = false;
+                  });
+                }
+              },
               reduceEffects: ref.watch(reduceEffectsProvider),
               coins: ref.watch(coinsProvider).maybeWhen(
                     data: (c) => c,
@@ -204,13 +266,27 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                 ref.read(hapticServiceProvider).fire(HapticEvent.tap);
               },
               onAnswered: (correct, input) {
-                setState(() => _results[_index] = correct);
+                setState(() {
+                  _results[_index] = correct;
+                  _lastCorrect = correct;
+                  _answerSeq++;
+                  if (correct) _hits++;
+                });
                 final sound = ref.read(soundServiceProvider);
                 final haptic = ref.read(hapticServiceProvider);
                 if (correct) {
                   _combo++;
                   sound.playCorrect(combo: _combo);
+                  // F5: âm trúng đòn cùng lúc tiếng đúng; rung light
+                  // qua HapticEvent.correct như cũ.
+                  sound.playBossHit();
                   haptic.fire(HapticEvent.correct);
+                  // F5: vừa đạt một mốc sao → âm star + rung light.
+                  if (starsReached(_hits, questions.length) >
+                      starsReached(_hits - 1, questions.length)) {
+                    sound.playStar();
+                    haptic.fire(HapticEvent.star);
+                  }
                   ref.read(mascotMoodProvider.notifier).state =
                       MascotMood.happy;
                   fireMascotReaction(
@@ -234,7 +310,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             SizedBox(
               height: 56,
               child: ElevatedButton(
-                onPressed: _settled
+                onPressed: (_settled && !_finishing)
                     ? () {
                         if (isLast) {
                           _finish();

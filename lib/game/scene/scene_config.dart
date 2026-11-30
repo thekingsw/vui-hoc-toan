@@ -28,6 +28,9 @@ class IslandSceneConfig {
     required this.nodes,
     required this.bossX,
     required this.bossY,
+    this.bossSprite = 'crab',
+    this.bossName = 'Cua Càng Vàng',
+    this.bossHue = 0,
   });
 
   /// Đường dẫn ảnh nền (có thể chưa tồn tại — vẽ bằng code thay thế).
@@ -38,6 +41,13 @@ class IslandSceneConfig {
   final List<SceneNodeSpot> nodes;
   final double bossX;
   final double bossY;
+
+  /// Boss của đảo (F5): id sprite ('crab' | 'octopus' | 'ghostship'),
+  /// tên vui hiện trên thanh máu, góc xoay màu (độ) theo đảo.
+  /// Khác trường `boss` {x, y} ở trên — đó là tọa độ node trên bản đồ.
+  final String bossSprite;
+  final String bossName;
+  final double bossHue;
 
   SceneNodeSpot? nodeFor(String lessonId) {
     for (final n in nodes) {
@@ -68,6 +78,9 @@ IslandSceneConfig parseSceneConfig(Map<String, dynamic> json) {
     nodes: nodes,
     bossX: boss is Map ? (boss['x'] as num?)?.toDouble() ?? 0.5 : 0.5,
     bossY: boss is Map ? (boss['y'] as num?)?.toDouble() ?? 0.08 : 0.08,
+    bossSprite: '${json['boss_sprite'] ?? 'crab'}',
+    bossName: '${json['boss_name'] ?? 'Cua Càng Vàng'}',
+    bossHue: (json['boss_hue'] as num?)?.toDouble() ?? 0,
   );
 }
 

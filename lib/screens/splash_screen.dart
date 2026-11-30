@@ -37,6 +37,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       ref.read(soundServiceProvider).musicEnabled = musicOn;
       ref.read(hapticsOnProvider.notifier).state =
           await db.isHapticsEnabled();
+      ref.read(allowSkipProvider.notifier).state =
+          await db.isAllowSkipQuestion();
       // F2: chốt chuỗi + 3 nhiệm vụ hôm nay.
       ref.read(dayStartInfoProvider.notifier).state =
           await ref.read(questServiceProvider).ensureToday();

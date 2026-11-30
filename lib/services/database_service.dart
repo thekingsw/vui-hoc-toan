@@ -61,7 +61,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 12,
+      version: 13,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -144,6 +144,12 @@ class AppDatabase {
         if (oldVersion < 12) {
           await _createBadgeTables(db);
         }
+        // v13: công tắc phụ huynh cho phép bỏ qua câu hỏi (xem trước
+        // câu hỏi). F6 sau này thêm minigame_timer ở version kế tiếp.
+        if (oldVersion < 13) {
+          await db.execute(
+              'ALTER TABLE settings ADD COLUMN allow_skip_question INTEGER NOT NULL DEFAULT 0');
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -204,6 +210,7 @@ class AppDatabase {
             reduce_effects INTEGER NOT NULL DEFAULT 0,
             music_enabled INTEGER NOT NULL DEFAULT 1,
             haptics_enabled INTEGER NOT NULL DEFAULT 1,
+            allow_skip_question INTEGER NOT NULL DEFAULT 0,
             daily_limit_minutes INTEGER,
             parent_pin_hash TEXT NOT NULL
           )''');
@@ -225,6 +232,7 @@ class AppDatabase {
           'reduce_effects': 0,
           'music_enabled': 1,
           'haptics_enabled': 1,
+          'allow_skip_question': 0,
           'daily_limit_minutes': null,
           'parent_pin_hash': pinHash(defaultParentPin),
         });
@@ -764,6 +772,23 @@ class AppDatabase {
     await d.update(
       'settings',
       {'haptics_enabled': value ? 1 : 0},
+      where: 'id = 1',
+    );
+  }
+
+  /// Cho phép bỏ qua câu hỏi (phụ huynh xem trước câu hỏi).
+  Future<bool> isAllowSkipQuestion() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['allow_skip_question']);
+    if (rows.isEmpty) return false;
+    return ((rows.first['allow_skip_question'] as int?) ?? 0) == 1;
+  }
+
+  Future<void> setAllowSkipQuestion(bool value) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'allow_skip_question': value ? 1 : 0},
       where: 'id = 1',
     );
   }

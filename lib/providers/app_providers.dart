@@ -46,6 +46,9 @@ final hapticServiceProvider = Provider<HapticService>((ref) {
 /// Giảm hiệu ứng cho máy yếu (đồng bộ với bảng settings).
 final reduceEffectsProvider = StateProvider<bool>((ref) => false);
 
+/// Cho phép bỏ qua câu hỏi — phụ huynh xem trước câu hỏi (DB v13).
+final allowSkipProvider = StateProvider<bool>((ref) => false);
+
 /// Dịch vụ nhiệm vụ ngày + chuỗi ngày (F2).
 final questServiceProvider = Provider<QuestService>(
     (ref) => QuestService(ref.read(databaseProvider)));
