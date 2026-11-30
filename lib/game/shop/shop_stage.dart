@@ -141,6 +141,12 @@ class _ShopStageState extends State<ShopStage>
         // boatRestCx vẫn nằm hẳn phía trái, không tràn mép trái.
         final boatSize = math.min(h * 0.86, w * 0.58);
         return Container(
+          // Ép sân khấu lấp đầy khung được cho: Stack toàn Positioned
+          // nên không tự mở rộng — trong Column nó co chiều rộng về 0
+          // làm mọi tọa độ tính theo w sai lệch (thuyền lệch phải
+          // trên máy thật dù test constraints chặt vẫn đúng).
+          width: double.infinity,
+          height: double.infinity,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
