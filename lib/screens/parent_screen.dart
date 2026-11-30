@@ -220,6 +220,19 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                   await db.setAllowSkipQuestion(value);
                 },
               ),
+              SwitchListTile(
+                title: const Text('Tính giờ mini game',
+                    style: TextStyle(fontSize: 18)),
+                subtitle: const Text(
+                    'Sân chơi có thanh thời gian; hết giờ thì dừng lượt, '
+                    'câu chưa làm không tính sai'),
+                value: ref.watch(minigameTimerProvider),
+                onChanged: (value) async {
+                  final db = ref.read(databaseProvider);
+                  ref.read(minigameTimerProvider.notifier).state = value;
+                  await db.setMinigameTimer(value);
+                },
+              ),
               ListTile(
                 title: const Text('Thử âm thanh',
                     style: TextStyle(fontSize: 18)),

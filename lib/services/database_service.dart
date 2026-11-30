@@ -61,7 +61,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 13,
+      version: 14,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -150,6 +150,12 @@ class AppDatabase {
           await db.execute(
               'ALTER TABLE settings ADD COLUMN allow_skip_question INTEGER NOT NULL DEFAULT 0');
         }
+        // v14: F6 — công tắc tính giờ mini game + kỷ lục mini game.
+        if (oldVersion < 14) {
+          await db.execute(
+              'ALTER TABLE settings ADD COLUMN minigame_timer INTEGER NOT NULL DEFAULT 0');
+          await _createMinigameTable(db);
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -211,6 +217,7 @@ class AppDatabase {
             music_enabled INTEGER NOT NULL DEFAULT 1,
             haptics_enabled INTEGER NOT NULL DEFAULT 1,
             allow_skip_question INTEGER NOT NULL DEFAULT 0,
+            minigame_timer INTEGER NOT NULL DEFAULT 0,
             daily_limit_minutes INTEGER,
             parent_pin_hash TEXT NOT NULL
           )''');
@@ -233,6 +240,7 @@ class AppDatabase {
           'music_enabled': 1,
           'haptics_enabled': 1,
           'allow_skip_question': 0,
+          'minigame_timer': 0,
           'daily_limit_minutes': null,
           'parent_pin_hash': pinHash(defaultParentPin),
         });
@@ -247,9 +255,21 @@ class AppDatabase {
         await _createQuestTables(db);
         await _createBottleTable(db);
         await _createBadgeTables(db);
+        await _createMinigameTable(db);
       },
     );
     return database;
+  }
+
+  /// Bảng kỷ lục mini game (v14, F6).
+  static Future<void> _createMinigameTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS minigame_stats(
+        game_id TEXT PRIMARY KEY,
+        plays INTEGER NOT NULL DEFAULT 0,
+        best_score INTEGER NOT NULL DEFAULT 0,
+        last_played TEXT
+      )''');
   }
 
   /// Bảng huy hiệu (v12, F4).
@@ -793,6 +813,95 @@ class AppDatabase {
     );
   }
 
+  // --- F6: mini game ---
+  Future<bool> isMinigameTimer() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['minigame_timer']);
+    if (rows.isEmpty) return false;
+    return ((rows.first['minigame_timer'] as int?) ?? 0) == 1;
+  }
+
+  Future<void> setMinigameTimer(bool value) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'minigame_timer': value ? 1 : 0},
+      where: 'id = 1',
+    );
+  }
+
+  /// Kỷ lục các mini game: game_id -> (số lượt, điểm cao nhất, ngày chơi gần nhất).
+  Future<Map<String, ({int plays, int bestScore, String? lastPlayed})>>
+      minigameStats() async {
+    final d = await db;
+    final rows = await d.query('minigame_stats');
+    return {
+      for (final r in rows)
+        r['game_id'] as String: (
+          plays: (r['plays'] as int?) ?? 0,
+          bestScore: (r['best_score'] as int?) ?? 0,
+          lastPlayed: r['last_played'] as String?,
+        ),
+    };
+  }
+
+  /// Ghi 1 lượt mini game xong. Trả về true nếu [score] phá kỷ lục cũ.
+  Future<bool> recordMinigamePlay(String gameId, int score) async {
+    final d = await db;
+    final rows = await d.query('minigame_stats',
+        where: 'game_id = ?', whereArgs: [gameId], limit: 1);
+    final oldBest =
+        rows.isEmpty ? 0 : ((rows.first['best_score'] as int?) ?? 0);
+    final now = DateTime.now();
+    final today =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    await d.rawInsert(
+      'INSERT INTO minigame_stats(game_id, plays, best_score, last_played) '
+      'VALUES(?, 1, ?, ?) '
+      'ON CONFLICT(game_id) DO UPDATE SET '
+      'plays = plays + 1, '
+      'best_score = MAX(best_score, excluded.best_score), '
+      'last_played = excluded.last_played',
+      [gameId, score, today],
+    );
+    return score > oldBest;
+  }
+
+  /// Câu cá số chạm sai: tăng wrong_count cho tag so sánh số thập phân
+  /// NẾU kho nội dung có câu mang cả tag chứa 'so_sanh' và tag chứa
+  /// 'thap_phan' (ghi theo tag đầu của câu đó, khớp cách logAnswer ghi
+  /// skill_stats). Không có tag như vậy thì bỏ qua — không tạo tag mới.
+  Future<void> bumpCompareDecimalWrong() async {
+    final d = await db;
+    final rows = await d.query('content_questions',
+        columns: ['tags_json'],
+        where: "tags_json LIKE '%so_sanh%' AND tags_json LIKE '%thap_phan%'",
+        limit: 50);
+    String? skill;
+    for (final r in rows) {
+      final raw = r['tags_json'] as String?;
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final tags = jsonDecode(raw);
+        if (tags is List && tags.isNotEmpty) {
+          skill = '${tags.first}';
+          break;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    if (skill == null || skill.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await d.rawInsert(
+      'INSERT INTO skill_stats(skill, correct_count, wrong_count, last_at) '
+      'VALUES(?, 0, 1, ?) '
+      'ON CONFLICT(skill) DO UPDATE SET '
+      'wrong_count = wrong_count + 1, last_at = excluded.last_at',
+      [skill, now],
+    );
+  }
+
   Future<bool> verifyPin(String pin) async {
     final d = await db;
     final rows = await d.query('settings', columns: ['parent_pin_hash']);
@@ -1163,6 +1272,7 @@ class AppDatabase {
     await d.delete('skill_window');
     await d.delete('badges');
     await d.delete('badge_counters');
+    await d.delete('minigame_stats');
     await d.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
     await d.update('profile', {'coins': 0}, where: 'id = 1');
     await d.insert('island_progress', {

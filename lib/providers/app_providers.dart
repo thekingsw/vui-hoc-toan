@@ -49,6 +49,9 @@ final reduceEffectsProvider = StateProvider<bool>((ref) => false);
 /// Cho phép bỏ qua câu hỏi — phụ huynh xem trước câu hỏi (DB v13).
 final allowSkipProvider = StateProvider<bool>((ref) => false);
 
+/// F6: phụ huynh bật tính giờ cho mini game (mặc định tắt).
+final minigameTimerProvider = StateProvider<bool>((ref) => false);
+
 /// Dịch vụ nhiệm vụ ngày + chuỗi ngày (F2).
 final questServiceProvider = Provider<QuestService>(
     (ref) => QuestService(ref.read(databaseProvider)));

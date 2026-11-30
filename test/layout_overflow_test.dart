@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/boss/boss_arena.dart';
 import 'package:toan_lop_5/game/boss/boss_escape_actions.dart';
+import 'package:toan_lop_5/game/minigame/mini_widgets.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/emote_effects.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
@@ -369,6 +370,87 @@ void main() {
         ),
       ),
     ),
+  );
+
+  // F6: thẻ trò trong Sân chơi (chữ dài nhất: mô tả Đại bác).
+  layoutCases(
+    'MiniGameCard',
+    () => const Padding(
+      padding: EdgeInsets.all(16),
+      child: MiniGameCard(
+        title: 'Đại bác',
+        subtitle: 'Bắn trúng thùng có đáp án đúng',
+        recordText: 'Kỷ lục: 10/10',
+        imageAsset: 'assets/images/nodes/node_barrels.webp',
+        onPlay: _noop,
+      ),
+    ),
+  );
+
+  // F6: hàng thùng đáp án Đại bác (4 thùng ở cỡ hẹp nhất 52 dp như
+  // màn 320 dp thật, đáp án dài).
+  layoutCases(
+    'BarrelAnswer row',
+    () => const Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BarrelAnswer(label: '12 500', size: 52),
+        BarrelAnswer(label: '3,405', size: 52, highlightCorrect: true),
+        BarrelAnswer(label: 'Hàng nghìn', size: 52),
+        BarrelAnswer(label: 'Đúng', size: 52),
+      ],
+    ),
+  );
+
+  // F6: cá mang số Câu cá số — đặt bằng Stack/Positioned như màn thật.
+  layoutCases(
+    'FishNumber',
+    () => const SizedBox(
+      height: 220,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 10,
+            top: 20,
+            child: FishNumber(label: '3,405', hueDegrees: 0, size: 110),
+          ),
+          Positioned(
+            right: 10,
+            top: 60,
+            child:
+                FishNumber(label: '12,5', hueDegrees: 120, size: 110, highlight: true),
+          ),
+          Positioned(
+            left: 90,
+            top: 130,
+            child:
+                FishNumber(label: '7', hueDegrees: 240, size: 110, flashWrong: true),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  // F6: màn kết quả mini game (đủ dải kỷ lục + xu + dòng hết giờ).
+  layoutCases(
+    'MiniResultView',
+    () => MiniResultView(
+      correct: 8,
+      total: 10,
+      praise: 'Khá lắm, con tiến bộ rồi!',
+      coinsEarned: 5,
+      isNewRecord: true,
+      timedOutMessage: 'Hết giờ rồi, con làm được 8 câu!',
+      onReplay: _noop,
+      onBack: _noop,
+    ),
+  );
+
+  // F6: thanh thời gian mini game.
+  layoutCases(
+    'MiniTimerBar',
+    () => const MiniTimerBar(fraction: 0.4),
   );
 }
 

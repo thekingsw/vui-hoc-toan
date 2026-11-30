@@ -13,6 +13,7 @@ import '../game/map/island_state.dart';
 import '../game/map/map_layout.dart';
 import '../game/shop/shop_screen.dart';
 import '../models/question.dart';
+import 'playground_screen.dart';
 import '../providers/app_providers.dart';
 import '../services/database_service.dart';
 import '../services/quest_logic.dart';
@@ -150,7 +151,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       case DockSlot.more:
         _openMore();
       case DockSlot.play:
-        break;
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const PlaygroundScreen()),
+        );
     }
   }
 
@@ -436,6 +439,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   DockSlot.map,
                   DockSlot.quests,
                   DockSlot.shop,
+                  DockSlot.play,
                   DockSlot.more,
                 ],
                 onSelect: _onDockSelect,
