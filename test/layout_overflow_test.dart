@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/boss/boss_arena.dart';
+import 'package:toan_lop_5/game/boss/boss_escape_actions.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/emote_effects.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
@@ -301,6 +302,56 @@ void main() {
       ),
     ),
   );
+
+  // Hai nút khi boss chạy thoát (F5.4): «Làm lại» + «Ôn bài» xếp dọc.
+  layoutCases(
+    'BossEscapeActions',
+    () => const Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: BossEscapeActions(onRetry: _noop, onReview: _noop),
+      ),
+    ),
+  );
+
+  // BossEscapeActions: thấy đủ hai nút và bấm được (F5.4).
+  testWidgets('BossEscapeActions hiện hai nút và gọi đúng callback',
+      (tester) async {
+    var retried = 0;
+    var reviewed = 0;
+    await pumpLayout(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: BossEscapeActions(
+            onRetry: () => retried++,
+            onReview: () => reviewed++,
+          ),
+        ),
+      ),
+      size: const Size(360, 640),
+      textScale: 1.0,
+    );
+    expect(find.text('Làm lại'), findsOneWidget);
+    expect(find.text('Ôn bài'), findsOneWidget);
+    // Vùng chạm mỗi nút ≥ 56 dp (SPEC nút cho trẻ).
+    for (final label in ['Làm lại', 'Ôn bài']) {
+      final size = tester.getSize(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byType(ElevatedButton),
+        ),
+      );
+      expect(size.height, greaterThanOrEqualTo(56), reason: label);
+    }
+    await tester.tap(find.text('Làm lại'));
+    await tester.tap(find.text('Ôn bài'));
+    expect(retried, 1);
+    expect(reviewed, 1);
+  });
 }
 
 void _noop() {}
