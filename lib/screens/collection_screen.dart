@@ -240,6 +240,8 @@ class _JourneyTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(databaseProvider);
+    // Huy hiệu sao từng đảo theo lớp của hồ sơ đang chọn (Đợt 4).
+    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
     return FutureBuilder(
       future: Future.wait([
         ref.read(badgeServiceProvider).journeyDefs(),
@@ -270,7 +272,7 @@ class _JourneyTab extends ConsumerWidget {
         }
         final starsDef =
             Map<String, dynamic>.from(journey['stars'] as Map? ?? {});
-        for (final meta in islandCatalog) {
+        for (final meta in catalogForGrade(grade)) {
           final p = progress[meta.id];
           final got = earned.contains('stars:${meta.id}') ||
               (p != null && p.bestStars >= 3);

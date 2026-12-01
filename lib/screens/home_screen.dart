@@ -389,7 +389,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     bool reduceEffects,
   ) {
     final layout = _layout!;
-    final order = islandOrderIds;
+    // Catalog theo lớp của hồ sơ đang chọn (Đợt 4): bản đồ chỉ hiện
+    // đảo của lớp đó, mở khóa theo thứ tự trong lớp.
+    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
+    final catalog = catalogForGrade(grade);
+    final order = islandOrderIdsForGrade(grade);
     final bestStars = <String, int>{
       for (final id in order) id: progress[id]?.bestStars ?? 0,
     };
@@ -456,7 +460,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final perIsland = layout.canvasHeightPerIsland;
-        final maxY = layout.islands.map((s) => s.y).reduce(max);
+        // Chiều cao bản đồ tính theo đảo của lớp đang hiện (layout
+        // chứa vị trí của mọi lớp).
+        final orderSet = order.toSet();
+        final maxY = layout.islands
+            .where((s) => orderSet.contains(s.id))
+            .map((s) => s.y)
+            .reduce(max);
         final totalHeight = perIsland * (maxY + 1) + 160;
 
         Offset centerOf(MapIslandSpot spot) {
@@ -535,7 +545,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ),
                         ),
                       ),
-                    for (final meta in islandCatalog)
+                    for (final meta in catalog)
                       if (layout.spotFor(meta.id) != null)
                         _islandWidget(
                           context,

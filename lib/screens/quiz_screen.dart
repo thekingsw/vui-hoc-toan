@@ -160,8 +160,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       ref.read(soundServiceProvider).playUnlock();
     }
     if (stars >= 1) {
-      // Mở đảo kế tiếp.
-      final ids = islandOrderIds;
+      // Mở đảo kế tiếp trong cùng lớp của đảo vừa chơi.
+      final ids = islandOrderIdsForGrade(widget.meta.grade);
       final idx = ids.indexOf(widget.island.islandId);
       if (idx >= 0 && idx + 1 < ids.length) {
         await db.unlockNextIsland(widget.island.islandId, ids[idx + 1]);

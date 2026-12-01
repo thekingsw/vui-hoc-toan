@@ -154,6 +154,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
 
     final progressAsync = ref.watch(islandProgressProvider);
     final soundOn = ref.watch(soundOnProvider);
+    // Danh sách đảo theo lớp của hồ sơ đang chọn (Đợt 4).
+    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
 
     // Giữ danh sách cũ khi tải lại (vd sau khi gạt công tắc mở đảo):
     // nếu thay bằng vòng xoay loading, ListView bị dựng lại và mất
@@ -409,7 +411,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
                 ),
               ),
-              ...islandCatalog.map((meta) {
+              ...catalogForGrade(grade).map((meta) {
                 final p = progress[meta.id];
                 final unlocked = p?.unlocked ?? meta.order == 1;
                 return SwitchListTile(
@@ -840,6 +842,7 @@ class _LearningOverview extends ConsumerWidget {
           data: (p) => p,
           orElse: () => const {},
         );
+    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
     final accuracyText = activity.total == 0
         ? 'chưa có dữ liệu'
         : '${(activity.correct * 100 / activity.total).round()}% đúng';
@@ -943,7 +946,7 @@ class _LearningOverview extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                   color: GameColors.ink)),
           const SizedBox(height: 8),
-          for (final meta in islandCatalog)
+          for (final meta in catalogForGrade(grade))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(

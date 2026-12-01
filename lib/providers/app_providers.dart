@@ -189,8 +189,9 @@ final pendingSailProvider = StateProvider<String?>((ref) => null);
 /// ("Sắp có"); hồ sơ lớp chưa có đảo nào → map rỗng (màn chờ tải).
 final islandsProvider = FutureProvider<Map<String, IslandData>>((ref) async {
   final profile = await ref.watch(activeProfileProvider.future);
+  final grade = profile?.grade ?? 5;
   final result =
-      await DataLoader().loadAll(islandOrderIds, grade: profile?.grade ?? 5);
+      await DataLoader().loadAll(islandOrderIdsForGrade(grade), grade: grade);
   if (result.errors.isNotEmpty) {
     // Debug mode: báo rõ lỗi dữ liệu thay vì im lặng.
     throw StateError(
