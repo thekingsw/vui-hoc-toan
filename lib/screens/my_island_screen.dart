@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../game/effects/coin_fly.dart';
 import '../game/island/island_build_logic.dart';
-import '../game/island/island_build_painter.dart';
+import '../game/island/island_home_view.dart';
 import '../providers/app_providers.dart';
 import '../theme/game_theme.dart';
 
@@ -54,9 +54,9 @@ class MyIslandScreen extends ConsumerWidget {
             height: 250,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: CustomPaint(
-                painter: IslandHomePainter(levels: levels),
-                size: Size.infinite,
+              child: IslandHomeView(
+                levels: levels,
+                reduceEffects: ref.watch(reduceEffectsProvider),
               ),
             ),
           ),

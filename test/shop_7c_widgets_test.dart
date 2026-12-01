@@ -120,22 +120,22 @@ void main() {
       (tester) async {
     const b = IslandBuilding(
         id: 'lighthouse', name: 'Hải đăng', desc: 'Đèn soi đường.',
-        prices: [60, 140, 300]);
+        prices: [90, 200, 400]);
     var upgrades = 0;
     await _pump(
       tester,
       IslandBuildCard(
           building: b, level: 0, coins: 100, onUpgrade: () => upgrades++),
     );
-    expect(find.text('Xây — 60 xu'), findsOneWidget);
-    await tester.tap(find.text('Xây — 60 xu'));
+    expect(find.text('Xây — 90 xu'), findsOneWidget);
+    await tester.tap(find.text('Xây — 90 xu'));
     expect(upgrades, 1);
 
     await _pump(
       tester,
       IslandBuildCard(building: b, level: 1, coins: 100, onUpgrade: () {}),
     );
-    expect(find.textContaining('Còn thiếu 40 xu'), findsOneWidget);
+    expect(find.textContaining('Còn thiếu 100 xu'), findsOneWidget);
 
     await _pump(
       tester,

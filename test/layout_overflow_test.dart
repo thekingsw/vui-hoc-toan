@@ -23,7 +23,7 @@ import 'package:toan_lop_5/widgets/bottle_widget.dart';
 import 'package:toan_lop_5/widgets/home_dock.dart';
 import 'package:toan_lop_5/widgets/home_hud.dart';
 import 'package:toan_lop_5/game/island/island_build_logic.dart';
-import 'package:toan_lop_5/game/island/island_build_painter.dart';
+import 'package:toan_lop_5/game/island/island_home_view.dart';
 import 'package:toan_lop_5/game/shop/market_logic.dart';
 import 'package:toan_lop_5/game/shop/shop_7c_widgets.dart';
 import 'package:toan_lop_5/screens/my_island_screen.dart';
@@ -510,7 +510,7 @@ void main() {
               id: 'dolphin_playground',
               name: 'Sân chơi cá heo',
               desc: 'Nơi cá heo nhảy múa mỗi ngày trên đảo của con.',
-              prices: [60, 140, 300],
+              prices: [90, 200, 400],
             ),
             level: 1,
             coins: 999999,
@@ -521,22 +521,19 @@ void main() {
     ),
   );
 
-  // F7 7C.3: tranh đảo nhà ở khung 250dp như màn thật (đủ 5 công
-  // trình cấp tối đa + chưa xây).
+  // F7 7C.3: tranh đảo nhà bằng ảnh AI ở khung 250dp như màn thật
+  // (đủ 5 công trình: cấp tối đa, đang xây và chưa xây).
   layoutCases(
-    'IslandHomePainter',
+    'IslandHomeView',
     () => const SizedBox(
       height: 250,
-      child: CustomPaint(
-        painter: IslandHomePainter(levels: {
-          'lighthouse': 3,
-          'pier': 2,
-          'coconut_garden': 1,
-          'fish_stall': 3,
-          'dolphin_playground': 2,
-        }),
-        size: Size.infinite,
-      ),
+      child: IslandHomeView(levels: {
+        'lighthouse': 3,
+        'pier': 2,
+        'coconut_garden': 1,
+        'fish_stall': 3,
+        'dolphin_playground': 0,
+      }),
     ),
   );
 }
