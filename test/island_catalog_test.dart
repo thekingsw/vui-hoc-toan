@@ -138,11 +138,46 @@ void main() {
         expect(cfg.bossName.isNotEmpty, isTrue, reason: path);
         expect(File(cfg.background).existsSync(), isTrue,
             reason: '$path -> ${cfg.background}');
-        // Đảo lớp 3 chưa biết lesson_id: nodes để trống, màn đảo
-        // tự xếp zig-zag.
-        if (meta.grade == 3) {
+        // Đảo lớp 3 chưa có dữ liệu: nodes để trống, màn đảo tự xếp
+        // zig-zag. Riêng đảo 3.1 đã có dữ liệu thật nên đủ nodes.
+        if (meta.grade == 3 && meta.id != 'lop3_on_tap_bo_sung') {
           expect(cfg.nodes, isEmpty, reason: path);
         }
+      }
+    });
+
+    test('đảo 3.1 đủ 7 nodes theo thứ tự bài, icon tồn tại', () {
+      final cfg = parseSceneConfig(jsonDecode(
+              File('assets/config/island_scenes/lop3_on_tap_bo_sung.json')
+                  .readAsStringSync())
+          as Map<String, dynamic>);
+      expect(cfg.background,
+          'assets/images/scenes/lop3_on_tap_bo_sung_bg.webp');
+      expect(cfg.nodes.map((n) => n.lessonId).toList(), [
+        'lop3_on_tap_so_den_1000',
+        'lop3_on_tap_cong_tru_1000',
+        'lop3_tim_thanh_phan_cong_tru',
+        'lop3_on_tap_bang_nhan_2_5',
+        'lop3_bang_nhan_3',
+        'lop3_bang_nhan_4',
+        'lop3_on_tap_hinh_hoc_do_luong',
+      ]);
+      // Bài boss không nằm trong nodes (dùng trường boss riêng).
+      expect(cfg.nodeFor('lop3_boss_chu_de_1'), isNull);
+      String? prevIcon;
+      for (final n in cfg.nodes) {
+        expect(File('assets/images/nodes/${n.icon}.webp').existsSync(),
+            isTrue,
+            reason: n.icon);
+        expect(n.icon, isNot(prevIcon), reason: 'icon trùng liên tiếp');
+        prevIcon = n.icon;
+        expect(n.x, inInclusiveRange(0, 1), reason: n.lessonId);
+        expect(n.y, inInclusiveRange(0, 1), reason: n.lessonId);
+      }
+      // Bài 1 ở dưới cùng, các bài sau lên dần về phía boss.
+      for (var i = 1; i < cfg.nodes.length; i++) {
+        expect(cfg.nodes[i].y, lessThan(cfg.nodes[i - 1].y),
+            reason: cfg.nodes[i].lessonId);
       }
     });
 

@@ -1,1 +1,1 @@
-{"background": "assets/images/scenes/phep_tinh_thap_phan_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.8, "nodes": [], "boss_sprite": "crab", "boss_name": "Cua Vua Cuối Năm", "boss_hue": 600}
+{"background": "assets/images/scenes/lop3_on_tap_cuoi_nam_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.64, "nodes": [], "boss_sprite": "crab", "boss_name": "Cua Vua Cuối Năm", "boss_hue": 600}

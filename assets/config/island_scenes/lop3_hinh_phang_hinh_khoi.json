@@ -1,1 +1,1 @@
-{"background": "assets/images/scenes/don_vi_dien_tich_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.8, "nodes": [], "boss_sprite": "ghostship", "boss_name": "Tàu Ma Hình Học", "boss_hue": 80}
+{"background": "assets/images/scenes/lop3_hinh_phang_hinh_khoi_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.64, "nodes": [], "boss_sprite": "ghostship", "boss_name": "Tàu Ma Hình Học", "boss_hue": 80}

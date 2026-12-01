@@ -1,1 +1,1 @@
-{"background": "assets/images/scenes/on_tap_cuoi_nam_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.5, "nodes": [], "boss_sprite": "ghostship", "boss_name": "Tàu Ma Cộng Trừ", "boss_hue": 440}
+{"background": "assets/images/scenes/lop3_cong_tru_100000_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.64, "nodes": [], "boss_sprite": "ghostship", "boss_name": "Tàu Ma Cộng Trừ", "boss_hue": 440}

@@ -1,1 +1,1 @@
-{"background": "assets/images/scenes/hinh_phang_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.7, "nodes": [], "boss_sprite": "octopus", "boss_name": "Bạch Tuộc Đo Lường", "boss_hue": 160}
+{"background": "assets/images/scenes/lop3_don_vi_do_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.64, "nodes": [], "boss_sprite": "octopus", "boss_name": "Bạch Tuộc Đo Lường", "boss_hue": 160}

@@ -1,1 +1,1 @@
-{"background": "assets/images/scenes/don_vi_dien_tich_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.5, "nodes": [], "boss_sprite": "ghostship", "boss_name": "Tàu Ma May Rủi", "boss_hue": 560}
+{"background": "assets/images/scenes/lop3_thong_ke_xac_suat_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.64, "nodes": [], "boss_sprite": "ghostship", "boss_name": "Tàu Ma May Rủi", "boss_hue": 560}
