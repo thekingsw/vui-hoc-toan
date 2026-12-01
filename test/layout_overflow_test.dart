@@ -26,6 +26,7 @@ import 'package:toan_lop_5/game/island/island_build_logic.dart';
 import 'package:toan_lop_5/game/island/island_home_view.dart';
 import 'package:toan_lop_5/game/map/companion_logic.dart';
 import 'package:toan_lop_5/game/map/companion_sprite.dart';
+import 'package:toan_lop_5/widgets/map_trial_bar.dart';
 import 'package:toan_lop_5/game/map/map_theme_logic.dart';
 import 'package:toan_lop_5/game/map/map_theme_painter.dart';
 import 'package:toan_lop_5/game/shop/market_logic.dart';
@@ -560,6 +561,8 @@ void main() {
           selected: true,
           coins: 999999,
           onTap: _noop,
+          // Chưa sở hữu: có nút «Xem thử» ở góc thẻ.
+          onTrialTap: _noop,
         ),
         MapThemeCard(
           theme: MapTheme(
@@ -606,6 +609,8 @@ void main() {
           selected: true,
           coins: 999999,
           onTap: _noop,
+          // Chưa có bạn: có nút «Xem thử» ở góc thẻ.
+          onTrialTap: _noop,
         ),
         CompanionCard(
           companion: Companion(
@@ -695,6 +700,20 @@ void main() {
           ),
         ),
       ],
+    ),
+  );
+
+  // Xem thử tạm: thanh «Đang xem thử» (nhãn dài, chữ lớn).
+  layoutCases(
+    'MapTrialBar',
+    () => const Padding(
+      padding: EdgeInsets.all(16),
+      child: Center(
+        child: MapTrialBar(
+          label: 'Hoàng hôn + Cá heo',
+          onExit: _noop,
+        ),
+      ),
     ),
   );
 }

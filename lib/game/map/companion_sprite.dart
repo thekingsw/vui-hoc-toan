@@ -57,7 +57,8 @@ class _CompanionSpriteState extends ConsumerState<CompanionSprite>
   Widget build(BuildContext context) {
     final w = widget.width;
     final image = GameImage(
-      assetPath: widget.companion.asset,
+      // Ngoại hình theo cấp: cấp 2 phụ kiện, cấp 3 vương miện.
+      assetPath: widget.companion.assetForLevel(widget.level),
       width: w,
       fallback: SizedBox(width: w, height: w * 0.6),
     );

@@ -28,6 +28,57 @@ void main() {
     expect(companions[0].facesRight, isTrue);
     expect(companions[1].facesRight, isFalse);
     expect(companions[2].facesRight, isFalse);
+    // Ảnh theo cấp: đủ 3 ảnh/bạn, có thật trên đĩa kèm .b64.
+    for (final c in companions) {
+      expect(c.images, [
+        'companion_${c.id}.webp',
+        'companion_${c.id}_lv2.webp',
+        'companion_${c.id}_lv3.webp',
+      ], reason: c.id);
+      for (final img in c.images) {
+        final path = 'assets/images/companions/$img';
+        expect(File(path).existsSync(), isTrue, reason: path);
+        expect(File('$path.b64').existsSync(), isTrue, reason: path);
+      }
+    }
+  });
+
+  test('assetForLevel: cấp 0–1 ảnh gốc, cấp 2 lv2, cấp 3+ lv3', () {
+    const c = Companion(
+        id: 'dolphin',
+        name: 'Cá heo',
+        desc: '',
+        kind: CompanionKind.swim,
+        prices: [90, 200, 400],
+        images: [
+          'companion_dolphin.webp',
+          'companion_dolphin_lv2.webp',
+          'companion_dolphin_lv3.webp',
+        ]);
+    const base = 'assets/images/companions/';
+    expect(c.assetForLevel(0), '${base}companion_dolphin.webp');
+    expect(c.assetForLevel(1), '${base}companion_dolphin.webp');
+    expect(c.assetForLevel(2), '${base}companion_dolphin_lv2.webp');
+    expect(c.assetForLevel(3), '${base}companion_dolphin_lv3.webp');
+    expect(c.assetForLevel(9), '${base}companion_dolphin_lv3.webp');
+    // Thiếu danh sách ảnh → về ảnh gốc theo quy ước tên.
+    const noImages = Companion(
+        id: 'turtle',
+        name: 'Rùa biển',
+        desc: '',
+        kind: CompanionKind.swim,
+        prices: [90, 200, 400]);
+    expect(noImages.assetForLevel(3), noImages.asset);
+    // Danh sách ảnh ngắn hơn số cấp → kẹp ở ảnh cuối.
+    const oneImage = Companion(
+        id: 'seagull',
+        name: 'Hải âu',
+        desc: '',
+        kind: CompanionKind.fly,
+        prices: [90, 200, 400],
+        images: ['companion_seagull.webp']);
+    expect(oneImage.assetForLevel(3),
+        '${base}companion_seagull.webp');
   });
 
   test('nextCompanionPrice/canUpgradeCompanion theo cấp và xu', () {

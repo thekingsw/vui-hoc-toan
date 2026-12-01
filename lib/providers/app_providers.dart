@@ -284,3 +284,12 @@ final activeCompanionIdProvider = FutureProvider<String?>((ref) async {
   ref.watch(progressRefreshProvider);
   return ref.watch(databaseProvider).activeCompanionId();
 });
+
+/// Xem thử tạm trên bản đồ: id chủ đề đang xem thử (chưa mua).
+/// Chỉ ở bộ nhớ, không ghi DB — thoát xem thử hoặc rời màn hình
+/// chính là về chủ đề thật.
+final trialThemeIdProvider = StateProvider<String?>((ref) => null);
+
+/// Xem thử tạm trên bản đồ: id bạn đồng hành đang xem thử
+/// (chưa mua, hiện ở cấp 1). Chỉ ở bộ nhớ, không ghi DB.
+final trialCompanionIdProvider = StateProvider<String?>((ref) => null);

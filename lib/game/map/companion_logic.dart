@@ -21,6 +21,7 @@ class Companion {
     required this.kind,
     required this.prices,
     this.facesRight = false,
+    this.images = const [],
   });
 
   final String id;
@@ -35,10 +36,24 @@ class Companion {
   /// Giá từng cấp (cấp 1, 2, 3).
   final List<int> prices;
 
+  /// Tên file ảnh theo cấp (cấp 1, 2, 3) trong
+  /// assets/images/companions/. Cấp cao ngoại hình đẹp hơn
+  /// (cấp 2 thêm phụ kiện, cấp 3 vương miện + lấp lánh).
+  final List<String> images;
+
   int get maxLevel => prices.length;
 
   /// Ảnh của bạn (đã tách nền).
   String get asset => 'assets/images/companions/companion_$id.webp';
+
+  /// Ảnh theo cấp: cấp 0–1 dùng ảnh gốc, cấp 2 dùng ảnh lv2,
+  /// cấp 3 trở lên dùng ảnh lv3. Thiếu danh sách ảnh thì về
+  /// ảnh gốc.
+  String assetForLevel(int level) {
+    if (images.isEmpty) return asset;
+    final idx = (level - 1).clamp(0, images.length - 1);
+    return 'assets/images/companions/${images[idx]}';
+  }
 }
 
 List<Companion> parseCompanions(Map<String, dynamic> json) {
@@ -56,6 +71,7 @@ List<Companion> parseCompanions(Map<String, dynamic> json) {
         prices: (r['prices'] as List? ?? [])
             .map((e) => (e as num).toInt())
             .toList(),
+        images: (r['images'] as List? ?? []).map((e) => '$e').toList(),
       ));
     }
   }

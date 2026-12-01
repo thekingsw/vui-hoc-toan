@@ -11,7 +11,7 @@ import '../map/map_theme_logic.dart';
 import '../map/map_theme_painter.dart';
 
 /// Thẻ một chủ đề bản đồ: ảnh xem trước gradient, tên, giá/đã có/
-/// đang dùng.
+/// đang dùng. Chưa sở hữu thì có nút «Xem thử» ở góc thẻ.
 class MapThemeCard extends StatelessWidget {
   const MapThemeCard({
     super.key,
@@ -21,6 +21,7 @@ class MapThemeCard extends StatelessWidget {
     required this.selected,
     required this.coins,
     required this.onTap,
+    this.onTrialTap,
   });
 
   final MapTheme theme;
@@ -29,6 +30,9 @@ class MapThemeCard extends StatelessWidget {
   final bool selected;
   final int coins;
   final VoidCallback onTap;
+
+  /// Xem thử trên bản đồ thật (chỉ khi chưa sở hữu).
+  final VoidCallback? onTrialTap;
 
   @override
   Widget build(BuildContext context) {
@@ -44,11 +48,14 @@ class MapThemeCard extends StatelessWidget {
           ),
         ),
         padding: const EdgeInsets.all(8),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
               SizedBox(
                 width: 56,
                 height: 44,
@@ -94,8 +101,24 @@ class MapThemeCard extends StatelessWidget {
                       )),
                 ],
               ),
-            ],
-          ),
+                ],
+              ),
+            ),
+            if (onTrialTap != null)
+              Positioned(
+                right: -6,
+                top: -6,
+                child: IconButton(
+                  onPressed: onTrialTap,
+                  icon: const Icon(
+                    Icons.visibility,
+                    size: 24,
+                    color: GameColors.seaDeep,
+                  ),
+                  tooltip: 'Xem thử',
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -103,7 +126,7 @@ class MapThemeCard extends StatelessWidget {
 }
 
 /// Thẻ một bạn đồng hành: ảnh bạn, tên, sao cấp, giá cấp kế/đang
-/// đi theo.
+/// đi theo. Chưa có bạn thì có nút «Xem thử» ở góc thẻ.
 class CompanionCard extends StatelessWidget {
   const CompanionCard({
     super.key,
@@ -113,6 +136,7 @@ class CompanionCard extends StatelessWidget {
     required this.selected,
     required this.coins,
     required this.onTap,
+    this.onTrialTap,
   });
 
   final Companion companion;
@@ -121,6 +145,9 @@ class CompanionCard extends StatelessWidget {
   final bool selected;
   final int coins;
   final VoidCallback onTap;
+
+  /// Xem thử trên bản đồ thật (chỉ khi chưa có bạn, cấp 0).
+  final VoidCallback? onTrialTap;
 
   @override
   Widget build(BuildContext context) {
@@ -137,13 +164,17 @@ class CompanionCard extends StatelessWidget {
           ),
         ),
         padding: const EdgeInsets.all(8),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
               GameImage(
-                assetPath: companion.asset,
+                // Ảnh theo cấp hiện tại (cấp 0 = ảnh gốc cấp 1).
+                assetPath: companion.assetForLevel(level),
                 width: 56,
                 height: 44,
                 fallback: const Icon(Icons.pets,
@@ -195,8 +226,24 @@ class CompanionCard extends StatelessWidget {
                       )),
                 ],
               ),
-            ],
-          ),
+                ],
+              ),
+            ),
+            if (onTrialTap != null)
+              Positioned(
+                right: -6,
+                top: -6,
+                child: IconButton(
+                  onPressed: onTrialTap,
+                  icon: const Icon(
+                    Icons.visibility,
+                    size: 24,
+                    color: GameColors.seaDeep,
+                  ),
+                  tooltip: 'Xem thử',
+                ),
+              ),
+          ],
         ),
       ),
     );

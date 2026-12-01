@@ -354,6 +354,22 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     ref.read(progressRefreshProvider.notifier).state++;
   }
 
+  /// Xem thử chủ đề bản đồ chưa mua: áp tạm lên bản đồ thật
+  /// (provider bộ nhớ, không trừ xu, không lưu DB) rồi về bản đồ.
+  void _trialTheme(MapTheme theme) {
+    ref.read(soundServiceProvider).playTap();
+    ref.read(trialThemeIdProvider.notifier).state = theme.id;
+    Navigator.of(context).pop();
+  }
+
+  /// Xem thử bạn đồng hành chưa mua: bạn đi theo thuyền ở cấp 1
+  /// trên bản đồ thật (provider bộ nhớ, không trừ xu, không lưu).
+  void _trialCompanion(Companion companion) {
+    ref.read(soundServiceProvider).playTap();
+    ref.read(trialCompanionIdProvider.notifier).state = companion.id;
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final coins = ref.watch(coinsProvider).maybeWhen(
@@ -680,6 +696,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         coins: coins,
         onTap: () => setState(
             () => _selectedId = _selectedId == t.id ? null : t.id),
+        // Chưa sở hữu thì xem thử được trên bản đồ thật.
+        onTrialTap:
+            ownsMapTheme(t, owned) ? null : () => _trialTheme(t),
       ));
     }
     // F7 mục 7C.5: bạn đồng hành.
@@ -695,6 +714,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         coins: coins,
         onTap: () => setState(
             () => _selectedId = _selectedId == c.id ? null : c.id),
+        // Chưa có bạn (cấp 0) thì xem thử được trên bản đồ thật.
+        onTrialTap: (companionLevels[c.id] ?? 0) > 0
+            ? null
+            : () => _trialCompanion(c),
       ));
     }
     if (cells.isEmpty) {

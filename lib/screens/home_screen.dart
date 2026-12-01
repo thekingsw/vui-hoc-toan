@@ -27,6 +27,7 @@ import '../theme/game_theme.dart';
 import '../widgets/bottle_widget.dart';
 import '../widgets/home_dock.dart';
 import '../widgets/home_hud.dart';
+import '../widgets/map_trial_bar.dart';
 import '../widgets/more_menu.dart';
 import '../widgets/quest_sheet.dart';
 import '../widgets/speech_bubble.dart';
@@ -118,6 +119,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// không thì vào Hộp thư đọc lại.
   Future<void> _onBottleTap(BuildContext ctx) async {
     ref.read(soundServiceProvider).playTap();
+    // Mở thư là rời bản đồ — hết xem thử.
+    _exitTrial();
     final rows = await ref.read(databaseProvider).bottleMessages();
     if (!ctx.mounted) return;
     final unopened = rows.where((r) => r['opened_at'] == null).toList();
@@ -143,6 +146,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   void _onDockSelect(DockSlot slot) {
     ref.read(soundServiceProvider).playTap();
+    // Rời bản đồ thì hết xem thử (về món đang dùng thật).
+    if (slot != DockSlot.map) _exitTrial();
     switch (slot) {
       case DockSlot.map:
         break; // Đang ở bản đồ.
@@ -161,6 +166,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
+  /// Thoát xem thử: xóa trạng thái tạm, về chủ đề/bạn đang dùng
+  /// thật (không đụng DB).
+  void _exitTrial() {
+    ref.read(trialThemeIdProvider.notifier).state = null;
+    ref.read(trialCompanionIdProvider.notifier).state = null;
+  }
+
   void _checkMilestone() {
     final m = ref.read(questServiceProvider).consumeMilestone();
     if (m == null || !mounted) return;
@@ -172,6 +184,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
+    // Rời màn hình chính là hết xem thử.
+    _exitTrial();
     ref.read(soundServiceProvider).stopWaves();
     ref.read(soundServiceProvider).stopMusic();
     _bounce.dispose();
@@ -272,21 +286,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final totalStars = bestStars.values.fold(0, (a, b) => a + b);
 
     // F7 mục 7C.4–7C.5: chủ đề bản đồ + bạn đồng hành đang đi theo.
+    // Xem thử tạm (provider bộ nhớ): chủ đề/bạn đang xem thử được
+    // ưu tiên áp lên bản đồ, không ghi DB.
+    final trialThemeId = ref.watch(trialThemeIdProvider);
+    final trialCompanionId = ref.watch(trialCompanionIdProvider);
     final mapTheme = resolveMapTheme(
       ref.watch(mapThemesProvider).valueOrNull ?? const [],
-      ref.watch(mapThemeIdProvider).valueOrNull,
+      trialThemeId ?? ref.watch(mapThemeIdProvider).valueOrNull,
     );
     final companionLevels =
         ref.watch(companionLevelsProvider).valueOrNull ?? const {};
     final activeCompanionId =
         ref.watch(activeCompanionIdProvider).valueOrNull;
+    final companionDefs =
+        ref.watch(companionDefsProvider).valueOrNull ?? const <Companion>[];
     Companion? activeCompanion;
-    for (final c
-        in ref.watch(companionDefsProvider).valueOrNull ?? const <Companion>[]) {
-      if (c.id == activeCompanionId &&
-          (companionLevels[c.id] ?? 0) > 0) {
-        activeCompanion = c;
+    var activeCompanionLevel = 1;
+    if (trialCompanionId != null) {
+      // Bạn đang xem thử đi theo thuyền ở cấp 1 (không nhảy/hát).
+      for (final c in companionDefs) {
+        if (c.id == trialCompanionId) activeCompanion = c;
       }
+      activeCompanionLevel = 1;
+    } else {
+      for (final c in companionDefs) {
+        if (c.id == activeCompanionId &&
+            (companionLevels[c.id] ?? 0) > 0) {
+          activeCompanion = c;
+          activeCompanionLevel = companionLevels[c.id] ?? 1;
+        }
+      }
+    }
+    // Nhãn thanh xem thử (null = không xem thử).
+    String? trialLabel;
+    if (trialThemeId != null || trialCompanionId != null) {
+      final parts = <String>[
+        if (trialThemeId != null) mapTheme.name,
+        if (trialCompanionId != null && activeCompanion != null)
+          activeCompanion.name,
+      ];
+      trialLabel = parts.isEmpty ? 'món mới' : parts.join(' + ');
     }
 
     return LayoutBuilder(
@@ -445,7 +484,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                 child: IgnorePointer(
                                   child: CompanionSprite(
                                     companion: companion,
-                                    level: companionLevels[companion.id] ?? 1,
+                                    level: activeCompanionLevel,
                                     width: companion.kind ==
                                             CompanionKind.fly
                                         ? 40
@@ -527,6 +566,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 child: SpeechBubble(
                   mood: MascotMood.neutral,
                   text: _speech!,
+                ),
+              ),
+            // Thanh xem thử: chạm để thoát, về món đang dùng thật.
+            if (trialLabel != null)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: dockHeight + 16,
+                child: Center(
+                  child: MapTrialBar(
+                    label: trialLabel,
+                    onExit: _exitTrial,
+                  ),
                 ),
               ),
           ],
@@ -662,6 +714,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           case IslandDisplayState.current:
           case IslandDisplayState.completed:
             if (data != null) {
+              // Vào đảo là rời bản đồ — hết xem thử.
+              _exitTrial();
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => IslandScreen(meta: meta, data: data),
