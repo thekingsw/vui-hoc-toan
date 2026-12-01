@@ -29,6 +29,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
   String? _error;
   int? _dataVersion;
   bool _checkingData = false;
+  int? _coins;
 
   @override
   void initState() {
@@ -36,6 +37,21 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
     currentDataVersion().then((v) {
       if (mounted) setState(() => _dataVersion = v);
     });
+    ref.read(databaseProvider).coins().then((c) {
+      if (mounted) setState(() => _coins = c);
+    });
+  }
+
+  Future<void> _grantCoins(int amount) async {
+    final db = ref.read(databaseProvider);
+    await db.addCoins(amount);
+    ref.invalidate(coinsProvider);
+    final total = await db.coins();
+    if (!mounted) return;
+    setState(() => _coins = total);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Đã cộng $amount xu. Tổng hiện tại: $total xu.')),
+    );
   }
 
   Future<void> _checkDataUpdate() async {
@@ -253,6 +269,31 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                       builder: (_) => const EmoteTestScreen()),
+                ),
+              ),
+              ListTile(
+                title: const Text('Cộng xu thử nghiệm',
+                    style: TextStyle(fontSize: 18)),
+                subtitle: Text(
+                    'Xu hiện tại: ${_coins ?? '...'}. Cộng xu để phụ huynh '
+                    'test mua đồ trong cửa hàng, không ảnh hưởng luật '
+                    'kiếm xu của bé.'),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    for (final amount in [100, 500, 1000])
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: OutlinedButton(
+                            onPressed: () => _grantCoins(amount),
+                            child: Text('+$amount xu'),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const Divider(),
