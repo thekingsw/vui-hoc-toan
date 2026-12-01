@@ -6,6 +6,7 @@ import '../services/haptic_service.dart';
 import '../theme/game_theme.dart';
 import '../widgets/letter_dialog.dart';
 import '../game/mascot/mascot_controller.dart';
+import '../game/mascot/outfit_mascot.dart' show outfitsProvider;
 
 /// Mở một lá thư: lần đầu thì ghi opened + nhận xu + âm bottle,
 /// đọc lại thì chỉ hiện tờ thư. Dùng chung cho bản đồ và Hộp thư.
@@ -27,6 +28,26 @@ Future<void> openLetter(
     ref.read(progressRefreshProvider.notifier).state++;
   }
   if (!context.mounted) return;
+  // F7 mục 7C gắn F3: bé có ước mơ đang chọn thì thư hiện dòng góp xu.
+  String? wishLine;
+  if (coins > 0) {
+    final wishId = await db.wishItemId();
+    if (wishId != null) {
+      final items = await ref.read(shopItemsProvider.future);
+      final outfits = await ref.read(outfitsProvider.future);
+      String? wishName;
+      for (final i in items) {
+        if (i.id == wishId) wishName = i.name;
+      }
+      for (final o in outfits) {
+        if (o.ownedId == wishId) wishName = o.name;
+      }
+      if (wishName != null) {
+        wishLine = 'Ba góp cho con $coins xu để mua $wishName!';
+      }
+    }
+  }
+  if (!context.mounted) return;
   final received = DateTime.fromMillisecondsSinceEpoch(
       (row['received_at'] as int?) ?? 0);
   await showDialog<void>(
@@ -35,6 +56,7 @@ Future<void> openLetter(
       text: row['text'] as String,
       dateLabel: _fmtDate(received),
       coins: coins,
+      wishLine: wishLine,
       onClose: () => Navigator.of(ctx).pop(),
     ),
   );

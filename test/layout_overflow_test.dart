@@ -22,6 +22,11 @@ import 'package:toan_lop_5/widgets/badge_frame.dart';
 import 'package:toan_lop_5/widgets/bottle_widget.dart';
 import 'package:toan_lop_5/widgets/home_dock.dart';
 import 'package:toan_lop_5/widgets/home_hud.dart';
+import 'package:toan_lop_5/game/island/island_build_logic.dart';
+import 'package:toan_lop_5/game/island/island_build_painter.dart';
+import 'package:toan_lop_5/game/shop/market_logic.dart';
+import 'package:toan_lop_5/game/shop/shop_7c_widgets.dart';
+import 'package:toan_lop_5/screens/my_island_screen.dart';
 import 'package:toan_lop_5/widgets/letter_dialog.dart';
 
 const _sizes = <String, Size>{
@@ -450,6 +455,89 @@ void main() {
   layoutCases(
     'MiniTimerBar',
     () => const MiniTimerBar(fraction: 0.4),
+  );
+
+  // F7 7C.2: thanh Ước mơ (tên món dài + số lớn).
+  layoutCases(
+    'WishBar',
+    () => const Align(
+      alignment: Alignment.topCenter,
+      child: WishBar(
+        itemName: 'Nhà thám hiểm siêu cấp',
+        price: 1234567,
+        coins: 999999,
+      ),
+    ),
+  );
+
+  // F7 7C.2: bảng Ống heo (số lớn, đủ nút, có nút nhận lãi).
+  layoutCases(
+    'PiggySheet',
+    () => PiggySheet(
+      balance: 1234567,
+      coins: 999999,
+      interestDue: true,
+      onDeposit: (_) {},
+      onWithdraw: (_) {},
+      onClaimInterest: _noop,
+    ),
+  );
+
+  // F7 7C.1: hộp tính tiền Chợ đảo (tên món dài, giá lớn).
+  layoutCases(
+    'MarketBuyDialog',
+    () => const MarketBuyDialog(
+      deal: MarketDeal(
+        entry: MarketEntry(
+            id: 'outfit_explorer', name: 'Nhà thám hiểm', price: 1234567),
+        percent: 50,
+        salePrice: 617284,
+      ),
+      onBuyDiscounted: _noop,
+      onBuyOriginal: _noop,
+    ),
+  );
+
+  // F7 7C.3: thanh tiến độ đảo + thẻ công trình (tên dài, giá lớn).
+  layoutCases(
+    'IslandProgressBar + IslandBuildCard',
+    () => const SingleChildScrollView(
+      child: Column(
+        children: [
+          IslandProgressBar(percent: 40),
+          IslandBuildCard(
+            building: IslandBuilding(
+              id: 'dolphin_playground',
+              name: 'Sân chơi cá heo',
+              desc: 'Nơi cá heo nhảy múa mỗi ngày trên đảo của con.',
+              prices: [60, 140, 300],
+            ),
+            level: 1,
+            coins: 999999,
+            onUpgrade: _noop,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  // F7 7C.3: tranh đảo nhà ở khung 250dp như màn thật (đủ 5 công
+  // trình cấp tối đa + chưa xây).
+  layoutCases(
+    'IslandHomePainter',
+    () => const SizedBox(
+      height: 250,
+      child: CustomPaint(
+        painter: IslandHomePainter(levels: {
+          'lighthouse': 3,
+          'pier': 2,
+          'coconut_garden': 1,
+          'fish_stall': 3,
+          'dolphin_playground': 2,
+        }),
+        size: Size.infinite,
+      ),
+    ),
   );
 }
 

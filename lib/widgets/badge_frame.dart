@@ -35,6 +35,10 @@ IconData badgeIconData(String name) {
       return Icons.psychology;
     case 'local_fire_department':
       return Icons.local_fire_department;
+    case 'savings':
+      return Icons.savings;
+    case 'construction':
+      return Icons.construction;
     case 'star':
     default:
       return Icons.star;

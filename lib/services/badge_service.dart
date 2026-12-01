@@ -180,7 +180,35 @@ class BadgeService {
       }
     }
 
+    // 6) Người tiết kiệm: đã mua được món ước mơ (counter 'wish_achieved').
+    await _grantSingle(grant, journey, 'saver',
+        await _db.badgeCounter('wish_achieved') > 0);
+
+    // 7) Thợ xây đảo: có công trình cấp ≥ 1 trên đảo của tớ.
+    final levels = await _db.islandBuildLevels();
+    await _grantSingle(
+        grant, journey, 'builder', levels.values.any((l) => l >= 1));
+
     return awards;
+  }
+
+  /// Huy hiệu hành trình một mốc (không có milestones): cấp 1 lần khi
+  /// điều kiện [done] đúng.
+  Future<void> _grantSingle(
+    Future<void> Function(BadgeAward) grant,
+    Map<String, dynamic> journey,
+    String key,
+    bool done,
+  ) async {
+    if (!done) return;
+    final def = Map<String, dynamic>.from(journey[key] as Map? ?? {});
+    await grant(BadgeAward(
+      badgeId: '$key:1',
+      title: def['name'] as String? ?? key,
+      subtitle: def['desc'] as String? ?? '',
+      icon: def['icon'] as String? ?? 'star',
+      coins: (def['coins'] as num?)?.toInt() ?? 0,
+    ));
   }
 
   Future<void> _grantJourney(

@@ -14,6 +14,7 @@ class LetterDialog extends StatefulWidget {
     required this.dateLabel,
     required this.coins,
     required this.onClose,
+    this.wishLine,
   });
 
   final String text;
@@ -22,6 +23,10 @@ class LetterDialog extends StatefulWidget {
   /// Xu nhận được khi mở lần đầu (0 khi đọc lại).
   final int coins;
   final VoidCallback onClose;
+
+  /// Dòng «Ba góp cho con N xu để mua {món}» khi bé có ước mơ
+  /// đang chọn (F7 mục 7C gắn với F3). Null = không hiện.
+  final String? wishLine;
 
   @override
   State<LetterDialog> createState() => _LetterDialogState();
@@ -138,6 +143,19 @@ class _LetterDialogState extends State<LetterDialog> {
                     fontWeight: FontWeight.w700,
                     fontSize: 18,
                     color: GameColors.seaDeep,
+                  ),
+                ),
+              ],
+              if (widget.wishLine != null && _done) ...[
+                const SizedBox(height: 6),
+                Text(
+                  widget.wishLine!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    color: GameColors.accent,
                   ),
                 ),
               ],

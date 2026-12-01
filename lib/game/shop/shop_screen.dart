@@ -12,6 +12,9 @@ import '../mascot/mascot_controller.dart';
 import '../mascot/outfit_mascot.dart';
 import '../mascot/outfits.dart';
 import 'loadout.dart';
+import 'market_logic.dart';
+import 'piggy_logic.dart';
+import 'shop_7c_widgets.dart';
 import 'shop_items.dart';
 import 'shop_stage.dart';
 
@@ -123,7 +126,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
     await db.equipOnly(
         outfit.ownedId, [for (final o in outfits) o.ownedId]);
-    ref.read(progressRefreshProvider.notifier).state++;
+    await _afterBuy(outfit.ownedId);
     await _syncPreview();
     _controller.play(MascotState.bought, outfit: outfit);
     if (mounted) {
@@ -133,15 +136,16 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     }
   }
 
-  Future<void> _buyItem(ShopItem item) async {
+  Future<void> _buyItem(ShopItem item, {int? priceOverride}) async {
     final progress =
         ref.read(islandProgressProvider).valueOrNull ?? const {};
     if (_isLocked(item, progress)) return;
+    final price = priceOverride ?? item.price;
     final db = ref.read(databaseProvider);
-    if (item.price == 0) {
+    if (price == 0) {
       await db.grantItem(item.id);
     } else {
-      final ok = await db.buyItem(item.id, item.price);
+      final ok = await db.buyItem(item.id, price);
       if (!mounted) return;
       if (!ok) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -154,13 +158,102 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     }
     final items = ref.read(shopItemsProvider).valueOrNull ?? const [];
     await db.equipOnly(item.id, slotItemIds(items, item));
-    ref.read(progressRefreshProvider.notifier).state++;
+    await _afterBuy(item.id);
     await _syncPreview();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã mua ${item.name}!')),
       );
     }
+  }
+
+  /// Sau khi mua xong một món: nếu đó là món ước mơ thì ghi nhận
+  /// «đạt ước mơ» (huy hiệu Người tiết kiệm) + bỏ chọn ước mơ.
+  Future<void> _afterBuy(String boughtId) async {
+    final db = ref.read(databaseProvider);
+    final wishId = await db.wishItemId();
+    if (wishId == boughtId) {
+      await db.bumpBadgeCounter('wish_achieved');
+      await db.setWishItemId(null);
+    }
+    ref.read(progressRefreshProvider.notifier).state++;
+    await checkBadges(ref);
+  }
+
+  /// Chạm ♡ trên thẻ: chọn/bỏ chọn món làm ước mơ (chỉ món chưa có).
+  Future<void> _toggleWish(String id) async {
+    final db = ref.read(databaseProvider);
+    final current = await db.wishItemId();
+    await db.setWishItemId(current == id ? null : id);
+    ref.read(soundServiceProvider).playTap();
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+
+  /// Mở bảng Ống heo (F7 7C.2).
+  Future<void> _openPiggy() async {
+    final db = ref.read(databaseProvider);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, ref2, _) {
+          final piggy =
+              ref2.watch(piggyProvider).valueOrNull ??
+                  (balance: 0, lastInterestWeek: null);
+          final coinsNow = ref2.watch(coinsProvider).valueOrNull ?? 0;
+          final now = DateTime.now();
+          return PiggySheet(
+            balance: piggy.balance,
+            coins: coinsNow,
+            interestDue:
+                piggyInterestDue(now, piggy.lastInterestWeek),
+            onDeposit: (amount) async {
+              await db.piggyDeposit(amount);
+              ref.read(progressRefreshProvider.notifier).state++;
+            },
+            onWithdraw: (amount) async {
+              await db.piggyWithdraw(amount);
+              ref.read(progressRefreshProvider.notifier).state++;
+            },
+            onClaimInterest: () async {
+              final got = await db.claimPiggyInterest(
+                  weekKey(now), piggyInterest(piggy.balance));
+              if (got > 0) ref.read(soundServiceProvider).playCoin();
+              ref.read(progressRefreshProvider.notifier).state++;
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  /// Mở hộp tính tiền Chợ đảo cho món đang giảm giá (F7 7C.1).
+  Future<void> _openMarketDeal(MarketDeal deal, Object target) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => MarketBuyDialog(
+        deal: deal,
+        onBuyDiscounted: () {
+          Navigator.of(ctx).pop();
+          if (target is Outfit) {
+            _buyOutfit(target, deal.salePrice);
+          } else if (target is ShopItem) {
+            _buyItem(target, priceOverride: deal.salePrice);
+          }
+        },
+        onBuyOriginal: () {
+          Navigator.of(ctx).pop();
+          if (target is Outfit) {
+            _buyOutfit(target, deal.entry.price);
+          } else if (target is ShopItem) {
+            _buyItem(target);
+          }
+        },
+      ),
+    );
   }
 
   Future<void> _equipOutfit(Outfit outfit, bool equipped) async {
@@ -242,6 +335,26 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     final stageH = (MediaQuery.of(context).size.height * 0.36)
         .clamp(220.0, double.infinity);
 
+    // F7 mục 7C: món ước mơ + 3 món giảm giá Chợ đảo tuần này.
+    final wishId = ref.watch(wishItemProvider).valueOrNull;
+    final catalog = <MarketEntry>[
+      for (final o in outfits)
+        MarketEntry(
+          id: o.ownedId,
+          name: o.name,
+          price: outfitPriceFor(o, owned, _itemPrices(items)),
+        ),
+      for (final i in [...boats, ...flags])
+        MarketEntry(id: i.id, name: i.name, price: i.price),
+    ];
+    final deals = pickWeeklyDeals(catalog, owned, weekKey(DateTime.now()));
+    final dealById = {for (final d in deals) d.entry.id: d};
+    MarketEntry? wishEntry;
+    for (final e in catalog) {
+      if (e.id == wishId) wishEntry = e;
+    }
+    final showWish = wishEntry != null && !owned.contains(wishEntry.id);
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -264,6 +377,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                     ),
                   ),
                   const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.savings,
+                        size: 28, color: GameColors.accent),
+                    tooltip: 'Ống heo',
+                    onPressed: _openPiggy,
+                  ),
                   AnimatedBuilder(
                     animation: _coinShake,
                     builder: (_, child) {
@@ -288,6 +407,37 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 ],
               ),
             ),
+            if (showWish)
+              WishBar(
+                itemName: wishEntry.name,
+                price: wishEntry.price,
+                coins: coins,
+                onTap: () {
+                  // Chạm thanh ước mơ: chọn luôn món đó để xem/mua.
+                  for (final o in outfits) {
+                    if (o.ownedId == wishEntry!.id) {
+                      setState(() {
+                        _selectedId = o.ownedId;
+                        _preview = _preview!.withOutfit(o);
+                      });
+                      _controller.play(MascotState.tryOn, outfit: o);
+                      return;
+                    }
+                  }
+                  for (final i in [...boats, ...flags]) {
+                    if (i.id == wishEntry!.id) {
+                      setState(() {
+                        _selectedId = i.id;
+                        _preview = i.slot == 'boat'
+                            ? _preview!.withBoat(i)
+                            : _preview!.withFlag(i);
+                      });
+                      _controller.play(MascotState.browse);
+                      return;
+                    }
+                  }
+                },
+              ),
             SizedBox(
               height: stageH,
               child: ShopStage(
@@ -299,8 +449,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             _chips(),
             Expanded(
                 child: _grid(outfits, boats, flags, owned, equipped, coins,
-                    islandProgress)),
-            _bottomBar(outfits, items, owned, equipped, coins, islandProgress),
+                    islandProgress, dealById, wishId)),
+            _bottomBar(outfits, items, owned, equipped, coins, islandProgress,
+                dealById, wishId),
           ],
         ),
       ),
@@ -334,7 +485,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
 
   Widget _grid(List<Outfit> outfits, List<ShopItem> boats,
       List<ShopItem> flags, Set<String> owned, Set<String> equipped, int coins,
-      Map<String, IslandProgress> islandProgress) {
+      Map<String, IslandProgress> islandProgress,
+      Map<String, MarketDeal> dealById, String? wishId) {
     final prices = _itemPrices(
         ref.read(shopItemsProvider).valueOrNull ?? const []);
     final equippedOutfit = _equipped(outfits,
@@ -360,6 +512,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         selected: _selectedId == o.ownedId,
         price: price,
         coins: coins,
+        deal: dealById[o.ownedId],
+        isWish: wishId == o.ownedId,
+        onWishTap: owned.contains(o.ownedId)
+            ? null
+            : () => _toggleWish(o.ownedId),
         onTap: () {
           if (_selectedId == o.ownedId) {
             setState(() {
@@ -388,6 +545,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         price: i.price,
         coins: coins,
         locked: !owned.contains(i.id) && _isLocked(i, islandProgress),
+        deal: dealById[i.id],
+        isWish: wishId == i.id,
+        onWishTap:
+            (owned.contains(i.id) || i.price == 0) ? null : () => _toggleWish(i.id),
         onTap: () {
           final eq = _equipped(
               outfits, ref.read(shopItemsProvider).valueOrNull ?? const [], equipped);
@@ -441,6 +602,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     required int coins,
     required VoidCallback onTap,
     bool locked = false,
+    MarketDeal? deal,
+    bool isWish = false,
+    VoidCallback? onWishTap,
   }) {
     final bg = switch (rarity) {
       'rare' => GameColors.seaLight.withOpacity(0.25),
@@ -459,60 +623,132 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           ),
         ),
         padding: const EdgeInsets.all(8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            GameImage(
-                assetPath: image,
-                width: 52,
-                height: 52,
-                fallback: const Icon(Icons.star,
-                    size: 44, color: GameColors.seaDeep)),
-            const SizedBox(height: 6),
-            Text(
-              name,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              maxLines: 2,
-            ),
-            const SizedBox(height: 4),
-            if (equipped)
-              const Text('Đang dùng',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: GameColors.correct,
-                      fontWeight: FontWeight.bold))
-            else if (locked)
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.lock, size: 16, color: GameColors.mystery),
-                  SizedBox(width: 3),
-                  Text('Khóa', style: TextStyle(fontSize: 12)),
-                ],
-              )
-            else if (owned)
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.check_circle, size: 16, color: GameColors.correct),
-                  SizedBox(width: 3),
-                  Text('Đã có', style: TextStyle(fontSize: 12)),
-                ],
-              )
-            else
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CoinWidget(size: 14),
-                  const SizedBox(width: 3),
-                  Text('$price',
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                GameImage(
+                    assetPath: image,
+                    width: 52,
+                    height: 52,
+                    fallback: const Icon(Icons.star,
+                        size: 44, color: GameColors.seaDeep)),
+                const SizedBox(height: 6),
+                Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  style:
+                      const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 4),
+                if (equipped)
+                  const Text('Đang dùng',
                       style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: coins >= price ? GameColors.ink : Colors.grey,
-                      )),
-                ],
+                          fontSize: 12,
+                          color: GameColors.correct,
+                          fontWeight: FontWeight.bold))
+                else if (locked)
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.lock, size: 16, color: GameColors.mystery),
+                      SizedBox(width: 3),
+                      Text('Khóa', style: TextStyle(fontSize: 12)),
+                    ],
+                  )
+                else if (owned)
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.check_circle,
+                          size: 16, color: GameColors.correct),
+                      SizedBox(width: 3),
+                      Text('Đã có', style: TextStyle(fontSize: 12)),
+                    ],
+                  )
+                else if (deal != null)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$price',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: GameColors.mystery,
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const CoinWidget(size: 14),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${deal.salePrice}',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: coins >= deal.salePrice
+                                ? GameColors.correct
+                                : Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const CoinWidget(size: 14),
+                      const SizedBox(width: 3),
+                      Text('$price',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: coins >= price ? GameColors.ink : Colors.grey,
+                          )),
+                    ],
+                  ),
+              ],
+            ),
+            if (deal != null && !owned && !locked)
+              Positioned(
+                left: -4,
+                top: -4,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: GameColors.accent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '−${deal.percent}%',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            if (onWishTap != null)
+              Positioned(
+                right: -6,
+                top: -6,
+                child: IconButton(
+                  onPressed: onWishTap,
+                  icon: Icon(
+                    isWish ? Icons.favorite : Icons.favorite_border,
+                    size: 24,
+                    color: GameColors.accent,
+                  ),
+                  tooltip: isWish ? 'Bỏ ước mơ' : 'Ước mơ',
+                ),
               ),
           ],
         ),
@@ -522,7 +758,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
 
   Widget _bottomBar(List<Outfit> outfits, List<ShopItem> items,
       Set<String> owned, Set<String> equipped, int coins,
-      Map<String, IslandProgress> islandProgress) {
+      Map<String, IslandProgress> islandProgress,
+      Map<String, MarketDeal> dealById, String? wishId) {
     final prices = _itemPrices(items);
     Widget? button;
     final sel = _selectedId;
@@ -535,6 +772,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       for (final i in items) {
         if (i.id == sel) item = i;
       }
+      final deal = dealById[sel];
+      final isWish = wishId == sel;
       if (outfit != null) {
         final isOwned = owned.contains(outfit.ownedId);
         final isEquipped = equipped.contains(outfit.ownedId);
@@ -545,18 +784,33 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 child: Text(isEquipped ? 'Cởi ra' : 'Mặc vào',
                     style: const TextStyle(fontSize: 18)),
               )
-            : FilledButton.icon(
-                onPressed: coins >= price
-                    ? () => _buyOutfit(outfit!, price)
-                    : () => _cantAfford(price - coins),
-                icon: const CoinWidget(size: 20),
-                label: Text(
-                  coins >= price
-                      ? 'Mua — $price xu'
-                      : 'Còn thiếu ${price - coins} xu',
-                  style: const TextStyle(fontSize: 18),
-                ),
-              );
+            : deal != null
+                ? FilledButton.icon(
+                    onPressed: () => _openMarketDeal(deal, outfit!),
+                    icon: const CoinWidget(size: 20),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Chợ đảo: tính giá −${deal.percent}%',
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    ),
+                  )
+                : FilledButton.icon(
+                    onPressed: coins >= price
+                        ? () => _buyOutfit(outfit!, price)
+                        : () => _cantAfford(price - coins),
+                    icon: const CoinWidget(size: 20),
+                    label: Text(
+                      coins >= price
+                          ? 'Mua — $price xu'
+                          : 'Còn thiếu ${price - coins} xu',
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                  );
+        if (!isOwned) {
+          button = _withWishButton(button, outfit.ownedId, isWish);
+        }
       } else if (item != null) {
         final isOwned = owned.contains(item.id) || item.price == 0;
         final isEquipped = equipped.contains(item.id);
@@ -569,18 +823,33 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             : _isLocked(item, islandProgress)
                 ? const BossLockButton(
                     text: 'Đánh bại boss Tàu Ma ở đảo 6 để mở khóa!')
-                : FilledButton.icon(
-                onPressed: coins >= item.price
-                    ? () => _buyItem(item!)
-                    : () => _cantAfford(item!.price - coins),
-                icon: const CoinWidget(size: 20),
-                label: Text(
-                  coins >= item.price
-                      ? 'Mua — ${item.price} xu'
-                      : 'Còn thiếu ${item.price - coins} xu',
-                  style: const TextStyle(fontSize: 18),
-                ),
-              );
+                : deal != null
+                    ? FilledButton.icon(
+                        onPressed: () => _openMarketDeal(deal, item!),
+                        icon: const CoinWidget(size: 20),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Chợ đảo: tính giá −${deal.percent}%',
+                            style: const TextStyle(fontSize: 18),
+                          ),
+                        ),
+                      )
+                    : FilledButton.icon(
+                        onPressed: coins >= item.price
+                            ? () => _buyItem(item!)
+                            : () => _cantAfford(item!.price - coins),
+                        icon: const CoinWidget(size: 20),
+                        label: Text(
+                          coins >= item.price
+                              ? 'Mua — ${item.price} xu'
+                              : 'Còn thiếu ${item.price - coins} xu',
+                          style: const TextStyle(fontSize: 18),
+                        ),
+                      );
+        if (!isOwned && !_isLocked(item, islandProgress)) {
+          button = _withWishButton(button, item.id, isWish);
+        }
       }
     }
     if (button == null) return const SizedBox.shrink();
@@ -589,6 +858,27 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: SizedBox(height: 56, width: double.infinity, child: button),
       ),
+    );
+  }
+
+  /// Nút mua kèm nút ♡ «Ước mơ» bên cạnh (F7 7B.2 thanh dưới).
+  Widget _withWishButton(Widget buyButton, String id, bool isWish) {
+    return Row(
+      children: [
+        Expanded(child: buyButton),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 56,
+          height: 56,
+          child: FilledButton.tonal(
+            onPressed: () => _toggleWish(id),
+            child: Icon(
+              isWish ? Icons.favorite : Icons.favorite_border,
+              color: GameColors.accent,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

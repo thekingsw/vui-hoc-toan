@@ -7,6 +7,7 @@ import '../providers/app_providers.dart';
 import '../screens/collection_screen.dart';
 import '../screens/exam_screen.dart';
 import '../screens/mailbox_screen.dart';
+import '../screens/my_island_screen.dart';
 import '../screens/parent_screen.dart';
 import '../theme/game_theme.dart';
 
@@ -65,6 +66,17 @@ final kMoreItems = <MoreItem>[
       Navigator.of(context).pop();
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const MailboxScreen()),
+      );
+    },
+  ),
+  MoreItem(
+    id: 'my_island',
+    icon: Icons.terrain,
+    label: 'Đảo của tớ',
+    onTap: (context, ref) {
+      Navigator.of(context).pop();
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const MyIslandScreen()),
       );
     },
   ),

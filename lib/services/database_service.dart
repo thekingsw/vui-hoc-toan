@@ -61,7 +61,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 14,
+      version: 15,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -156,6 +156,12 @@ class AppDatabase {
               'ALTER TABLE settings ADD COLUMN minigame_timer INTEGER NOT NULL DEFAULT 0');
           await _createMinigameTable(db);
         }
+        // v15: F7 mục 7C — ước mơ (món đang mơ) + ống heo + đảo của tớ.
+        if (oldVersion < 15) {
+          await db.execute(
+              'ALTER TABLE settings ADD COLUMN wish_item_id TEXT');
+          await _createShop7cTables(db);
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -218,6 +224,7 @@ class AppDatabase {
             haptics_enabled INTEGER NOT NULL DEFAULT 1,
             allow_skip_question INTEGER NOT NULL DEFAULT 0,
             minigame_timer INTEGER NOT NULL DEFAULT 0,
+            wish_item_id TEXT,
             daily_limit_minutes INTEGER,
             parent_pin_hash TEXT NOT NULL
           )''');
@@ -241,6 +248,7 @@ class AppDatabase {
           'haptics_enabled': 1,
           'allow_skip_question': 0,
           'minigame_timer': 0,
+          'wish_item_id': null,
           'daily_limit_minutes': null,
           'parent_pin_hash': pinHash(defaultParentPin),
         });
@@ -256,9 +264,27 @@ class AppDatabase {
         await _createBottleTable(db);
         await _createBadgeTables(db);
         await _createMinigameTable(db);
+        await _createShop7cTables(db);
       },
     );
     return database;
+  }
+
+  /// Bảng F7 mục 7C (v15): ống heo + cấp công trình đảo của tớ.
+  static Future<void> _createShop7cTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS piggy_state(
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        balance INTEGER NOT NULL DEFAULT 0,
+        last_interest_week TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS island_build(
+        building_id TEXT PRIMARY KEY,
+        level INTEGER NOT NULL DEFAULT 0
+      )''');
+    await db.rawInsert(
+        'INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
   }
 
   /// Bảng kỷ lục mini game (v14, F6).
@@ -1040,6 +1066,139 @@ class AppDatabase {
     );
   }
 
+  // --- F7 mục 7C: ước mơ + ống heo + đảo của tớ (v15) ---
+
+  /// Món bé đang mơ (id trong owned_items), null = chưa chọn.
+  Future<String?> wishItemId() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['wish_item_id']);
+    if (rows.isEmpty) return null;
+    return rows.first['wish_item_id'] as String?;
+  }
+
+  Future<void> setWishItemId(String? itemId) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'wish_item_id': itemId},
+      where: 'id = 1',
+    );
+  }
+
+  /// Trạng thái ống heo: số xu đang cất + tuần ISO lần nhận lãi gần nhất.
+  Future<({int balance, String? lastInterestWeek})> piggyState() async {
+    final d = await db;
+    final rows = await d.query('piggy_state', where: 'id = 1', limit: 1);
+    if (rows.isEmpty) return (balance: 0, lastInterestWeek: null);
+    return (
+      balance: (rows.first['balance'] as int?) ?? 0,
+      lastInterestWeek: rows.first['last_interest_week'] as String?,
+    );
+  }
+
+  /// Cất [amount] xu từ ví vào heo. Trả về số xu thật sự cất được
+  /// (kẹp theo số xu đang có; 0 nếu không cất được).
+  Future<int> piggyDeposit(int amount) async {
+    if (amount <= 0) return 0;
+    final d = await db;
+    return d.transaction((txn) async {
+      final rows = await txn.query('profile', columns: ['coins']);
+      final balance = rows.isEmpty ? 0 : (rows.first['coins'] as int? ?? 0);
+      final moved = amount > balance ? balance : amount;
+      if (moved <= 0) return 0;
+      await txn.rawUpdate(
+        'UPDATE profile SET coins = coins - ? WHERE id = 1',
+        [moved],
+      );
+      await txn.rawUpdate(
+        'UPDATE piggy_state SET balance = balance + ? WHERE id = 1',
+        [moved],
+      );
+      return moved;
+    });
+  }
+
+  /// Rút [amount] xu từ heo về ví. Trả về số xu thật sự rút được.
+  Future<int> piggyWithdraw(int amount) async {
+    if (amount <= 0) return 0;
+    final d = await db;
+    return d.transaction((txn) async {
+      final rows = await txn.query('piggy_state',
+          columns: ['balance'], where: 'id = 1', limit: 1);
+      final balance =
+          rows.isEmpty ? 0 : (rows.first['balance'] as int? ?? 0);
+      final moved = amount > balance ? balance : amount;
+      if (moved <= 0) return 0;
+      await txn.rawUpdate(
+        'UPDATE piggy_state SET balance = balance - ? WHERE id = 1',
+        [moved],
+      );
+      await txn.rawUpdate(
+        'UPDATE profile SET coins = coins + ? WHERE id = 1',
+        [moved],
+      );
+      return moved;
+    });
+  }
+
+  /// Nhận lãi heo của tuần [week] (khóa `piggy:<week>` chống nhận lặp).
+  /// Lãi cộng thẳng vào heo. Trả về số xu lãi nhận được (0 nếu đã
+  /// nhận tuần này hoặc heo trống).
+  Future<int> claimPiggyInterest(String week, int interest) async {
+    if (interest <= 0) return 0;
+    final d = await db;
+    return d.transaction((txn) async {
+      final inserted = await txn.rawInsert(
+        'INSERT OR IGNORE INTO reward_log(key, claimed_at) VALUES(?, ?)',
+        ['piggy:$week', DateTime.now().millisecondsSinceEpoch],
+      );
+      if (inserted == 0) return 0;
+      await txn.rawUpdate(
+        'UPDATE piggy_state SET balance = balance + ?, '
+        'last_interest_week = ? WHERE id = 1',
+        [interest, week],
+      );
+      return interest;
+    });
+  }
+
+  /// Cấp hiện tại của từng công trình đảo của tớ.
+  Future<Map<String, int>> islandBuildLevels() async {
+    final d = await db;
+    final rows = await d.query('island_build');
+    return {
+      for (final r in rows)
+        r['building_id'] as String: (r['level'] as int?) ?? 0,
+    };
+  }
+
+  /// Xây/nâng cấp công trình lên cấp kế với giá [price] (trừ xu trong
+  /// cùng transaction). Trả về cấp mới, hoặc null nếu chưa đủ xu.
+  Future<int?> upgradeIslandBuilding(String buildingId, int price) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final coinRows = await txn.query('profile', columns: ['coins']);
+      final balance =
+          coinRows.isEmpty ? 0 : (coinRows.first['coins'] as int? ?? 0);
+      if (balance < price) return null;
+      final rows = await txn.query('island_build',
+          where: 'building_id = ?', whereArgs: [buildingId], limit: 1);
+      final level =
+          rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
+      final next = level + 1;
+      await txn.rawUpdate(
+        'UPDATE profile SET coins = coins - ? WHERE id = 1',
+        [price],
+      );
+      await txn.rawInsert(
+        'INSERT INTO island_build(building_id, level) VALUES(?, ?) '
+        'ON CONFLICT(building_id) DO UPDATE SET level = excluded.level',
+        [buildingId, next],
+      );
+      return next;
+    });
+  }
+
   // --- Nhiệm vụ ngày + chuỗi ngày (F2) ---
 
   /// Số câu đã trả lời trong ngày [date] (YYYY-MM-DD).
@@ -1250,6 +1409,16 @@ class AppDatabase {
     return (rows.first['value'] as int?) ?? 0;
   }
 
+  /// Tăng bộ đếm huy hiệu (vd 'wish_achieved' khi mua được món ước mơ).
+  Future<void> bumpBadgeCounter(String key) async {
+    final d = await db;
+    await d.rawInsert(
+      'INSERT INTO badge_counters(key, value) VALUES(?, 1) '
+      'ON CONFLICT(key) DO UPDATE SET value = value + 1',
+      [key],
+    );
+  }
+
   /// Nhật ký trả lời theo thứ tự thời gian (cho detectComeback).
   Future<List<Map<String, Object?>>> answerHistory() async {
     final d = await db;
@@ -1273,6 +1442,10 @@ class AppDatabase {
     await d.delete('badges');
     await d.delete('badge_counters');
     await d.delete('minigame_stats');
+    await d.delete('island_build');
+    await d.delete('piggy_state');
+    await d.rawInsert('INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
+    await d.update('settings', {'wish_item_id': null}, where: 'id = 1');
     await d.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
     await d.update('profile', {'coins': 0}, where: 'id = 1');
     await d.insert('island_progress', {

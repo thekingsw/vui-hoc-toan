@@ -3,6 +3,7 @@ import '../data/data_loader.dart';
 import '../data/island_catalog.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../game/mascot/outfits.dart';
+import '../game/island/island_build_logic.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
@@ -226,4 +227,29 @@ final equippedItemsProvider = FutureProvider<Set<String>>((ref) async {
   ref.watch(progressRefreshProvider);
   final db = ref.watch(databaseProvider);
   return db.equippedItemIds();
+});
+
+/// Món bé đang mơ (F7 mục 7C.2) — id trong owned_items.
+final wishItemProvider = FutureProvider<String?>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).wishItemId();
+});
+
+/// Trạng thái ống heo (F7 mục 7C.2).
+final piggyProvider =
+    FutureProvider<({int balance, String? lastInterestWeek})>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).piggyState();
+});
+
+/// Định nghĩa công trình đảo của tớ (assets/config/island_build.json).
+final islandBuildDefsProvider =
+    FutureProvider<List<IslandBuilding>>((ref) async {
+  return loadIslandBuild();
+});
+
+/// Cấp công trình đảo của tớ (F7 mục 7C.3).
+final islandBuildLevelsProvider = FutureProvider<Map<String, int>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).islandBuildLevels();
 });

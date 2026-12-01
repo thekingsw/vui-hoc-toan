@@ -281,6 +281,16 @@ class _JourneyTab extends ConsumerWidget {
             sub: starsDef['desc'] as String? ?? '',
           ));
         }
+        // F7 mục 7C: huy hiệu một mốc «Người tiết kiệm» + «Thợ xây đảo».
+        for (final key in ['saver', 'builder']) {
+          final def = Map<String, dynamic>.from(journey[key] as Map? ?? {});
+          cells.add(_cell(
+            icon: def['icon'] as String? ?? 'star',
+            earned: earned.contains('$key:1'),
+            label: '${def['name'] ?? key}',
+            sub: def['desc'] as String? ?? '',
+          ));
+        }
         return GridView.count(
           crossAxisCount: 3,
           crossAxisSpacing: 12,
