@@ -10,7 +10,8 @@
       ],
       "price": 120,
       "rarity": "common",
-      "emote": "cheer"
+      "emote": "cheer",
+      "gender": "all"
     },
     {
       "id": "diver",
@@ -21,7 +22,8 @@
       ],
       "price": 150,
       "rarity": "common",
-      "emote": "dance"
+      "emote": "dance",
+      "gender": "all"
     },
     {
       "id": "cool",
@@ -32,7 +34,8 @@
       ],
       "price": 200,
       "rarity": "rare",
-      "emote": "cool"
+      "emote": "cool",
+      "gender": "all"
     },
     {
       "id": "captain",
@@ -43,7 +46,8 @@
       ],
       "price": 220,
       "rarity": "rare",
-      "emote": "cheer"
+      "emote": "cheer",
+      "gender": "all"
     },
     {
       "id": "explorer",
@@ -55,7 +59,8 @@
       ],
       "price": 320,
       "rarity": "rare",
-      "emote": "spin"
+      "emote": "spin",
+      "gender": "all"
     },
     {
       "id": "pirate",
@@ -68,7 +73,98 @@
       ],
       "price": 450,
       "rarity": "epic",
-      "emote": "cool"
+      "emote": "cool",
+      "gender": "all"
+    },
+    {
+      "id": "princess",
+      "name": "Công chúa biển",
+      "parts": [],
+      "price": 250,
+      "rarity": "rare",
+      "emote": "cheer",
+      "gender": "girl"
+    },
+    {
+      "id": "mermaid",
+      "name": "Tiên cá",
+      "parts": [],
+      "price": 280,
+      "rarity": "rare",
+      "emote": "dance",
+      "gender": "girl"
+    },
+    {
+      "id": "gprincess",
+      "name": "Công chúa vàng",
+      "parts": [],
+      "price": 320,
+      "rarity": "epic",
+      "emote": "spin",
+      "gender": "girl"
+    },
+    {
+      "id": "witch",
+      "name": "Phù thủy",
+      "parts": [],
+      "price": 220,
+      "rarity": "rare",
+      "emote": "cool",
+      "gender": "girl"
+    },
+    {
+      "id": "catpink",
+      "name": "Mèo hồng",
+      "parts": [],
+      "price": 180,
+      "rarity": "common",
+      "emote": "cheer",
+      "gender": "girl"
+    },
+    {
+      "id": "explorer_g",
+      "name": "Thám hiểm nữ",
+      "parts": [],
+      "price": 320,
+      "rarity": "rare",
+      "emote": "spin",
+      "gender": "girl"
+    },
+    {
+      "id": "sailor",
+      "name": "Thủy thủ nữ",
+      "parts": [],
+      "price": 200,
+      "rarity": "rare",
+      "emote": "cheer",
+      "gender": "girl"
+    },
+    {
+      "id": "devil",
+      "name": "Ác quỷ nhỏ",
+      "parts": [],
+      "price": 350,
+      "rarity": "epic",
+      "emote": "cool",
+      "gender": "girl"
+    },
+    {
+      "id": "halloween",
+      "name": "Ma cà rồng Halloween",
+      "parts": [],
+      "price": 300,
+      "rarity": "rare",
+      "emote": "cool",
+      "gender": "boy"
+    },
+    {
+      "id": "christmas",
+      "name": "Ông già Noel",
+      "parts": [],
+      "price": 250,
+      "rarity": "rare",
+      "emote": "cheer",
+      "gender": "boy"
     }
   ]
 }

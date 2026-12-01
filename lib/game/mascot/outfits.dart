@@ -14,6 +14,7 @@ class Outfit {
     required this.price,
     required this.rarity,
     required this.emote,
+    this.gender = outfitGenderAll,
   });
 
   final String id;
@@ -26,6 +27,10 @@ class Outfit {
   /// common | rare | epic.
   final String rarity;
   final Emote emote;
+
+  /// Giới tính hợp với bộ (Đợt 4 bước 3): 'all' (bé nào cũng thấy),
+  /// 'girl' (chỉ hồ sơ bé gái) hoặc 'boy' (chỉ hồ sơ bé trai).
+  final String gender;
 
   /// Id lưu trong owned_items.
   String get ownedId => 'outfit_$id';
@@ -48,7 +53,30 @@ const noneOutfit = Outfit(
   price: 0,
   rarity: 'common',
   emote: Emote.cheer,
+  gender: outfitGenderAll,
 );
+
+/// Giá trị trường `gender` của trang phục (Đợt 4 bước 3).
+const String outfitGenderAll = 'all';
+const String outfitGenderBoy = 'boy';
+const String outfitGenderGirl = 'girl';
+
+/// Chuẩn hóa `gender` đọc từ JSON: chỉ 'boy'/'girl' giữ nguyên,
+/// còn lại (thiếu/lạ) → 'all' để không bộ nào bị ẩn oan.
+String normalizeOutfitGender(String? gender) => switch (gender) {
+      outfitGenderBoy => outfitGenderBoy,
+      outfitGenderGirl => outfitGenderGirl,
+      _ => outfitGenderAll,
+    };
+
+/// Bộ [o] có hợp với giới tính hồ sơ [gender] ('boy'/'girl') không.
+bool outfitVisibleForGender(Outfit o, String gender) =>
+    o.gender == outfitGenderAll || o.gender == gender;
+
+/// Các bộ hồ sơ giới tính [gender] được thấy ở cửa hàng/Chợ đảo:
+/// bộ chung ('all') + bộ đúng giới tính. Giới tính lạ → chỉ bộ chung.
+List<Outfit> outfitsForGender(List<Outfit> outfits, String gender) =>
+    outfits.where((o) => outfitVisibleForGender(o, gender)).toList();
 
 List<Outfit> parseOutfits(Map<String, dynamic> json) {
   final out = <Outfit>[];
@@ -68,6 +96,7 @@ List<Outfit> parseOutfits(Map<String, dynamic> json) {
           'dance' => Emote.dance,
           _ => Emote.cheer,
         },
+        gender: normalizeOutfitGender(r['gender']?.toString()),
       ));
     }
   }

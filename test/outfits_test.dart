@@ -1,3 +1,7 @@
+// Trang phục + lọc theo giới tính hồ sơ (Đợt 4 bước 3).
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/mascot/emote_logic.dart';
 import 'package:toan_lop_5/game/mascot/outfits.dart';
@@ -60,5 +64,124 @@ void main() {
         'assets/images/outfits/outfit_captain_happy.webp');
     expect(captain.assetFor(MascotMood.sad),
         'assets/images/outfits/outfit_captain_sad.webp');
+  });
+
+  group('parseOutfits — gender', () {
+    Map<String, dynamic> entry(String id, Object? gender) => {
+          'id': id,
+          'name': id,
+          'parts': <String>[],
+          'price': 100,
+          'rarity': 'common',
+          'emote': 'cheer',
+          if (gender != null) 'gender': gender,
+        };
+
+    test('girl/boy giữ nguyên; thiếu hoặc lạ → all', () {
+      final got = parseOutfits({
+        'outfits': [
+          entry('a', 'girl'),
+          entry('b', 'boy'),
+          entry('c', 'all'),
+          entry('d', null),
+          entry('e', 'xyz'),
+        ],
+      });
+      expect(got.map((o) => o.gender), ['girl', 'boy', 'all', 'all', 'all']);
+    });
+
+    test('normalizeOutfitGender: chỉ boy/girl giữ nguyên', () {
+      expect(normalizeOutfitGender('boy'), 'boy');
+      expect(normalizeOutfitGender('girl'), 'girl');
+      expect(normalizeOutfitGender('all'), 'all');
+      expect(normalizeOutfitGender(null), 'all');
+      expect(normalizeOutfitGender(''), 'all');
+    });
+  });
+
+  group('outfitsForGender', () {
+    Outfit make(String id, String gender) => Outfit(
+          id: id,
+          name: id,
+          parts: const [],
+          price: 100,
+          rarity: 'common',
+          emote: Emote.cheer,
+          gender: gender,
+        );
+    final all = [
+      make('voyage', 'all'),
+      make('princess', 'girl'),
+      make('halloween', 'boy'),
+    ];
+
+    test('bé gái thấy bộ chung + bộ nữ, không thấy bộ nam', () {
+      expect(outfitsForGender(all, 'girl').map((o) => o.id),
+          ['voyage', 'princess']);
+    });
+
+    test('bé trai thấy bộ chung + bộ nam, không thấy bộ nữ', () {
+      expect(outfitsForGender(all, 'boy').map((o) => o.id),
+          ['voyage', 'halloween']);
+    });
+
+    test('giới tính lạ chỉ thấy bộ chung; outfitVisibleForGender khớp', () {
+      expect(outfitsForGender(all, 'xyz').map((o) => o.id), ['voyage']);
+      expect(outfitVisibleForGender(all[0], 'boy'), isTrue);
+      expect(outfitVisibleForGender(all[1], 'boy'), isFalse);
+      expect(outfitVisibleForGender(all[2], 'girl'), isFalse);
+    });
+  });
+
+  group('outfits.json thật', () {
+    final outfits = parseOutfits(jsonDecode(
+            File('assets/config/outfits.json').readAsStringSync())
+        as Map<String, dynamic>);
+
+    test('đủ 16 bộ: 6 chung + 8 nữ + 2 nam, giá trong thang 120–450', () {
+      expect(outfits, hasLength(16));
+      expect(outfits.where((o) => o.gender == 'all'), hasLength(6));
+      expect(outfits.where((o) => o.gender == 'girl'), hasLength(8));
+      expect(outfits.where((o) => o.gender == 'boy'), hasLength(2));
+      for (final o in outfits) {
+        expect(o.price, inInclusiveRange(120, 450), reason: o.id);
+        expect(o.name, isNotEmpty, reason: o.id);
+      }
+    });
+
+    test('hồ sơ girl thấy 14 bộ (không có 2 bộ nam), boy thấy 8 bộ', () {
+      final girl = outfitsForGender(outfits, 'girl');
+      expect(girl, hasLength(14));
+      expect(girl.every((o) => o.gender != 'boy'), isTrue);
+      expect(girl.map((o) => o.id),
+          isNot(contains('halloween')));
+      expect(girl.map((o) => o.id), isNot(contains('christmas')));
+      final boy = outfitsForGender(outfits, 'boy');
+      expect(boy, hasLength(8));
+      expect(boy.map((o) => o.id), containsAll(['halloween', 'christmas']));
+      expect(boy.every((o) => o.gender != 'girl'), isTrue);
+      for (final id in [
+        'princess',
+        'mermaid',
+        'gprincess',
+        'witch',
+        'catpink',
+        'explorer_g',
+        'sailor',
+        'devil',
+      ]) {
+        expect(boy.map((o) => o.id), isNot(contains(id)), reason: id);
+      }
+    });
+
+    test('mọi bộ có đủ 4 ảnh dáng + bản .b64', () {
+      for (final o in outfits) {
+        for (final mood in MascotMood.values) {
+          final path = o.assetFor(mood);
+          expect(File(path).existsSync(), isTrue, reason: path);
+          expect(File('$path.b64').existsSync(), isTrue, reason: '$path.b64');
+        }
+      }
+    });
   });
 }

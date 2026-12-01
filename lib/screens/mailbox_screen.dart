@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
+import '../services/profile_logic.dart';
 import '../theme/game_theme.dart';
 import '../widgets/letter_dialog.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../game/mascot/outfit_mascot.dart' show outfitsProvider;
+import '../game/mascot/outfits.dart' show outfitsForGender;
 
 /// Mở một lá thư: lần đầu thì ghi opened + nhận xu + âm bottle,
 /// đọc lại thì chỉ hiện tờ thư. Dùng chung cho bản đồ và Hộp thư.
@@ -35,11 +37,16 @@ Future<void> openLetter(
     if (wishId != null) {
       final items = await ref.read(shopItemsProvider.future);
       final outfits = await ref.read(outfitsProvider.future);
+      // Đợt 4 bước 3: chỉ góp xu cho món ước mơ hợp giới tính hồ sơ
+      // (món không còn hiện ở cửa hàng thì thư không nhắc tên nữa).
+      final profile = await ref.read(activeProfileProvider.future);
+      final visible =
+          outfitsForGender(outfits, profile?.gender ?? genderBoy);
       String? wishName;
       for (final i in items) {
         if (i.id == wishId) wishName = i.name;
       }
-      for (final o in outfits) {
+      for (final o in visible) {
         if (o.ownedId == wishId) wishName = o.name;
       }
       if (wishName != null) {

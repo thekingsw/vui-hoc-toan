@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/app_providers.dart';
 import '../../services/database_service.dart';
+import '../../services/profile_logic.dart';
 import '../../theme/game_theme.dart';
 import '../effects/coin_fly.dart';
 import '../game_image.dart';
@@ -388,6 +389,14 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           data: (l) => l,
           orElse: () => const <Outfit>[],
         );
+    // Đợt 4 bước 3: cửa hàng chỉ hiện trang phục hợp giới tính hồ
+    // sơ đang chọn (bộ chung + bộ đúng giới tính). Danh sách đầy đủ
+    // vẫn dùng để tra bộ đang mặc/mua nên bộ đang mặc không hợp giới
+    // tính (vd phụ huynh vừa đổi giới tính hồ sơ) vẫn hiện đúng trên
+    // sân khấu, không lỗi; mặc bộ khác là thay thế như thường.
+    final profile = ref.watch(activeProfileProvider).valueOrNull;
+    final visibleOutfits =
+        outfitsForGender(outfits, profile?.gender ?? genderBoy);
     final items = ref.watch(shopItemsProvider).maybeWhen(
           data: (l) => l,
           orElse: () => const <ShopItem>[],
@@ -439,7 +448,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     // F7 mục 7C: món ước mơ + 3 món giảm giá Chợ đảo tuần này.
     final wishId = ref.watch(wishItemProvider).valueOrNull;
     final catalog = <MarketEntry>[
-      for (final o in outfits)
+      for (final o in visibleOutfits)
         MarketEntry(
           id: o.ownedId,
           name: o.name,
@@ -515,7 +524,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 coins: coins,
                 onTap: () {
                   // Chạm thanh ước mơ: chọn luôn món đó để xem/mua.
-                  for (final o in outfits) {
+                  for (final o in visibleOutfits) {
                     if (o.ownedId == wishEntry!.id) {
                       setState(() {
                         _selectedId = o.ownedId;
@@ -549,9 +558,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             ),
             _chips(),
             Expanded(
-                child: _grid(outfits, boats, flags, owned, equipped, coins,
-                    islandProgress, dealById, wishId, themes, activeThemeId,
-                    companions, companionLevels, activeCompanionId)),
+                child: _grid(outfits, visibleOutfits, boats, flags, owned,
+                    equipped, coins, islandProgress, dealById, wishId,
+                    themes, activeThemeId, companions, companionLevels,
+                    activeCompanionId)),
             _bottomBar(outfits, items, owned, equipped, coins, islandProgress,
                 dealById, wishId, themes, activeThemeId, companions,
                 companionLevels, activeCompanionId),
@@ -588,8 +598,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     );
   }
 
-  Widget _grid(List<Outfit> outfits, List<ShopItem> boats,
-      List<ShopItem> flags, Set<String> owned, Set<String> equipped, int coins,
+  Widget _grid(List<Outfit> outfits, List<Outfit> visibleOutfits,
+      List<ShopItem> boats, List<ShopItem> flags, Set<String> owned,
+      Set<String> equipped, int coins,
       Map<String, IslandProgress> islandProgress,
       Map<String, MarketDeal> dealById, String? wishId,
       List<MapTheme> themes, String? activeThemeId,
@@ -609,7 +620,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         (_group == _Group.flags && i.slot == 'flag') ||
         (_group == _Group.mine && (owned.contains(i.id) || i.price == 0));
 
-    for (final o in outfits.where(showOutfit)) {
+    for (final o in visibleOutfits.where(showOutfit)) {
       final price = outfitPriceFor(o, owned, prices);
       cells.add(_card(
         image: o.assetFor(MascotMood.happy),
