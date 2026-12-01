@@ -2,22 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/app_providers.dart';
+import '../services/avatar_logic.dart';
 import '../services/profile_logic.dart';
 import '../theme/game_theme.dart';
+import 'profile_avatar.dart';
 
 /// Danh sách chọn bé đang chơi (Đợt 4). Widget thuần (nhận tham số)
 /// để test tràn được; [ProfileSwitchSheet] nối dữ liệu thật.
+///
+/// Mỗi dòng hiện avatar tròn viền màu riêng của bé đó (Đợt 4 —
+/// avatar hồ sơ); chưa nạp được danh mục avatar thì hiện biểu
+/// tượng mặt như trước.
 class ProfilePickerList extends StatelessWidget {
   const ProfilePickerList({
     super.key,
     required this.profiles,
     required this.activeId,
     required this.onSelect,
+    this.avatarDefs = const [],
+    this.chosenAvatarIds = const {},
   });
 
   final List<ChildProfile> profiles;
   final int activeId;
   final void Function(ChildProfile profile) onSelect;
+
+  /// Danh mục avatar (trống = chưa nạp xong, dùng biểu tượng cũ).
+  final List<AvatarDef> avatarDefs;
+
+  /// Avatar đã chọn của từng hồ sơ (profile_id -> avatar_id).
+  final Map<int, String?> chosenAvatarIds;
+
+  /// Ảnh avatar của [profile]: lựa chọn đã lưu (tin tưởng vì chỉ
+  /// chọn được avatar đã sở hữu, reset tiến độ đã xóa lựa chọn),
+  /// chưa chọn thì mặc định theo giới tính.
+  String? _avatarAssetFor(ChildProfile profile) {
+    if (avatarDefs.isEmpty) return null;
+    final id = resolveAvatarId(
+      avatarDefs,
+      gender: profile.gender,
+      chosenId: chosenAvatarIds[profile.id],
+      ownedIds: {for (final d in avatarDefs) d.ownedId},
+    );
+    return avatarById(avatarDefs, id)?.asset;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,21 +75,28 @@ class ProfilePickerList extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: profile.isGirl
-                          ? const Color(0xFFF8BBD0)
-                          : const Color(0xFFBBDEFB),
-                      shape: BoxShape.circle,
+                  if (_avatarAssetFor(profile) != null)
+                    ProfileAvatar(
+                      assetPath: _avatarAssetFor(profile)!,
+                      color: profileColor(profile.id),
+                      size: 44,
+                    )
+                  else
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: profile.isGirl
+                            ? const Color(0xFFF8BBD0)
+                            : const Color(0xFFBBDEFB),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        profile.isGirl ? Icons.face_3 : Icons.face,
+                        color: GameColors.ink,
+                        size: 28,
+                      ),
                     ),
-                    child: Icon(
-                      profile.isGirl ? Icons.face_3 : Icons.face,
-                      color: GameColors.ink,
-                      size: 28,
-                    ),
-                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -111,6 +146,9 @@ class ProfileSwitchSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profilesAsync = ref.watch(profilesProvider);
     final activeId = ref.watch(activeProfileIdProvider);
+    final avatarDefs = ref.watch(avatarDefsProvider).valueOrNull ?? const [];
+    final chosenAvatarIds =
+        ref.watch(profileAvatarIdsProvider).valueOrNull ?? const {};
     final maxHeight = MediaQuery.of(context).size.height * 0.6;
     return SafeArea(
       child: ConstrainedBox(
@@ -150,6 +188,8 @@ class ProfileSwitchSheet extends ConsumerWidget {
                   data: (profiles) => ProfilePickerList(
                     profiles: profiles,
                     activeId: activeId,
+                    avatarDefs: avatarDefs,
+                    chosenAvatarIds: chosenAvatarIds,
                     onSelect: (profile) async {
                       Navigator.of(context).pop();
                       if (profile.id == activeId) return;

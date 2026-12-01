@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/app_providers.dart';
+import '../../services/avatar_logic.dart';
 import '../../services/database_service.dart';
 import '../../services/profile_logic.dart';
 import '../../theme/game_theme.dart';
@@ -14,6 +15,7 @@ import '../mascot/outfit_mascot.dart';
 import '../mascot/outfits.dart';
 import '../map/companion_logic.dart';
 import '../map/map_theme_logic.dart';
+import 'avatar_card.dart';
 import 'loadout.dart';
 import 'market_logic.dart';
 import 'piggy_logic.dart';
@@ -32,7 +34,7 @@ class ShopScreen extends ConsumerStatefulWidget {
   ConsumerState<ShopScreen> createState() => _ShopScreenState();
 }
 
-enum _Group { outfits, boats, flags, mapThemes, companions, mine }
+enum _Group { outfits, boats, flags, mapThemes, companions, avatars, mine }
 
 class _ShopScreenState extends ConsumerState<ShopScreen>
     with SingleTickerProviderStateMixin {
@@ -355,6 +357,37 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     ref.read(progressRefreshProvider.notifier).state++;
   }
 
+  /// Mua ảnh đại diện (Đợt 4 — avatar hồ sơ) rồi dùng luôn.
+  /// Avatar không tham gia Chợ đảo/Ước mơ nên không qua _afterBuy.
+  Future<void> _buyAvatar(AvatarDef def) async {
+    final db = ref.read(databaseProvider);
+    final ok = await db.buyItem(def.ownedId, def.price);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Chưa đủ xu — luyện thêm để kiếm xu nhé!')),
+      );
+      return;
+    }
+    ref.read(soundServiceProvider).playBuy();
+    await db.setAvatarId(def.id);
+    ref.read(progressRefreshProvider.notifier).state++;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã mua ảnh đại diện ${def.name}!')),
+      );
+    }
+  }
+
+  /// Dùng một ảnh đại diện đã có (gồm 2 avatar cáo miễn phí).
+  Future<void> _useAvatar(AvatarDef def) async {
+    final db = ref.read(databaseProvider);
+    await db.setAvatarId(def.id);
+    ref.read(soundServiceProvider).playTap();
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+
   /// Xem thử chủ đề bản đồ chưa mua: áp tạm lên bản đồ thật
   /// (provider bộ nhớ, không trừ xu, không lưu DB) rồi về bản đồ.
   void _trialTheme(MapTheme theme) {
@@ -419,6 +452,17 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         ref.watch(companionLevelsProvider).valueOrNull ?? const {};
     final activeCompanionId =
         ref.watch(activeCompanionIdProvider).valueOrNull;
+    // Đợt 4 — avatar hồ sơ: danh mục + avatar đang dùng của bé.
+    final avatarDefs = ref.watch(avatarDefsProvider).maybeWhen(
+          data: (l) => l,
+          orElse: () => const <AvatarDef>[],
+        );
+    final currentAvatarId = resolveAvatarId(
+      avatarDefs,
+      gender: profile?.gender ?? genderBoy,
+      chosenId: ref.watch(profileAvatarIdProvider).valueOrNull,
+      ownedIds: owned,
+    );
     final boats = items.where((i) => i.slot == 'boat').toList();
     final flags = items.where((i) => i.slot == 'flag').toList();
     _preview ??= _equipped(outfits, items, equipped);
@@ -561,10 +605,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 child: _grid(outfits, visibleOutfits, boats, flags, owned,
                     equipped, coins, islandProgress, dealById, wishId,
                     themes, activeThemeId, companions, companionLevels,
-                    activeCompanionId)),
+                    activeCompanionId, avatarDefs, currentAvatarId)),
             _bottomBar(outfits, items, owned, equipped, coins, islandProgress,
                 dealById, wishId, themes, activeThemeId, companions,
-                companionLevels, activeCompanionId),
+                companionLevels, activeCompanionId, avatarDefs,
+                currentAvatarId),
           ],
         ),
       ),
@@ -578,6 +623,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       (_Group.flags, 'Cờ'),
       (_Group.mapThemes, 'Bản đồ'),
       (_Group.companions, 'Bạn đồng hành'),
+      (_Group.avatars, 'Ảnh đại diện'),
       (_Group.mine, 'Của tớ'),
     ];
     return SingleChildScrollView(
@@ -605,7 +651,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       Map<String, MarketDeal> dealById, String? wishId,
       List<MapTheme> themes, String? activeThemeId,
       List<Companion> companions, Map<String, int> companionLevels,
-      String? activeCompanionId) {
+      String? activeCompanionId,
+      List<AvatarDef> avatarDefs, String currentAvatarId) {
     final prices = _itemPrices(
         ref.read(shopItemsProvider).valueOrNull ?? const []);
     final equippedOutfit = _equipped(outfits,
@@ -729,6 +776,25 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         onTrialTap: (companionLevels[c.id] ?? 0) > 0
             ? null
             : () => _trialCompanion(c),
+      ));
+    }
+    // Đợt 4 — avatar hồ sơ: 2 avatar cáo miễn phí luôn có sẵn,
+    // 6 avatar mua bằng xu. Không vào Chợ đảo/Ước mơ.
+    bool showAvatar(AvatarDef a) =>
+        _group == _Group.avatars ||
+        (_group == _Group.mine && ownsAvatar(a, owned));
+    final avatarColor =
+        profileColor(ref.watch(activeProfileIdProvider));
+    for (final a in avatarDefs.where(showAvatar)) {
+      cells.add(AvatarCard(
+        def: a,
+        owned: ownsAvatar(a, owned),
+        active: currentAvatarId == a.id,
+        selected: _selectedId == a.ownedId,
+        coins: coins,
+        color: avatarColor,
+        onTap: () => setState(
+            () => _selectedId = _selectedId == a.ownedId ? null : a.ownedId),
       ));
     }
     if (cells.isEmpty) {
@@ -918,7 +984,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       Map<String, MarketDeal> dealById, String? wishId,
       List<MapTheme> themes, String? activeThemeId,
       List<Companion> companions, Map<String, int> companionLevels,
-      String? activeCompanionId) {
+      String? activeCompanionId,
+      List<AvatarDef> avatarDefs, String currentAvatarId) {
     final prices = _itemPrices(items);
     Widget? button;
     final sel = _selectedId;
@@ -1090,6 +1157,40 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                   ],
                 )
               : upgradeButton;
+        } else {
+          // Đợt 4 — avatar hồ sơ (không vào Chợ đảo/Ước mơ).
+          AvatarDef? avatar;
+          for (final a in avatarDefs) {
+            if (a.ownedId == sel) avatar = a;
+          }
+          if (avatar != null) {
+            final isActive = currentAvatarId == avatar.id;
+            final isOwned = ownsAvatar(avatar, owned);
+            button = isActive
+                ? const FilledButton(
+                    onPressed: null,
+                    child: Text('Đang dùng ảnh này',
+                        style: TextStyle(fontSize: 18)),
+                  )
+                : isOwned
+                    ? FilledButton(
+                        onPressed: () => _useAvatar(avatar!),
+                        child: const Text('Dùng ảnh này',
+                            style: TextStyle(fontSize: 18)),
+                      )
+                    : FilledButton.icon(
+                        onPressed: coins >= avatar.price
+                            ? () => _buyAvatar(avatar!)
+                            : () => _cantAfford(avatar!.price - coins),
+                        icon: const CoinWidget(size: 20),
+                        label: Text(
+                          coins >= avatar.price
+                              ? 'Mua — ${avatar.price} xu'
+                              : 'Còn thiếu ${avatar.price - coins} xu',
+                          style: const TextStyle(fontSize: 18),
+                        ),
+                      );
+          }
         }
       }
     }

@@ -100,7 +100,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 18,
+      version: 19,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -229,6 +229,28 @@ class AppDatabase {
           if (!hasGrade) {
             await db.execute(
                 'ALTER TABLE content_islands ADD COLUMN grade INTEGER NOT NULL DEFAULT 5');
+          }
+        }
+        // v19: avatar hồ sơ — avatar đang dùng của từng bé nằm ở
+        // profile_settings.avatar_id (null = mặc định theo giới
+        // tính). Kiểm tra cột trước khi thêm vì đường nâng cấp từ
+        // < v17 tạo profile_settings ở khối v17 (chưa có cột này);
+        // DB thiếu hẳn bảng (schema rút gọn) thì tạo luôn kèm cột.
+        if (oldVersion < 19) {
+          final cols = await db.rawQuery(
+              "PRAGMA table_info(profile_settings)");
+          if (cols.isEmpty) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS profile_settings(
+                profile_id INTEGER PRIMARY KEY,
+                wish_item_id TEXT,
+                map_theme_id TEXT,
+                active_companion_id TEXT,
+                avatar_id TEXT
+              )''');
+          } else if (!cols.any((c) => c['name'] == 'avatar_id')) {
+            await db.execute(
+                'ALTER TABLE profile_settings ADD COLUMN avatar_id TEXT');
           }
         }
       },
@@ -420,7 +442,8 @@ class AppDatabase {
         profile_id INTEGER PRIMARY KEY,
         wish_item_id TEXT,
         map_theme_id TEXT,
-        active_companion_id TEXT
+        active_companion_id TEXT,
+        avatar_id TEXT
       )''');
     // Ví xu theo bé: id = profile_id.
     await db.execute('''
@@ -1659,6 +1682,27 @@ class AppDatabase {
   Future<void> setActiveCompanionId(String? companionId) =>
       _setProfileSetting('active_companion_id', companionId);
 
+  /// Avatar đang dùng của hồ sơ đang chọn (null = mặc định theo
+  /// giới tính, xem avatar_logic.resolveAvatarId).
+  Future<String?> avatarId() => _profileSetting('avatar_id');
+
+  Future<void> setAvatarId(String? avatarId) =>
+      _setProfileSetting('avatar_id', avatarId);
+
+  /// Avatar đã chọn của mọi hồ sơ (profile_id -> avatar_id) —
+  /// cho bảng «Đổi bé» hiện đúng avatar từng bé.
+  Future<Map<int, String?>> profileAvatarIds() async {
+    final d = await db;
+    final rows = await d.query(
+      'profile_settings',
+      columns: ['profile_id', 'avatar_id'],
+    );
+    return {
+      for (final r in rows)
+        r['profile_id'] as int: r['avatar_id'] as String?,
+    };
+  }
+
   /// Cấp hiện tại của từng bạn đồng hành (0 = chưa có bạn).
   Future<Map<String, int>> companionLevels() async {
     final d = await db;
@@ -2021,6 +2065,9 @@ class AppDatabase {
     await _setProfileSetting('wish_item_id', null);
     await _setProfileSetting('map_theme_id', null);
     await _setProfileSetting('active_companion_id', null);
+    // owned_items bị xóa ở trên nên avatar đã mua cũng mất —
+    // về avatar mặc định theo giới tính.
+    await _setProfileSetting('avatar_id', null);
     await d.update('profile', {'coins': 0}, where: 'id = ?', whereArgs: [pid]);
     await d.insert('island_progress', {
       'profile_id': pid,

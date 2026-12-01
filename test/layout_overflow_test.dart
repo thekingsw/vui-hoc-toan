@@ -29,6 +29,9 @@ import 'package:toan_lop_5/game/map/companion_logic.dart';
 import 'package:toan_lop_5/game/map/companion_sprite.dart';
 import 'package:toan_lop_5/widgets/map_trial_bar.dart';
 import 'package:toan_lop_5/services/profile_logic.dart';
+import 'package:toan_lop_5/services/avatar_logic.dart';
+import 'package:toan_lop_5/game/shop/avatar_card.dart';
+import 'package:toan_lop_5/widgets/profile_avatar.dart';
 import 'package:toan_lop_5/widgets/profile_form.dart';
 import 'package:toan_lop_5/widgets/profile_switch_sheet.dart';
 import 'package:toan_lop_5/game/map/map_theme_logic.dart';
@@ -747,6 +750,94 @@ void main() {
     ),
   );
 
+  // Đợt 4 — avatar hồ sơ: HUD có viên thuốc avatar + tên bé dài
+  // nhất (24 ký tự) cùng dữ liệu xấu nhất của 3 chip.
+  layoutCases(
+    'HomeHud avatar',
+    () => Align(
+      alignment: Alignment.topCenter,
+      child: HomeHud(
+        stars: 9999,
+        coins: 1234567,
+        streakDays: 365,
+        streakActiveToday: true,
+        menuDot: true,
+        onMenuTap: () {},
+        avatarAsset: 'assets/images/avatars/avatar_fox_girl.webp',
+        profileName: 'Nguyễn Trần Phương Anh',
+        profileColor: profileColor(4),
+        onAvatarTap: () {},
+      ),
+    ),
+  );
+
+  // Đợt 4 — avatar hồ sơ: avatar tròn ở vài cỡ dùng thật.
+  layoutCases(
+    'ProfileAvatar',
+    () => const Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        ProfileAvatar(
+          assetPath: 'assets/images/avatars/avatar_fox_boy.webp',
+          color: Color(0xFF1E88E5),
+          size: 32,
+        ),
+        ProfileAvatar(
+          assetPath: 'assets/images/avatars/avatar_panda.webp',
+          color: Color(0xFFD81B60),
+          size: 44,
+        ),
+        ProfileAvatar(
+          assetPath: 'assets/images/avatars/avatar_dolphin.webp',
+          color: Color(0xFF43A047),
+          size: 52,
+        ),
+      ],
+    ),
+  );
+
+  // Đợt 4 — avatar hồ sơ: thẻ ảnh đại diện (miễn phí, đang dùng,
+  // chưa mua giá cao) trong lưới 3 cột như cửa hàng thật.
+  layoutCases(
+    'AvatarCard',
+    () => GridView.count(
+      crossAxisCount: 3,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 0.82,
+      padding: const EdgeInsets.all(12),
+      children: [
+        AvatarCard(
+          def: const AvatarDef(id: 'fox_girl', name: 'Cáo hồng', price: 0),
+          owned: true,
+          active: true,
+          selected: true,
+          coins: 999999,
+          color: profileColor(4),
+          onTap: _noop,
+        ),
+        AvatarCard(
+          def: const AvatarDef(id: 'dolphin', name: 'Cá heo', price: 250),
+          owned: false,
+          active: false,
+          selected: false,
+          coins: 0,
+          color: profileColor(4),
+          onTap: _noop,
+        ),
+        AvatarCard(
+          def: const AvatarDef(id: 'panda', name: 'Gấu trúc', price: 200),
+          owned: true,
+          active: false,
+          selected: false,
+          coins: 0,
+          color: profileColor(4),
+          onTap: _noop,
+        ),
+      ],
+    ),
+  );
+
   // Đợt 4: danh sách đổi bé (tên dài nhất, bé đang chọn).
   layoutCases(
     'ProfilePickerList',
@@ -765,6 +856,35 @@ void main() {
         ],
         activeId: 1,
         onSelect: (_) {},
+      ),
+    ),
+  );
+
+  // Đợt 4 — avatar hồ sơ: danh sách đổi bé hiện avatar từng bé
+  // (một bé đã chọn avatar mua, một bé dùng mặc định).
+  layoutCases(
+    'ProfilePickerList avatar',
+    () => Padding(
+      padding: const EdgeInsets.all(16),
+      child: ProfilePickerList(
+        profiles: const [
+          ChildProfile(
+              id: 1,
+              name: 'Nguyễn Trần Phương Anh',
+              grade: 5,
+              gender: 'girl',
+              createdAt: 1),
+          ChildProfile(
+              id: 2, name: 'Bé', grade: 3, gender: 'boy', createdAt: 2),
+        ],
+        activeId: 2,
+        onSelect: (_) {},
+        avatarDefs: const [
+          AvatarDef(id: 'fox_boy', name: 'Cáo xanh', price: 0),
+          AvatarDef(id: 'fox_girl', name: 'Cáo hồng', price: 0),
+          AvatarDef(id: 'panda', name: 'Gấu trúc', price: 200),
+        ],
+        chosenAvatarIds: const {1: 'panda'},
       ),
     ),
   );

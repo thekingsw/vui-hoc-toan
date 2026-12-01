@@ -19,7 +19,9 @@ import '../game/shop/shop_screen.dart';
 import '../models/question.dart';
 import 'playground_screen.dart';
 import '../providers/app_providers.dart';
+import '../services/avatar_logic.dart';
 import '../services/database_service.dart';
+import '../services/profile_logic.dart';
 import '../services/quest_logic.dart';
 import '../services/review_logic.dart';
 import '../services/scoring.dart';
@@ -30,6 +32,7 @@ import '../widgets/home_dock.dart';
 import '../widgets/home_hud.dart';
 import '../widgets/map_trial_bar.dart';
 import '../widgets/more_menu.dart';
+import '../widgets/profile_switch_sheet.dart';
 import '../widgets/quest_sheet.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
@@ -143,6 +146,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const MoreMenuSheet(),
+    );
+  }
+
+  /// Chạm avatar trên HUD: mở bảng «Đổi bé» (Đợt 4 — avatar hồ sơ).
+  void _openProfileSwitch() {
+    ref.read(soundServiceProvider).playTap();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const ProfileSwitchSheet(),
+    );
+  }
+
+  /// Ảnh avatar + màu viền của hồ sơ đang chọn cho HUD (null khi
+  /// chưa nạp xong danh mục avatar — HUD tự ẩn viên thuốc avatar).
+  ({String? asset, Color color, String? name}) _hudAvatar() {
+    final profile = ref.watch(activeProfileProvider).valueOrNull;
+    final defs = ref.watch(avatarDefsProvider).valueOrNull ?? const [];
+    final chosenId = ref.watch(profileAvatarIdProvider).valueOrNull;
+    final ownedIds =
+        ref.watch(ownedItemsProvider).valueOrNull ?? const <String>{};
+    final avatarId = resolveAvatarId(
+      defs,
+      gender: profile?.gender ?? genderBoy,
+      chosenId: chosenId,
+      ownedIds: ownedIds,
+    );
+    return (
+      asset: avatarById(defs, avatarId)?.asset,
+      color: profileColor(profile?.id ?? 1),
+      name: profile?.name,
     );
   }
 
@@ -311,6 +348,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
     final hasUnseenBadge =
         (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+    final hudAvatar = _hudAvatar();
 
     return Stack(
       children: [
@@ -349,6 +387,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               );
             },
             onMenuTap: _openMore,
+            avatarAsset: hudAvatar.asset,
+            profileName: hudAvatar.name,
+            profileColor: hudAvatar.color,
+            onAvatarTap: _openProfileSwitch,
           ),
         ),
         Positioned(
@@ -504,6 +546,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
         final hasUnseenBadge =
             (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+        final hudAvatar = _hudAvatar();
 
         return Stack(
           children: [
@@ -654,6 +697,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   );
                 },
                 onMenuTap: _openMore,
+                avatarAsset: hudAvatar.asset,
+                profileName: hudAvatar.name,
+                profileColor: hudAvatar.color,
+                onAvatarTap: _openProfileSwitch,
               ),
             ),
             Positioned(

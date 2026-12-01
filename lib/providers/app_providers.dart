@@ -9,6 +9,7 @@ import '../game/map/map_theme_logic.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
+import '../services/avatar_logic.dart';
 import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
 import '../services/database_service.dart';
@@ -352,6 +353,25 @@ final companionLevelsProvider =
 final activeCompanionIdProvider = FutureProvider<String?>((ref) async {
   ref.watch(progressRefreshProvider);
   return ref.watch(databaseProvider).activeCompanionId();
+});
+
+/// Định nghĩa ảnh đại diện (assets/config/avatars.json).
+final avatarDefsProvider = FutureProvider<List<AvatarDef>>((ref) async {
+  return loadAvatars();
+});
+
+/// Avatar đã chọn của hồ sơ đang chọn (null = mặc định theo
+/// giới tính — resolve bằng resolveAvatarId ở nơi hiển thị).
+final profileAvatarIdProvider = FutureProvider<String?>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).avatarId();
+});
+
+/// Avatar đã chọn của mọi hồ sơ — cho bảng «Đổi bé».
+final profileAvatarIdsProvider =
+    FutureProvider<Map<int, String?>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).profileAvatarIds();
 });
 
 /// Xem thử tạm trên bản đồ: id chủ đề đang xem thử (chưa mua).

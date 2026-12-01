@@ -3,9 +3,16 @@ import 'package:flutter/material.dart';
 import '../game/effects/coin_fly.dart';
 import '../theme/game_theme.dart';
 import '../utils/format.dart';
+import 'profile_avatar.dart';
 
 /// HUD màn hình chính (F0 §2.1): CHỈ trạng thái — tối đa 3 chip +
 /// 1 nút «Thêm». Widget thuần (nhận tham số) để test tràn được.
+///
+/// Avatar hồ sơ (Đợt 4): viên thuốc avatar + tên bé ở đầu HUD để
+/// biết đang là phiên của bé nào; chạm vào mở bảng «Đổi bé».
+/// Không phải chip trạng thái nên không tính vào trần 3 chip —
+/// 3 chip sao/xu/chuỗi + nút «Thêm» giữ nguyên, tên bé thu gọn
+/// bằng ellipsis để không tràn ở màn hẹp.
 class HomeHud extends StatelessWidget {
   const HomeHud({
     super.key,
@@ -18,6 +25,10 @@ class HomeHud extends StatelessWidget {
     this.onStreakTap,
     this.onCoinsTap,
     required this.onMenuTap,
+    this.avatarAsset,
+    this.profileName,
+    this.profileColor,
+    this.onAvatarTap,
   });
 
   final int stars;
@@ -29,6 +40,18 @@ class HomeHud extends StatelessWidget {
   final VoidCallback? onStreakTap;
   final VoidCallback? onCoinsTap;
   final VoidCallback onMenuTap;
+
+  /// Ảnh avatar của hồ sơ đang chọn (null = không hiện avatar).
+  final String? avatarAsset;
+
+  /// Tên bé đang chơi, hiện cạnh avatar.
+  final String? profileName;
+
+  /// Màu viền riêng của bé (profileColor).
+  final Color? profileColor;
+
+  /// Chạm avatar/tên bé — mở bảng «Đổi bé».
+  final VoidCallback? onAvatarTap;
 
   /// Chiều cao dải nền mờ (chưa gồm safeTop).
   static const double barHeight = 56;
@@ -55,6 +78,10 @@ class HomeHud extends StatelessWidget {
             final narrow = constraints.maxWidth < 340;
             return Row(
               children: [
+                if (avatarAsset != null) ...[
+                  _avatarPill(),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Row(
                     children: [
@@ -90,10 +117,12 @@ class HomeHud extends StatelessWidget {
     );
   }
 
-  Widget _chip({required Widget icon, required String label, VoidCallback? onTap}) {
-    final chip = Container(
+  /// Viên thuốc avatar + tên bé ở đầu HUD (Đợt 4). Tên thu gọn
+  /// tối đa ~72 dp bằng ellipsis để 3 chip vẫn đủ chỗ ở màn hẹp.
+  Widget _avatarPill() {
+    final pill = Container(
       height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.92),
         borderRadius: BorderRadius.circular(20),
@@ -101,24 +130,67 @@ class HomeHud extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          icon,
-          const SizedBox(width: 4),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Baloo2',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: GameColors.ink,
-                ),
+          ProfileAvatar(
+            assetPath: avatarAsset!,
+            color: profileColor ?? GameColors.seaDeep,
+            size: 30,
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 72),
+            child: Text(
+              profileName ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: GameColors.ink,
               ),
             ),
           ),
         ],
+      ),
+    );
+    if (onAvatarTap == null) return pill;
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onAvatarTap,
+      child: pill,
+    );
+  }
+
+  Widget _chip({required Widget icon, required String label, VoidCallback? onTap}) {
+    // FittedBox quanh cả hàng: khi HUD chật (có viên thuốc avatar
+    // ở đầu), cả chip (icon + số) thu nhỏ đều thay vì tràn — ở
+    // màn rộng không co nên giữ nguyên diện mạo cũ.
+    final chip = Container(
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icon,
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: GameColors.ink,
+              ),
+            ),
+          ],
+        ),
       ),
     );
     if (onTap == null) return chip;
