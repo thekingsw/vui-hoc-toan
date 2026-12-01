@@ -84,8 +84,8 @@ List<String> validateIslandJson(
       err('question $id: type $type chưa hỗ trợ ở giai đoạn 1');
     }
     final difficulty = (q['difficulty'] as num?)?.toInt();
-    if (difficulty == null || difficulty < 1 || difficulty > 2) {
-      err('question $id: difficulty phải là 1 hoặc 2 (giai đoạn 1)');
+    if (difficulty == null || difficulty < 1 || difficulty > 3) {
+      err('question $id: difficulty phải là 1, 2 hoặc 3');
     }
     final prompt = q['prompt'] as String?;
     if (prompt == null || prompt.isEmpty) {

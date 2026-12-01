@@ -154,8 +154,9 @@ List<Question> selectPracticeQuestions(
   return picked.take(count).toList();
 }
 
-/// Chọn câu cho Quiz cấp đảo: rút phân tầng đúng tỉ lệ kho boss
-/// (8 mức 1 + 12 mức 2 -> 4 mức 1 + 6 mức 2), rồi xáo trộn.
+/// Chọn câu cho Quiz cấp đảo: rút phân tầng đúng tỉ lệ kho boss, rồi xáo trộn.
+/// Kho lớp 5 (8 mức 1 + 12 mức 2) -> 4 mức 1 + 6 mức 2.
+/// Kho lớp 3 có mức 3 (6/8/6) -> 3 mức 1 + 4 mức 2 + 3 mức 3.
 /// Nếu kho thiếu câu ở 1 mức thì bù bằng mức còn lại.
 List<Question> selectQuizQuestions(
   List<Question> bossPool, {
@@ -168,14 +169,26 @@ List<Question> selectQuizQuestions(
       bossPool.where((q) => q.difficulty == 1).toList()..shuffle(rng);
   final medium =
       bossPool.where((q) => q.difficulty == 2).toList()..shuffle(rng);
+  final hard =
+      bossPool.where((q) => q.difficulty == 3).toList()..shuffle(rng);
   final picked = <Question>[];
-  picked.addAll(easy.take(easyCount));
-  picked.addAll(medium.take(mediumCount));
+  final int target;
+  if (hard.isEmpty) {
+    picked.addAll(easy.take(easyCount));
+    picked.addAll(medium.take(mediumCount));
+    target = easyCount + mediumCount;
+  } else {
+    picked.addAll(easy.take(3));
+    picked.addAll(medium.take(4));
+    picked.addAll(hard.take(3));
+    target = 10;
+  }
   // Bù nếu thiếu.
-  final remaining = [...easy.skip(picked.where((q) => q.difficulty == 1).length),
-      ...medium.skip(picked.where((q) => q.difficulty == 2).length)]
-    ..shuffle(rng);
-  final target = easyCount + mediumCount;
+  final remaining = [
+    ...easy.skip(picked.where((q) => q.difficulty == 1).length),
+    ...medium.skip(picked.where((q) => q.difficulty == 2).length),
+    ...hard.skip(picked.where((q) => q.difficulty == 3).length),
+  ]..shuffle(rng);
   while (picked.length < target && remaining.isNotEmpty) {
     picked.add(remaining.removeAt(0));
   }

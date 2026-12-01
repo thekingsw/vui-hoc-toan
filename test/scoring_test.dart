@@ -176,6 +176,18 @@ void main() {
       expect(picked.length, 10);
       expect(picked.where((q) => q.difficulty == 1).length, 2);
     });
+    test('kho lớp 3 có mức 3 -> phân tầng 3 mức 1 + 4 mức 2 + 3 mức 3', () {
+      final pool = [
+        for (var i = 0; i < 6; i++) _mcq(id: 'e$i', difficulty: 1),
+        for (var i = 0; i < 8; i++) _mcq(id: 'm$i', difficulty: 2),
+        for (var i = 0; i < 6; i++) _mcq(id: 'h$i', difficulty: 3),
+      ];
+      final picked = selectQuizQuestions(pool);
+      expect(picked.length, 10);
+      expect(picked.where((q) => q.difficulty == 1).length, 3);
+      expect(picked.where((q) => q.difficulty == 2).length, 4);
+      expect(picked.where((q) => q.difficulty == 3).length, 3);
+    });
   });
 
   group('mở khóa', () {

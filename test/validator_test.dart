@@ -122,10 +122,13 @@ void main() {
       expect(errors.any((e) => e.contains('phải là "Đúng"')), isTrue);
     });
 
-    test('mức 3 ở giai đoạn 1 bị báo lỗi', () {
+    test('mức 3 (lớp 3) được chấp nhận, mức 4 bị báo lỗi', () {
       final json = _validIsland();
       (json['questions'] as List)[0]['difficulty'] = 3;
-      final errors = validateIslandJson(json);
+      var errors = validateIslandJson(json);
+      expect(errors.any((e) => e.contains('difficulty')), isFalse);
+      (json['questions'] as List)[0]['difficulty'] = 4;
+      errors = validateIslandJson(json);
       expect(errors.any((e) => e.contains('difficulty')), isTrue);
     });
 
