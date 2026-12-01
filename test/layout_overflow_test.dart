@@ -24,8 +24,13 @@ import 'package:toan_lop_5/widgets/home_dock.dart';
 import 'package:toan_lop_5/widgets/home_hud.dart';
 import 'package:toan_lop_5/game/island/island_build_logic.dart';
 import 'package:toan_lop_5/game/island/island_home_view.dart';
+import 'package:toan_lop_5/game/map/companion_logic.dart';
+import 'package:toan_lop_5/game/map/companion_sprite.dart';
+import 'package:toan_lop_5/game/map/map_theme_logic.dart';
+import 'package:toan_lop_5/game/map/map_theme_painter.dart';
 import 'package:toan_lop_5/game/shop/market_logic.dart';
 import 'package:toan_lop_5/game/shop/shop_7c_widgets.dart';
+import 'package:toan_lop_5/game/shop/shop_decor_widgets.dart';
 import 'package:toan_lop_5/screens/my_island_screen.dart';
 import 'package:toan_lop_5/widgets/letter_dialog.dart';
 
@@ -534,6 +539,162 @@ void main() {
         'fish_stall': 3,
         'dolphin_playground': 0,
       }),
+    ),
+  );
+
+  // F7 7C.4: thẻ chủ đề bản đồ (tên dài, giá lớn, đang dùng/đã có).
+  layoutCases(
+    'MapThemeCard',
+    () => GridView.count(
+      crossAxisCount: 3,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 0.82,
+      padding: const EdgeInsets.all(12),
+      children: const [
+        MapThemeCard(
+          theme: MapTheme(
+              id: 'sunset', name: 'Hoàng hôn', desc: '', price: 150),
+          owned: false,
+          active: false,
+          selected: true,
+          coins: 999999,
+          onTap: _noop,
+        ),
+        MapThemeCard(
+          theme: MapTheme(
+              id: 'night', name: 'Đêm sao', desc: '', price: 250),
+          owned: true,
+          active: true,
+          selected: false,
+          coins: 0,
+          onTap: _noop,
+        ),
+        MapThemeCard(
+          theme:
+              MapTheme(id: 'day', name: 'Ban ngày', desc: '', price: 0),
+          owned: true,
+          active: false,
+          selected: false,
+          coins: 0,
+          onTap: _noop,
+        ),
+      ],
+    ),
+  );
+
+  // F7 7C.5: thẻ bạn đồng hành (đủ trạng thái: chưa có, đang cấp,
+  // cấp tối đa, đang đi theo).
+  layoutCases(
+    'CompanionCard',
+    () => GridView.count(
+      crossAxisCount: 3,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 0.82,
+      padding: const EdgeInsets.all(12),
+      children: const [
+        CompanionCard(
+          companion: Companion(
+              id: 'dolphin',
+              name: 'Cá heo',
+              desc: '',
+              kind: CompanionKind.swim,
+              prices: [90, 200, 400]),
+          level: 0,
+          active: false,
+          selected: true,
+          coins: 999999,
+          onTap: _noop,
+        ),
+        CompanionCard(
+          companion: Companion(
+              id: 'turtle',
+              name: 'Rùa biển',
+              desc: '',
+              kind: CompanionKind.swim,
+              prices: [90, 200, 400]),
+          level: 2,
+          active: true,
+          selected: false,
+          coins: 0,
+          onTap: _noop,
+        ),
+        CompanionCard(
+          companion: Companion(
+              id: 'seagull',
+              name: 'Hải âu',
+              desc: '',
+              kind: CompanionKind.fly,
+              prices: [90, 200, 400]),
+          level: 3,
+          active: false,
+          selected: false,
+          coins: 0,
+          onTap: _noop,
+        ),
+      ],
+    ),
+  );
+
+  // F7 7C.4: lớp phủ chủ đề tràn khung bản đồ (mặt trời/trăng/sao).
+  layoutCases(
+    'MapThemeOverlay hoàng hôn',
+    () => const SizedBox(
+      height: 400,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [MapThemeOverlay(themeId: 'sunset', t: 0.7)],
+      ),
+    ),
+  );
+  layoutCases(
+    'MapThemeOverlay đêm sao',
+    () => const SizedBox(
+      height: 400,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [MapThemeOverlay(themeId: 'night', t: 1.3)],
+      ),
+    ),
+  );
+
+  // F7 7C.5: bạn đồng hành cạnh thuyền (cấp 3 có nốt nhạc).
+  layoutCases(
+    'CompanionSprite',
+    () => const Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: 40,
+          top: 60,
+          child: CompanionSprite(
+            companion: Companion(
+                id: 'dolphin',
+                name: 'Cá heo',
+                desc: '',
+                kind: CompanionKind.swim,
+                prices: [90, 200, 400]),
+            level: 3,
+            width: 44,
+            faceRight: true,
+          ),
+        ),
+        Positioned(
+          left: 120,
+          top: 20,
+          child: CompanionSprite(
+            companion: Companion(
+                id: 'seagull',
+                name: 'Hải âu',
+                desc: '',
+                kind: CompanionKind.fly,
+                prices: [90, 200, 400]),
+            level: 2,
+            width: 40,
+          ),
+        ),
+      ],
     ),
   );
 }

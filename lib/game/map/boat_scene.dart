@@ -66,6 +66,8 @@ class _BoatSceneState extends ConsumerState<BoatScene>
     final canvas = mascotW * 1.3;
     final top = b * boat.rideFeet - 0.8308 * canvas;
     final left = b * boat.rideCx - canvas / 2;
+    final reduceEffects = ref.watch(reduceEffectsProvider);
+    final showWake = widget.animate && !reduceEffects;
 
     Widget scene = SizedBox(
       width: b,
@@ -73,6 +75,21 @@ class _BoatSceneState extends ConsumerState<BoatScene>
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          // Vệt sóng sau thuyền (F7 mục 7C.4): gợn sóng trắng mờ
+          // lan ra quanh thân thuyền, vẽ dưới thuyền.
+          if (showWake)
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _ctrl,
+                builder: (context, _) => CustomPaint(
+                  painter: _WakePainter(
+                    t: _ctrl.value * 60,
+                    hullY: boat.rideHullY,
+                    cx: boat.rideCx,
+                  ),
+                ),
+              ),
+            ),
           GameImage(assetPath: boat.asset, width: b, height: b, fallback: SizedBox(width: b, height: b)),
           Positioned(
             left: left,
@@ -105,7 +122,6 @@ class _BoatSceneState extends ConsumerState<BoatScene>
     );
 
     if (!widget.animate) return scene;
-    final reduceEffects = ref.watch(reduceEffectsProvider);
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, child) {
@@ -124,6 +140,58 @@ class _BoatSceneState extends ConsumerState<BoatScene>
       child: scene,
     );
   }
+}
+
+/// Vệt sóng sau thuyền (F7 mục 7C.4): 3 gợn sóng elip trắng mờ
+/// lan dần ra quanh đường nước của thân thuyền rồi tan, lệch pha
+/// nhau theo thời gian [t] (giây). [hullY]/[cx] là tỉ lệ theo
+/// khung thuyền như trong shop_items.json (ride).
+class _WakePainter extends CustomPainter {
+  _WakePainter({required this.t, required this.hullY, required this.cx});
+
+  final double t;
+  final double hullY;
+  final double cx;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * cx, size.height * (hullY + 0.06));
+    const period = 1.8;
+    for (var i = 0; i < 3; i++) {
+      final phase = ((t + i * period / 3) % period) / period;
+      final rx = size.width * (0.22 + 0.30 * phase);
+      final ry = rx * 0.28;
+      final paint = Paint()
+        ..color = Colors.white.withOpacity(0.4 * (1 - phase))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0;
+      canvas.drawOval(
+        Rect.fromCenter(center: center, width: rx * 2, height: ry * 2),
+        paint,
+      );
+    }
+    // Vệt đuôi chữ V mờ phía sau (thuyền hướng phải trong ảnh).
+    final tail = Paint()
+      ..color = Colors.white.withOpacity(0.25)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    final wobble = 0.02 * size.width * math.sin(2 * math.pi * t / 2.4);
+    canvas.drawLine(
+      center.translate(-size.width * 0.18, 0),
+      center.translate(-size.width * 0.52, size.height * 0.07 + wobble),
+      tail,
+    );
+    canvas.drawLine(
+      center.translate(-size.width * 0.18, 0),
+      center.translate(-size.width * 0.52, -size.height * 0.02 - wobble),
+      tail,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_WakePainter old) =>
+      old.t != t || old.hullY != hullY || old.cx != cx;
 }
 
 /// Cờ cắm trên đảo đã chinh phục (F8 mục 5). Chưa mua cờ thì vẽ

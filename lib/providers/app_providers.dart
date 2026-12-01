@@ -4,6 +4,8 @@ import '../data/island_catalog.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../game/mascot/outfits.dart';
 import '../game/island/island_build_logic.dart';
+import '../game/map/companion_logic.dart';
+import '../game/map/map_theme_logic.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
@@ -252,4 +254,33 @@ final islandBuildDefsProvider =
 final islandBuildLevelsProvider = FutureProvider<Map<String, int>>((ref) async {
   ref.watch(progressRefreshProvider);
   return ref.watch(databaseProvider).islandBuildLevels();
+});
+
+/// Định nghĩa chủ đề bản đồ (assets/config/map_themes.json).
+final mapThemesProvider = FutureProvider<List<MapTheme>>((ref) async {
+  return loadMapThemes();
+});
+
+/// Id chủ đề bản đồ đang dùng (F7 mục 7C.4), null = ban ngày.
+final mapThemeIdProvider = FutureProvider<String?>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).mapThemeId();
+});
+
+/// Định nghĩa bạn đồng hành (assets/config/companions.json).
+final companionDefsProvider = FutureProvider<List<Companion>>((ref) async {
+  return loadCompanions();
+});
+
+/// Cấp từng bạn đồng hành (F7 mục 7C.5).
+final companionLevelsProvider =
+    FutureProvider<Map<String, int>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).companionLevels();
+});
+
+/// Bạn đồng hành đang đi theo thuyền (F7 mục 7C.5).
+final activeCompanionIdProvider = FutureProvider<String?>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).activeCompanionId();
 });

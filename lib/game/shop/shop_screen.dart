@@ -11,10 +11,13 @@ import '../game_image.dart';
 import '../mascot/mascot_controller.dart';
 import '../mascot/outfit_mascot.dart';
 import '../mascot/outfits.dart';
+import '../map/companion_logic.dart';
+import '../map/map_theme_logic.dart';
 import 'loadout.dart';
 import 'market_logic.dart';
 import 'piggy_logic.dart';
 import 'shop_7c_widgets.dart';
+import 'shop_decor_widgets.dart';
 import 'shop_items.dart';
 import 'shop_stage.dart';
 
@@ -28,7 +31,7 @@ class ShopScreen extends ConsumerStatefulWidget {
   ConsumerState<ShopScreen> createState() => _ShopScreenState();
 }
 
-enum _Group { outfits, boats, flags, mine }
+enum _Group { outfits, boats, flags, mapThemes, companions, mine }
 
 class _ShopScreenState extends ConsumerState<ShopScreen>
     with SingleTickerProviderStateMixin {
@@ -283,6 +286,74 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     await _syncPreview();
   }
 
+  /// Mua chủ đề bản đồ (F7 mục 7C.4) rồi dùng luôn.
+  Future<void> _buyTheme(MapTheme theme) async {
+    final db = ref.read(databaseProvider);
+    final ok = await db.buyItem(themeOwnedId(theme.id), theme.price);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Chưa đủ xu — luyện thêm để kiếm xu nhé!')),
+      );
+      return;
+    }
+    ref.read(soundServiceProvider).playBuy();
+    await db.setMapThemeId(theme.id);
+    ref.read(progressRefreshProvider.notifier).state++;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bản đồ đổi sang ${theme.name} rồi!')),
+      );
+    }
+  }
+
+  /// Dùng một chủ đề đã có (chủ đề mặc định thì xóa lựa chọn).
+  Future<void> _useTheme(MapTheme theme) async {
+    final db = ref.read(databaseProvider);
+    await db.setMapThemeId(theme.isDefault ? null : theme.id);
+    ref.read(soundServiceProvider).playTap();
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+
+  /// Mua/nâng cấp bạn đồng hành (F7 mục 7C.5). Mua lần đầu thì
+  /// bạn đi theo thuyền luôn.
+  Future<void> _upgradeCompanion(Companion companion, int level) async {
+    final price = nextCompanionPrice(companion, level);
+    if (price == null) return;
+    final db = ref.read(databaseProvider);
+    final next = await db.upgradeCompanion(companion.id, price);
+    if (!mounted) return;
+    if (next == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Chưa đủ xu — luyện thêm để kiếm xu nhé!')),
+      );
+      return;
+    }
+    ref.read(soundServiceProvider).playBuy();
+    if (next == 1) {
+      await db.setActiveCompanionId(companion.id);
+    }
+    ref.read(progressRefreshProvider.notifier).state++;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(next == 1
+                ? '${companion.name} đi theo con rồi!'
+                : '${companion.name} lên cấp $next!')),
+      );
+    }
+  }
+
+  /// Chọn bạn đang đi theo thuyền (chỉ một bạn một lúc).
+  Future<void> _setActiveCompanion(Companion companion) async {
+    final db = ref.read(databaseProvider);
+    await db.setActiveCompanionId(companion.id);
+    ref.read(soundServiceProvider).playTap();
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+
   @override
   Widget build(BuildContext context) {
     final coins = ref.watch(coinsProvider).maybeWhen(
@@ -309,6 +380,20 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           data: (m) => m,
           orElse: () => const <String, IslandProgress>{},
         );
+    // F7 mục 7C.4–7C.5: chủ đề bản đồ + bạn đồng hành.
+    final themes = ref.watch(mapThemesProvider).maybeWhen(
+          data: (l) => l,
+          orElse: () => const <MapTheme>[],
+        );
+    final activeThemeId = ref.watch(mapThemeIdProvider).valueOrNull;
+    final companions = ref.watch(companionDefsProvider).maybeWhen(
+          data: (l) => l,
+          orElse: () => const <Companion>[],
+        );
+    final companionLevels =
+        ref.watch(companionLevelsProvider).valueOrNull ?? const {};
+    final activeCompanionId =
+        ref.watch(activeCompanionIdProvider).valueOrNull;
     final boats = items.where((i) => i.slot == 'boat').toList();
     final flags = items.where((i) => i.slot == 'flag').toList();
     _preview ??= _equipped(outfits, items, equipped);
@@ -449,9 +534,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             _chips(),
             Expanded(
                 child: _grid(outfits, boats, flags, owned, equipped, coins,
-                    islandProgress, dealById, wishId)),
+                    islandProgress, dealById, wishId, themes, activeThemeId,
+                    companions, companionLevels, activeCompanionId)),
             _bottomBar(outfits, items, owned, equipped, coins, islandProgress,
-                dealById, wishId),
+                dealById, wishId, themes, activeThemeId, companions,
+                companionLevels, activeCompanionId),
           ],
         ),
       ),
@@ -463,6 +550,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       (_Group.outfits, 'Trang phục'),
       (_Group.boats, 'Thuyền'),
       (_Group.flags, 'Cờ'),
+      (_Group.mapThemes, 'Bản đồ'),
+      (_Group.companions, 'Bạn đồng hành'),
       (_Group.mine, 'Của tớ'),
     ];
     return SingleChildScrollView(
@@ -486,7 +575,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   Widget _grid(List<Outfit> outfits, List<ShopItem> boats,
       List<ShopItem> flags, Set<String> owned, Set<String> equipped, int coins,
       Map<String, IslandProgress> islandProgress,
-      Map<String, MarketDeal> dealById, String? wishId) {
+      Map<String, MarketDeal> dealById, String? wishId,
+      List<MapTheme> themes, String? activeThemeId,
+      List<Companion> companions, Map<String, int> companionLevels,
+      String? activeCompanionId) {
     final prices = _itemPrices(
         ref.read(shopItemsProvider).valueOrNull ?? const []);
     final equippedOutfit = _equipped(outfits,
@@ -573,6 +665,36 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           });
           _controller.play(MascotState.browse);
         },
+      ));
+    }
+    // F7 mục 7C.4: chủ đề bản đồ.
+    bool showTheme(MapTheme t) =>
+        _group == _Group.mapThemes ||
+        (_group == _Group.mine && ownsMapTheme(t, owned));
+    for (final t in themes.where(showTheme)) {
+      cells.add(MapThemeCard(
+        theme: t,
+        owned: ownsMapTheme(t, owned),
+        active: (activeThemeId ?? defaultMapThemeId) == t.id,
+        selected: _selectedId == t.id,
+        coins: coins,
+        onTap: () => setState(
+            () => _selectedId = _selectedId == t.id ? null : t.id),
+      ));
+    }
+    // F7 mục 7C.5: bạn đồng hành.
+    bool showCompanion(Companion c) =>
+        _group == _Group.companions ||
+        (_group == _Group.mine && (companionLevels[c.id] ?? 0) > 0);
+    for (final c in companions.where(showCompanion)) {
+      cells.add(CompanionCard(
+        companion: c,
+        level: companionLevels[c.id] ?? 0,
+        active: activeCompanionId == c.id,
+        selected: _selectedId == c.id,
+        coins: coins,
+        onTap: () => setState(
+            () => _selectedId = _selectedId == c.id ? null : c.id),
       ));
     }
     if (cells.isEmpty) {
@@ -759,7 +881,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   Widget _bottomBar(List<Outfit> outfits, List<ShopItem> items,
       Set<String> owned, Set<String> equipped, int coins,
       Map<String, IslandProgress> islandProgress,
-      Map<String, MarketDeal> dealById, String? wishId) {
+      Map<String, MarketDeal> dealById, String? wishId,
+      List<MapTheme> themes, String? activeThemeId,
+      List<Companion> companions, Map<String, int> companionLevels,
+      String? activeCompanionId) {
     final prices = _itemPrices(items);
     Widget? button;
     final sel = _selectedId;
@@ -849,6 +974,88 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                       );
         if (!isOwned && !_isLocked(item, islandProgress)) {
           button = _withWishButton(button, item.id, isWish);
+        }
+      } else {
+        // F7 mục 7C.4–7C.5: chủ đề bản đồ / bạn đồng hành.
+        MapTheme? theme;
+        for (final t in themes) {
+          if (t.id == sel) theme = t;
+        }
+        Companion? companion;
+        for (final c in companions) {
+          if (c.id == sel) companion = c;
+        }
+        if (theme != null) {
+          final isOwned = ownsMapTheme(theme, owned);
+          final isActive =
+              (activeThemeId ?? defaultMapThemeId) == theme.id;
+          button = isActive
+              ? const FilledButton(
+                  onPressed: null,
+                  child: Text('Đang dùng chủ đề này',
+                      style: TextStyle(fontSize: 18)),
+                )
+              : isOwned
+                  ? FilledButton(
+                      onPressed: () => _useTheme(theme!),
+                      child: const Text('Dùng chủ đề này',
+                          style: TextStyle(fontSize: 18)),
+                    )
+                  : FilledButton.icon(
+                      onPressed: coins >= theme.price
+                          ? () => _buyTheme(theme!)
+                          : () => _cantAfford(theme!.price - coins),
+                      icon: const CoinWidget(size: 20),
+                      label: Text(
+                        coins >= theme.price
+                            ? 'Mua — ${theme.price} xu'
+                            : 'Còn thiếu ${theme.price - coins} xu',
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    );
+        } else if (companion != null) {
+          final level = companionLevels[companion.id] ?? 0;
+          final price = nextCompanionPrice(companion, level);
+          final isActive = activeCompanionId == companion.id;
+          final upgradeButton = price == null
+              ? const FilledButton(
+                  onPressed: null,
+                  child: Text('Đã cấp cao nhất!',
+                      style: TextStyle(fontSize: 18)),
+                )
+              : FilledButton.icon(
+                  onPressed: coins >= price
+                      ? () => _upgradeCompanion(companion!, level)
+                      : () => _cantAfford(price - coins),
+                  icon: const CoinWidget(size: 20),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      coins >= price
+                          ? (level == 0
+                              ? 'Mua bạn — $price xu'
+                              : 'Nâng cấp ${level + 1} — $price xu')
+                          : 'Còn thiếu ${price - coins} xu',
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                  ),
+                );
+          button = (level > 0 && !isActive)
+              ? Row(
+                  children: [
+                    Expanded(child: upgradeButton),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 56,
+                      child: FilledButton.tonal(
+                        onPressed: () => _setActiveCompanion(companion!),
+                        child: const Text('Đi theo tớ',
+                            style: TextStyle(fontSize: 16)),
+                      ),
+                    ),
+                  ],
+                )
+              : upgradeButton;
         }
       }
     }

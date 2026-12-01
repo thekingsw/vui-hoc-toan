@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../game/map/boat_scene.dart';
+import '../game/map/companion_logic.dart';
+import '../game/map/companion_sprite.dart';
+import '../game/map/map_theme_logic.dart';
+import '../game/map/map_theme_painter.dart';
 import '../game/mascot/outfit_mascot.dart';
 import '../game/shop/loadout.dart';
 import '../game/shop/shop_items.dart';
@@ -267,6 +271,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final currentId = currentIslandId(order, states);
     final totalStars = bestStars.values.fold(0, (a, b) => a + b);
 
+    // F7 mục 7C.4–7C.5: chủ đề bản đồ + bạn đồng hành đang đi theo.
+    final mapTheme = resolveMapTheme(
+      ref.watch(mapThemesProvider).valueOrNull ?? const [],
+      ref.watch(mapThemeIdProvider).valueOrNull,
+    );
+    final companionLevels =
+        ref.watch(companionLevelsProvider).valueOrNull ?? const {};
+    final activeCompanionId =
+        ref.watch(activeCompanionIdProvider).valueOrNull;
+    Companion? activeCompanion;
+    for (final c
+        in ref.watch(companionDefsProvider).valueOrNull ?? const <Companion>[]) {
+      if (c.id == activeCompanionId &&
+          (companionLevels[c.id] ?? 0) > 0) {
+        activeCompanion = c;
+      }
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -334,9 +356,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           dashOn: layout.dashOn,
                           dashOff: layout.dashOff,
                           pathWidth: layout.pathWidth,
+                          themeId: mapTheme.id,
                         ),
                       ),
                     ),
+                    // Lớp phủ chủ đề (hoàng hôn/đêm sao): trên biển,
+                    // dưới đảo và thuyền (F7 mục 7C.4).
+                    if (mapTheme.id != defaultMapThemeId)
+                      Positioned.fill(
+                        child: AnimatedBuilder(
+                          animation: _bounce,
+                          builder: (context, _) => MapThemeOverlay(
+                            themeId: mapTheme.id,
+                            t: reduceEffects ? 0 : _bounce.value * 1.4,
+                          ),
+                        ),
+                      ),
                     for (final meta in islandCatalog)
                       if (layout.spotFor(meta.id) != null)
                         _islandWidget(
@@ -354,41 +389,72 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       animation: _sail,
                       builder: (context, _) {
                         Offset pos;
+                        var faceRight = false;
                         if (_sailingTo != null &&
                             centers.containsKey(_sailingTo)) {
                           final idx = order.indexOf(_sailingTo!);
                           final from = idx > 0
                               ? centers[order[idx - 1]]!
                               : centers[currentId]!;
+                          faceRight = companionFaceRight(
+                              from.dx, centers[_sailingTo]!.dx);
                           pos = _pathPoint(
                               from, centers[_sailingTo]!, _sail.value);
                         } else {
                           final c = centers[currentId]!;
                           pos = Offset(c.dx + width * 0.16, c.dy + 30);
                         }
-                        return Positioned(
-                          left: pos.dx - 28,
-                          top: pos.dy - 28,
-                          child: IgnorePointer(
-                            child: BoatScene(
-                              size: 56,
-                              boat: _boatItem(ref),
-                              outfit: equippedLoadout(
-                                ref.watch(equippedItemsProvider).maybeWhen(
-                                      data: (s) => s,
-                                      orElse: () => const <String>{},
-                                    ),
-                                ref.watch(outfitsProvider).maybeWhen(
-                                      data: (l) => l,
-                                      orElse: () => const [],
-                                    ),
-                                ref.watch(shopItemsProvider).maybeWhen(
-                                      data: (l) => l,
-                                      orElse: () => const [],
-                                    ),
-                              ).outfit,
+                        final companion = activeCompanion;
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned(
+                              left: pos.dx - 28,
+                              top: pos.dy - 28,
+                              child: IgnorePointer(
+                                child: BoatScene(
+                                  size: 56,
+                                  boat: _boatItem(ref),
+                                  outfit: equippedLoadout(
+                                    ref.watch(equippedItemsProvider).maybeWhen(
+                                          data: (s) => s,
+                                          orElse: () => const <String>{},
+                                        ),
+                                    ref.watch(outfitsProvider).maybeWhen(
+                                          data: (l) => l,
+                                          orElse: () => const [],
+                                        ),
+                                    ref.watch(shopItemsProvider).maybeWhen(
+                                          data: (l) => l,
+                                          orElse: () => const [],
+                                        ),
+                                  ).outfit,
+                                ),
+                              ),
                             ),
-                          ),
+                            // Bạn đồng hành đi theo thuyền (F7 7C.5):
+                            // bạn bơi cạnh thuyền, bạn bay trên thuyền.
+                            if (companion != null)
+                              Positioned(
+                                left: companion.kind == CompanionKind.fly
+                                    ? pos.dx + 18
+                                    : pos.dx + 14,
+                                top: companion.kind == CompanionKind.fly
+                                    ? pos.dy - 46
+                                    : pos.dy + 6,
+                                child: IgnorePointer(
+                                  child: CompanionSprite(
+                                    companion: companion,
+                                    level: companionLevels[companion.id] ?? 1,
+                                    width: companion.kind ==
+                                            CompanionKind.fly
+                                        ? 40
+                                        : 44,
+                                    faceRight: faceRight,
+                                  ),
+                                ),
+                              ),
+                          ],
                         );
                       },
                     ),
@@ -875,18 +941,21 @@ class _IslandShakeState extends State<_IslandShake>
 }
 
 /// Nền biển: gradient + họa tiết sóng + đường thuyền nét đứt.
+/// Màu biển đổi theo chủ đề bản đồ (F7 mục 7C.4).
 class _SeaPainter extends CustomPainter {
   _SeaPainter({
     required this.centers,
     required this.dashOn,
     required this.dashOff,
     required this.pathWidth,
+    this.themeId = defaultMapThemeId,
   });
 
   final List<Offset> centers;
   final double dashOn;
   final double dashOff;
   final double pathWidth;
+  final String themeId;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -894,10 +963,10 @@ class _SeaPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [GameColors.seaDeep, GameColors.seaLight],
+          colors: seaGradientFor(themeId),
         ).createShader(rect),
     );
 
@@ -947,5 +1016,6 @@ class _SeaPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SeaPainter old) => old.centers != centers;
+  bool shouldRepaint(_SeaPainter old) =>
+      old.centers != centers || old.themeId != themeId;
 }

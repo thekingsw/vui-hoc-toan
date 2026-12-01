@@ -61,7 +61,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 15,
+      version: 16,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -162,6 +162,15 @@ class AppDatabase {
               'ALTER TABLE settings ADD COLUMN wish_item_id TEXT');
           await _createShop7cTables(db);
         }
+        // v16: F7 mục 7C.4–7C.5 — chủ đề bản đồ đang dùng + bạn
+        // đồng hành (cấp từng bạn + bạn đang đi theo).
+        if (oldVersion < 16) {
+          await db.execute(
+              'ALTER TABLE settings ADD COLUMN map_theme_id TEXT');
+          await db.execute(
+              'ALTER TABLE settings ADD COLUMN active_companion_id TEXT');
+          await _createCompanionTable(db);
+        }
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -225,6 +234,8 @@ class AppDatabase {
             allow_skip_question INTEGER NOT NULL DEFAULT 0,
             minigame_timer INTEGER NOT NULL DEFAULT 0,
             wish_item_id TEXT,
+            map_theme_id TEXT,
+            active_companion_id TEXT,
             daily_limit_minutes INTEGER,
             parent_pin_hash TEXT NOT NULL
           )''');
@@ -249,6 +260,8 @@ class AppDatabase {
           'allow_skip_question': 0,
           'minigame_timer': 0,
           'wish_item_id': null,
+          'map_theme_id': null,
+          'active_companion_id': null,
           'daily_limit_minutes': null,
           'parent_pin_hash': pinHash(defaultParentPin),
         });
@@ -265,6 +278,7 @@ class AppDatabase {
         await _createBadgeTables(db);
         await _createMinigameTable(db);
         await _createShop7cTables(db);
+        await _createCompanionTable(db);
       },
     );
     return database;
@@ -285,6 +299,15 @@ class AppDatabase {
       )''');
     await db.rawInsert(
         'INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
+  }
+
+  /// Bảng bạn đồng hành (v16, F7 mục 7C.5): cấp từng bạn.
+  static Future<void> _createCompanionTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS companions(
+        companion_id TEXT PRIMARY KEY,
+        level INTEGER NOT NULL DEFAULT 0
+      )''');
   }
 
   /// Bảng kỷ lục mini game (v14, F6).
@@ -1199,6 +1222,82 @@ class AppDatabase {
     });
   }
 
+  // --- F7 mục 7C.4–7C.5: chủ đề bản đồ + bạn đồng hành (v16) ---
+
+  /// Chủ đề bản đồ đang dùng (null = ban ngày mặc định).
+  Future<String?> mapThemeId() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['map_theme_id']);
+    if (rows.isEmpty) return null;
+    return rows.first['map_theme_id'] as String?;
+  }
+
+  Future<void> setMapThemeId(String? themeId) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'map_theme_id': themeId},
+      where: 'id = 1',
+    );
+  }
+
+  /// Bạn đồng hành đang đi theo thuyền (null = chưa có bạn nào).
+  Future<String?> activeCompanionId() async {
+    final d = await db;
+    final rows =
+        await d.query('settings', columns: ['active_companion_id']);
+    if (rows.isEmpty) return null;
+    return rows.first['active_companion_id'] as String?;
+  }
+
+  Future<void> setActiveCompanionId(String? companionId) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'active_companion_id': companionId},
+      where: 'id = 1',
+    );
+  }
+
+  /// Cấp hiện tại của từng bạn đồng hành (0 = chưa có bạn).
+  Future<Map<String, int>> companionLevels() async {
+    final d = await db;
+    final rows = await d.query('companions');
+    return {
+      for (final r in rows)
+        r['companion_id'] as String: (r['level'] as int?) ?? 0,
+    };
+  }
+
+  /// Mua/nâng cấp bạn đồng hành lên cấp kế với giá [price] (trừ xu
+  /// trong cùng transaction). Trả về cấp mới, hoặc null nếu chưa
+  /// đủ xu. Không có đói/buồn/chết — chỉ lên cấp, không bao giờ
+  /// xuống cấp.
+  Future<int?> upgradeCompanion(String companionId, int price) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final coinRows = await txn.query('profile', columns: ['coins']);
+      final balance =
+          coinRows.isEmpty ? 0 : (coinRows.first['coins'] as int?) ?? 0;
+      if (balance < price) return null;
+      final rows = await txn.query('companions',
+          where: 'companion_id = ?', whereArgs: [companionId], limit: 1);
+      final level =
+          rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
+      final next = level + 1;
+      await txn.rawUpdate(
+        'UPDATE profile SET coins = coins - ? WHERE id = 1',
+        [price],
+      );
+      await txn.rawInsert(
+        'INSERT INTO companions(companion_id, level) VALUES(?, ?) '
+        'ON CONFLICT(companion_id) DO UPDATE SET level = excluded.level',
+        [companionId, next],
+      );
+      return next;
+    });
+  }
+
   // --- Nhiệm vụ ngày + chuỗi ngày (F2) ---
 
   /// Số câu đã trả lời trong ngày [date] (YYYY-MM-DD).
@@ -1443,9 +1542,13 @@ class AppDatabase {
     await d.delete('badge_counters');
     await d.delete('minigame_stats');
     await d.delete('island_build');
+    await d.delete('companions');
     await d.delete('piggy_state');
     await d.rawInsert('INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
     await d.update('settings', {'wish_item_id': null}, where: 'id = 1');
+    await d.update('settings',
+        {'map_theme_id': null, 'active_companion_id': null},
+        where: 'id = 1');
     await d.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
     await d.update('profile', {'coins': 0}, where: 'id = 1');
     await d.insert('island_progress', {

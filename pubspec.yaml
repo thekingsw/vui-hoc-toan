@@ -1,7 +1,7 @@
 name: toan_lop_5
 description: "Đảo toán học — app học Toán lớp 5 offline (SGK Kết nối tri thức)."
 publish_to: "none"
-version: 1.19.1+52
+version: 1.20.0+53
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -44,6 +44,7 @@ flutter:
     - assets/images/outfits/
     - assets/images/boss/
     - assets/images/island_build/
+    - assets/images/companions/
   fonts:
     - family: Nunito
       fonts:
