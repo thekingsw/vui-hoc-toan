@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/app_providers.dart';
 import '../services/data_update_service.dart';
+import '../services/profile_logic.dart';
 import '../widgets/mascot.dart';
+import 'create_profile_screen.dart';
 import 'home_screen.dart';
 
 /// Màn hình chờ: khởi tạo DB, nạp dữ liệu, rồi vào Home.
@@ -27,6 +29,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     try {
       final db = ref.read(databaseProvider);
       await db.db; // Tạo bảng + seed đảo 1.
+      // Đợt 4: nạp hồ sơ đang dùng trước mọi số liệu theo bé.
+      final profiles = await db.profiles();
+      final activeId = resolveActiveProfileId(
+        profiles: profiles,
+        savedId: await db.savedActiveProfileId(),
+      );
+      if (activeId != null) {
+        db.activeProfileId = activeId;
+        ref.read(activeProfileIdProvider.notifier).state = activeId;
+      }
       final soundOn = await db.isSoundOn();
       ref.read(soundOnProvider.notifier).state = soundOn;
       ref.read(soundServiceProvider).enabled = soundOn;
@@ -41,9 +53,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           await db.isAllowSkipQuestion();
       ref.read(minigameTimerProvider.notifier).state =
           await db.isMinigameTimer();
-      // F2: chốt chuỗi + 3 nhiệm vụ hôm nay.
-      ref.read(dayStartInfoProvider.notifier).state =
-          await ref.read(questServiceProvider).ensureToday();
+      // F2: chốt chuỗi + 3 nhiệm vụ hôm nay (chỉ khi đã có hồ sơ;
+      // cài mới chưa có hồ sơ thì chốt sau khi tạo hồ sơ lần đầu).
+      if (activeId != null) {
+        ref.read(dayStartInfoProvider.notifier).state =
+            await ref.read(questServiceProvider).ensureToday();
+      }
       await ref.read(islandsProvider.future);
       // Kiểm tra bài học mới ở nền, không chặn vào app. Có bản mới thì
       // nạp lại dữ liệu và báo ở màn hình chính.
@@ -57,8 +72,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             'Có bài học mới vừa được cập nhật!';
       }).catchError((_) {});
       if (!mounted) return;
+      // Chưa có hồ sơ nào (cài mới): tạo hồ sơ lần đầu rồi mới vào
+      // bản đồ. Nâng cấp từ bản cũ thì migration đã tự tạo hồ sơ 1.
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        MaterialPageRoute(
+          builder: (_) => profiles.isEmpty
+              ? const CreateProfileScreen(isFirst: true)
+              : const HomeScreen(),
+        ),
       );
     } catch (e) {
       if (!mounted) return;

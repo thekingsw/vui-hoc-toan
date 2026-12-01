@@ -12,6 +12,7 @@ import '../models/question.dart';
 import '../services/badge_service.dart';
 import '../services/database_service.dart';
 import '../services/haptic_service.dart';
+import '../services/profile_logic.dart';
 import '../services/quest_logic.dart';
 import '../services/quest_service.dart';
 import '../services/review_logic.dart';
@@ -21,6 +22,40 @@ import '../services/sound_service.dart';
 
 /// Database singleton.
 final databaseProvider = Provider<AppDatabase>((ref) => AppDatabase.instance);
+
+// --- Hồ sơ bé (Đợt 4) ---
+
+/// Mọi hồ sơ bé, theo thứ tự tạo.
+final profilesProvider = FutureProvider<List<ChildProfile>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  return ref.watch(databaseProvider).profiles();
+});
+
+/// Id hồ sơ đang chọn. Splash nạp từ settings lúc mở app; đổi hồ
+/// sơ qua [switchProfile] để đồng bộ DB + nạp lại mọi số liệu.
+final activeProfileIdProvider = StateProvider<int>((ref) => 1);
+
+/// Hồ sơ đang chọn (null khi chưa có hồ sơ nào — cần tạo lần đầu).
+final activeProfileProvider = FutureProvider<ChildProfile?>((ref) async {
+  final id = ref.watch(activeProfileIdProvider);
+  final all = await ref.watch(profilesProvider.future);
+  for (final p in all) {
+    if (p.id == id) return p;
+  }
+  return all.isEmpty ? null : all.first;
+});
+
+/// Đổi sang hồ sơ [id]: cập nhật DB (activeProfileId + settings),
+/// chốt nhiệm vụ/chuỗi của bé đó, rồi nạp lại toàn bộ số liệu.
+Future<void> switchProfile(WidgetRef ref, int id) async {
+  final db = ref.read(databaseProvider);
+  db.activeProfileId = id;
+  await db.saveActiveProfileId(id);
+  ref.read(activeProfileIdProvider.notifier).state = id;
+  // Chốt ngày cho bé mới chọn (nhiệm vụ + chuỗi của bé đó).
+  await ref.read(questServiceProvider).ensureToday();
+  ref.read(progressRefreshProvider.notifier).state++;
+}
 
 /// Dịch vụ âm thanh (1 instance cho cả app).
 final soundServiceProvider = Provider<SoundService>((ref) {

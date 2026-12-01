@@ -4,9 +4,12 @@ import '../data/island_catalog.dart';
 import '../providers/app_providers.dart';
 import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
+import '../services/profile_logic.dart';
 import '../services/review_logic.dart';
 import '../services/skill_logic.dart';
 import '../theme/game_theme.dart';
+import '../widgets/profile_form.dart';
+import 'create_profile_screen.dart';
 import 'emote_test_screen.dart';
 import 'sound_test_screen.dart';
 
@@ -168,6 +171,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
       body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const _ProfileManager(),
+              const SizedBox(height: 16),
               const _LearningOverview(),
               const SizedBox(height: 16),
               const _QuestOverview(),
@@ -461,6 +466,183 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
               ),
               const SizedBox(height: 16),
             ],
+      ),
+    );
+  }
+}
+
+/// Quản lý hồ sơ bé (Đợt 4): tạo thêm, sửa tên/lớp/giới tính,
+/// xóa hồ sơ (xác nhận; không xóa được hồ sơ cuối cùng).
+class _ProfileManager extends ConsumerWidget {
+  const _ProfileManager();
+
+  Future<void> _editProfile(
+      BuildContext context, WidgetRef ref, ChildProfile profile) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sửa hồ sơ'),
+        content: SizedBox(
+          width: 360,
+          child: ProfileForm(
+            initialName: profile.name,
+            initialGrade: profile.grade,
+            initialGender: profile.gender,
+            submitLabel: 'Lưu',
+            onSubmit: (name, grade, gender) async {
+              await ref.read(databaseProvider).updateProfile(
+                    profile.id,
+                    name: name,
+                    grade: grade,
+                    gender: gender,
+                  );
+              ref.read(progressRefreshProvider.notifier).state++;
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteProfile(
+      BuildContext context, WidgetRef ref, ChildProfile profile) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final profiles = await ref.read(databaseProvider).profiles();
+    if (!context.mounted) return;
+    if (!canDeleteProfile(totalProfiles: profiles.length)) {
+      messenger.showSnackBar(
+        const SnackBar(
+            content: Text('Phải còn ít nhất một hồ sơ, chưa xóa được.')),
+      );
+      return;
+    }
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Xóa hồ sơ của ${profile.name}?'),
+        content: const Text(
+            'Toàn bộ tiến độ, xu, huy hiệu và đồ của bé này sẽ bị xóa. '
+            'Hồ sơ của bé khác không bị ảnh hưởng.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Xóa hồ sơ'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final db = ref.read(databaseProvider);
+    final activeId = ref.read(activeProfileIdProvider);
+    final deleted = await db.deleteProfile(profile.id);
+    if (!deleted) {
+      messenger.showSnackBar(
+        const SnackBar(
+            content: Text('Phải còn ít nhất một hồ sơ, chưa xóa được.')),
+      );
+      return;
+    }
+    final nextActive = activeProfileAfterDelete(
+      profiles: profiles,
+      deletedId: profile.id,
+      activeId: activeId,
+    );
+    if (nextActive != null && nextActive != activeId) {
+      await switchProfile(ref, nextActive);
+    } else {
+      ref.read(progressRefreshProvider.notifier).state++;
+    }
+    messenger.showSnackBar(
+      SnackBar(content: Text('Đã xóa hồ sơ của ${profile.name}.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profiles = ref.watch(profilesProvider).valueOrNull ?? const [];
+    final activeId = ref.watch(activeProfileIdProvider);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: GameColors.seaLight, width: 2.5),
+        boxShadow: [
+          BoxShadow(
+            color: GameColors.seaDeep.withOpacity(0.12),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.family_restroom, color: GameColors.seaDeep, size: 24),
+              SizedBox(width: 8),
+              Text('Hồ sơ của bé',
+                  style: TextStyle(
+                      fontFamily: 'Baloo2',
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: GameColors.ink)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final profile in profiles)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                profile.isGirl ? Icons.face_3 : Icons.face,
+                color: GameColors.seaDeep,
+                size: 30,
+              ),
+              title: Text(
+                profile.id == activeId
+                    ? '${profile.name} (đang chơi)'
+                    : profile.name,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                  'Lớp ${profile.grade} · ${profile.isGirl ? 'Bé gái' : 'Bé trai'}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: 'Sửa hồ sơ',
+                    onPressed: () => _editProfile(context, ref, profile),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Xóa hồ sơ',
+                    onPressed: () => _deleteProfile(context, ref, profile),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 56,
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                    builder: (_) => const CreateProfileScreen()),
+              ),
+              icon: const Icon(Icons.person_add_outlined),
+              label: const Text('Thêm hồ sơ bé',
+                  style: TextStyle(fontSize: 17)),
+            ),
+          ),
+        ],
       ),
     );
   }

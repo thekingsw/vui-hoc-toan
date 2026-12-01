@@ -10,6 +10,7 @@ import '../screens/mailbox_screen.dart';
 import '../screens/my_island_screen.dart';
 import '../screens/parent_screen.dart';
 import '../theme/game_theme.dart';
+import 'profile_switch_sheet.dart';
 
 /// Một mục trong menu «Thêm» (F0 §2.3): thêm tính năng = thêm một
 /// dòng vào [kMoreItems], không thêm vào HUD/dock.
@@ -77,6 +78,22 @@ final kMoreItems = <MoreItem>[
       Navigator.of(context).pop();
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const MyIslandScreen()),
+      );
+    },
+  ),
+  MoreItem(
+    id: 'switch_profile',
+    icon: Icons.switch_account_outlined,
+    label: 'Đổi bé',
+    onTap: (context, ref) {
+      Navigator.of(context).pop();
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (_) => const ProfileSwitchSheet(),
       );
     },
   ),

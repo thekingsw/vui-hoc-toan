@@ -27,6 +27,9 @@ import 'package:toan_lop_5/game/island/island_home_view.dart';
 import 'package:toan_lop_5/game/map/companion_logic.dart';
 import 'package:toan_lop_5/game/map/companion_sprite.dart';
 import 'package:toan_lop_5/widgets/map_trial_bar.dart';
+import 'package:toan_lop_5/services/profile_logic.dart';
+import 'package:toan_lop_5/widgets/profile_form.dart';
+import 'package:toan_lop_5/widgets/profile_switch_sheet.dart';
 import 'package:toan_lop_5/game/map/map_theme_logic.dart';
 import 'package:toan_lop_5/game/map/map_theme_painter.dart';
 import 'package:toan_lop_5/game/shop/market_logic.dart';
@@ -713,6 +716,43 @@ void main() {
           label: 'Hoàng hôn + Cá heo',
           onExit: _noop,
         ),
+      ),
+    ),
+  );
+
+  // Đợt 4: form hồ sơ (tên dài, chip lớp/giới tính).
+  layoutCases(
+    'ProfileForm',
+    () => Padding(
+      padding: const EdgeInsets.all(24),
+      child: ProfileForm(
+        initialName: 'Nguyễn Trần Phương Anh',
+        initialGrade: 3,
+        initialGender: 'girl',
+        submitLabel: 'Bắt đầu nào!',
+        onSubmit: (_, __, ___) {},
+      ),
+    ),
+  );
+
+  // Đợt 4: danh sách đổi bé (tên dài nhất, bé đang chọn).
+  layoutCases(
+    'ProfilePickerList',
+    () => Padding(
+      padding: const EdgeInsets.all(16),
+      child: ProfilePickerList(
+        profiles: const [
+          ChildProfile(
+              id: 1,
+              name: 'Nguyễn Trần Phương Anh',
+              grade: 5,
+              gender: 'girl',
+              createdAt: 1),
+          ChildProfile(
+              id: 2, name: 'Bé', grade: 3, gender: 'boy', createdAt: 2),
+        ],
+        activeId: 1,
+        onSelect: (_) {},
       ),
     ),
   );

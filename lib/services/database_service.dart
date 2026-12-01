@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'profile_logic.dart';
 import 'review_logic.dart';
 import 'skill_logic.dart';
 
@@ -16,6 +17,13 @@ import 'skill_logic.dart';
 ///
 /// PIN phụ huynh mặc định: 1234 (lưu dạng hash FNV-1a, chỉ là khóa
 /// tối giản chống bé bấm nhầm, không phải bảo mật thật).
+///
+/// Đợt 4 (DB v17): mọi bảng tiến độ gắn `profile_id` (hồ sơ bé).
+/// [activeProfileId] là hồ sơ đang chọn — mọi truy vấn tiến độ lọc
+/// theo id này. Bảng nội dung (content_*) dùng chung, không gắn
+/// profile_id (lọc theo lớp là bước sau). Cài đặt theo bé
+/// (ước mơ, chủ đề bản đồ, bạn đồng hành) nằm ở `profile_settings`;
+/// cài đặt toàn cục (âm thanh, rung, PIN...) vẫn ở `settings`.
 
 class IslandProgress {
   IslandProgress({
@@ -43,11 +51,41 @@ String pinHash(String pin) {
 
 const String defaultParentPin = '1234';
 
+/// Mọi bảng tiến độ gắn profile_id (Đợt 4). Dùng cho xóa hồ sơ.
+const List<String> _profileDataTables = [
+  'progress',
+  'island_progress',
+  'answer_log',
+  'review_box',
+  'skill_stats',
+  'skill_window',
+  'owned_items',
+  'reward_log',
+  'daily_activity',
+  'daily_quest',
+  'streak_state',
+  'bottle_messages',
+  'badges',
+  'badge_counters',
+  'minigame_stats',
+  'piggy_state',
+  'island_build',
+  'companions',
+];
+
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
+  /// Chỉ dùng trong test: đường dẫn file DB thay cho getDatabasesPath.
+  static String? testDatabasePath;
+
   Database? _db;
+
+  /// Hồ sơ bé đang chọn — mọi truy vấn tiến độ lọc theo id này.
+  /// Splash nạp từ settings.active_profile_id lúc mở app; đổi hồ sơ
+  /// thì cập nhật cả ở đây lẫn provider + lưu lại vào settings.
+  int activeProfileId = 1;
 
   Future<Database> get db async {
     final existing = _db;
@@ -58,10 +96,11 @@ class AppDatabase {
   }
 
   Future<Database> _open() async {
-    final path = p.join(await getDatabasesPath(), 'toan_lop_5.db');
+    final path = testDatabasePath ??
+        p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 16,
+      version: 17,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -171,86 +210,17 @@ class AppDatabase {
               'ALTER TABLE settings ADD COLUMN active_companion_id TEXT');
           await _createCompanionTable(db);
         }
+        // v17: Đợt 4 — hồ sơ bé: bảng profiles + gắn profile_id vào
+        // mọi bảng tiến độ. Dữ liệu cũ tự gán vào hồ sơ đầu tiên
+        // (id 1, trùng dòng ví `profile` id=1 sẵn có) — không mất
+        // tiến độ, không mất xu.
+        if (oldVersion < 17) {
+          await _migrateToProfiles(db);
+        }
       },
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE progress(
-            island_id TEXT NOT NULL,
-            lesson_id TEXT NOT NULL,
-            practice_done INTEGER NOT NULL DEFAULT 0,
-            lesson_viewed INTEGER NOT NULL DEFAULT 0,
-            last_played INTEGER,
-            PRIMARY KEY (island_id, lesson_id)
-          )''');
-        await db.execute('''
-          CREATE TABLE island_progress(
-            island_id TEXT PRIMARY KEY,
-            best_stars INTEGER NOT NULL DEFAULT 0,
-            unlocked INTEGER NOT NULL DEFAULT 0,
-            unlocked_by_parent INTEGER NOT NULL DEFAULT 0,
-            last_played INTEGER,
-            completed_at INTEGER
-          )''');
-        await db.execute('''
-          CREATE TABLE answer_log(
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            question_id TEXT NOT NULL,
-            correct INTEGER NOT NULL,
-            answered_at INTEGER NOT NULL,
-            mode TEXT NOT NULL
-          )''');
-        await db.execute('''
-          CREATE TABLE review_box(
-            question_id TEXT PRIMARY KEY,
-            wrong_count INTEGER NOT NULL DEFAULT 0,
-            next_review_at INTEGER,
-            box INTEGER NOT NULL DEFAULT 1
-          )''');
-        await db.execute('''
-          CREATE TABLE skill_stats(
-            skill TEXT PRIMARY KEY,
-            correct_count INTEGER NOT NULL DEFAULT 0,
-            wrong_count INTEGER NOT NULL DEFAULT 0,
-            last_at INTEGER
-          )''');
-        await db.execute('''
-          CREATE TABLE profile(
-            id INTEGER PRIMARY KEY,
-            name TEXT,
-            coins INTEGER NOT NULL DEFAULT 0,
-            xp INTEGER NOT NULL DEFAULT 0,
-            streak_days INTEGER NOT NULL DEFAULT 0,
-            last_active_date TEXT,
-            mascot_skin TEXT,
-            unlocked_items TEXT
-          )''');
-        await db.execute('''
-          CREATE TABLE settings(
-            id INTEGER PRIMARY KEY,
-            sound_on INTEGER NOT NULL DEFAULT 1,
-            reduce_effects INTEGER NOT NULL DEFAULT 0,
-            music_enabled INTEGER NOT NULL DEFAULT 1,
-            haptics_enabled INTEGER NOT NULL DEFAULT 1,
-            allow_skip_question INTEGER NOT NULL DEFAULT 0,
-            minigame_timer INTEGER NOT NULL DEFAULT 0,
-            wish_item_id TEXT,
-            map_theme_id TEXT,
-            active_companion_id TEXT,
-            daily_limit_minutes INTEGER,
-            parent_pin_hash TEXT NOT NULL
-          )''');
-        await db.execute('''
-          CREATE TABLE owned_items(
-            item_id TEXT PRIMARY KEY,
-            equipped INTEGER NOT NULL DEFAULT 0,
-            acquired_at INTEGER
-          )''');
-        await db.execute('''
-          CREATE TABLE reward_log(
-            key TEXT PRIMARY KEY,
-            claimed_at INTEGER
-          )''');
-        await db.insert('profile', {'id': 1, 'name': 'Bé'});
+        await _createV17Tables(db);
+        await _createContentTables(db);
         await db.insert('settings', {
           'id': 1,
           'sound_on': 1,
@@ -264,24 +234,288 @@ class AppDatabase {
           'active_companion_id': null,
           'daily_limit_minutes': null,
           'parent_pin_hash': pinHash(defaultParentPin),
+          'active_profile_id': 1,
         });
-        // Đảo đầu tiên luôn mở.
-        await db.insert('island_progress', {
-          'island_id': 'on_tap_bo_sung',
-          'best_stars': 0,
-          'unlocked': 1,
-          'unlocked_by_parent': 0,
-        });
-        await _createContentTables(db);
-        await _createQuestTables(db);
-        await _createBottleTable(db);
-        await _createBadgeTables(db);
-        await _createMinigameTable(db);
-        await _createShop7cTables(db);
-        await _createCompanionTable(db);
+        // Chưa tạo hồ sơ ở đây: cài mới thì màn tạo hồ sơ lần đầu
+        // sẽ tạo hồ sơ + ví xu + mở đảo 1 cho bé đó.
       },
     );
     return database;
+  }
+
+  // --- Schema v17 (Đợt 4) ---
+
+  /// SQL tạo một bảng tiến độ v17. [name] cho phép tạo bản tạm
+  /// `new_<bảng>` khi migration.
+  static String _v17TableSql(String name, String body) =>
+      'CREATE TABLE $name($body)';
+
+  static const Map<String, String> _v17Bodies = {
+    'progress': '''
+      profile_id INTEGER NOT NULL,
+      island_id TEXT NOT NULL,
+      lesson_id TEXT NOT NULL,
+      practice_done INTEGER NOT NULL DEFAULT 0,
+      lesson_viewed INTEGER NOT NULL DEFAULT 0,
+      last_played INTEGER,
+      PRIMARY KEY (profile_id, island_id, lesson_id)''',
+    'island_progress': '''
+      profile_id INTEGER NOT NULL,
+      island_id TEXT NOT NULL,
+      best_stars INTEGER NOT NULL DEFAULT 0,
+      unlocked INTEGER NOT NULL DEFAULT 0,
+      unlocked_by_parent INTEGER NOT NULL DEFAULT 0,
+      last_played INTEGER,
+      completed_at INTEGER,
+      PRIMARY KEY (profile_id, island_id)''',
+    'answer_log': '''
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      profile_id INTEGER NOT NULL DEFAULT 1,
+      question_id TEXT NOT NULL,
+      correct INTEGER NOT NULL,
+      answered_at INTEGER NOT NULL,
+      mode TEXT NOT NULL''',
+    'review_box': '''
+      profile_id INTEGER NOT NULL,
+      question_id TEXT NOT NULL,
+      wrong_count INTEGER NOT NULL DEFAULT 0,
+      next_review_at INTEGER,
+      box INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (profile_id, question_id)''',
+    'skill_stats': '''
+      profile_id INTEGER NOT NULL,
+      skill TEXT NOT NULL,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      wrong_count INTEGER NOT NULL DEFAULT 0,
+      last_at INTEGER,
+      PRIMARY KEY (profile_id, skill)''',
+    'skill_window': '''
+      profile_id INTEGER NOT NULL DEFAULT 1,
+      skill TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      ok INTEGER NOT NULL''',
+    'owned_items': '''
+      profile_id INTEGER NOT NULL,
+      item_id TEXT NOT NULL,
+      equipped INTEGER NOT NULL DEFAULT 0,
+      acquired_at INTEGER,
+      PRIMARY KEY (profile_id, item_id)''',
+    'reward_log': '''
+      profile_id INTEGER NOT NULL,
+      key TEXT NOT NULL,
+      claimed_at INTEGER,
+      PRIMARY KEY (profile_id, key)''',
+    'daily_activity': '''
+      profile_id INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      answers INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, date)''',
+    'daily_quest': '''
+      profile_id INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      quest_id TEXT NOT NULL,
+      target INTEGER NOT NULL,
+      progress INTEGER NOT NULL DEFAULT 0,
+      extra TEXT,
+      claimed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(profile_id, date, quest_id)''',
+    'streak_state': '''
+      profile_id INTEGER PRIMARY KEY,
+      current INTEGER NOT NULL DEFAULT 0,
+      best INTEGER NOT NULL DEFAULT 0,
+      last_active TEXT,
+      shields INTEGER NOT NULL DEFAULT 0,
+      run_start TEXT''',
+    'bottle_messages': '''
+      profile_id INTEGER NOT NULL,
+      id TEXT NOT NULL,
+      text TEXT NOT NULL,
+      coins INTEGER NOT NULL DEFAULT 0,
+      received_at INTEGER NOT NULL,
+      opened_at INTEGER,
+      claimed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, id)''',
+    'badges': '''
+      profile_id INTEGER NOT NULL,
+      badge_id TEXT NOT NULL,
+      earned_at INTEGER NOT NULL,
+      seen INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, badge_id)''',
+    'badge_counters': '''
+      profile_id INTEGER NOT NULL,
+      key TEXT NOT NULL,
+      value INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, key)''',
+    'minigame_stats': '''
+      profile_id INTEGER NOT NULL,
+      game_id TEXT NOT NULL,
+      plays INTEGER NOT NULL DEFAULT 0,
+      best_score INTEGER NOT NULL DEFAULT 0,
+      last_played TEXT,
+      PRIMARY KEY (profile_id, game_id)''',
+    'piggy_state': '''
+      profile_id INTEGER PRIMARY KEY,
+      balance INTEGER NOT NULL DEFAULT 0,
+      last_interest_week TEXT''',
+    'island_build': '''
+      profile_id INTEGER NOT NULL,
+      building_id TEXT NOT NULL,
+      level INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, building_id)''',
+    'companions': '''
+      profile_id INTEGER NOT NULL,
+      companion_id TEXT NOT NULL,
+      level INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (profile_id, companion_id)''',
+  };
+
+  /// Cột cũ (trước v17) của từng bảng — dùng khi chép dữ liệu cũ
+  /// sang bảng mới trong migration.
+  static const Map<String, String> _v16Columns = {
+    'progress':
+        'island_id, lesson_id, practice_done, lesson_viewed, last_played',
+    'island_progress':
+        'island_id, best_stars, unlocked, unlocked_by_parent, last_played, completed_at',
+    'review_box': 'question_id, wrong_count, next_review_at, box',
+    'skill_stats': 'skill, correct_count, wrong_count, last_at',
+    'owned_items': 'item_id, equipped, acquired_at',
+    'reward_log': 'key, claimed_at',
+    'daily_activity': 'date, answers',
+    'daily_quest': 'date, quest_id, target, progress, extra, claimed',
+    'bottle_messages': 'id, text, coins, received_at, opened_at, claimed',
+    'badges': 'badge_id, earned_at, seen',
+    'badge_counters': 'key, value',
+    'minigame_stats': 'game_id, plays, best_score, last_played',
+    'island_build': 'building_id, level',
+    'companions': 'companion_id, level',
+  };
+
+  /// Tạo toàn bộ bảng v17 cho DB cài mới.
+  static Future<void> _createV17Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE profiles(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        grade INTEGER NOT NULL DEFAULT 5,
+        gender TEXT NOT NULL DEFAULT 'boy',
+        mascot TEXT,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE profile_settings(
+        profile_id INTEGER PRIMARY KEY,
+        wish_item_id TEXT,
+        map_theme_id TEXT,
+        active_companion_id TEXT
+      )''');
+    // Ví xu theo bé: id = profile_id.
+    await db.execute('''
+      CREATE TABLE profile(
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        coins INTEGER NOT NULL DEFAULT 0,
+        xp INTEGER NOT NULL DEFAULT 0,
+        streak_days INTEGER NOT NULL DEFAULT 0,
+        last_active_date TEXT,
+        mascot_skin TEXT,
+        unlocked_items TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE settings(
+        id INTEGER PRIMARY KEY,
+        sound_on INTEGER NOT NULL DEFAULT 1,
+        reduce_effects INTEGER NOT NULL DEFAULT 0,
+        music_enabled INTEGER NOT NULL DEFAULT 1,
+        haptics_enabled INTEGER NOT NULL DEFAULT 1,
+        allow_skip_question INTEGER NOT NULL DEFAULT 0,
+        minigame_timer INTEGER NOT NULL DEFAULT 0,
+        wish_item_id TEXT,
+        map_theme_id TEXT,
+        active_companion_id TEXT,
+        daily_limit_minutes INTEGER,
+        parent_pin_hash TEXT NOT NULL,
+        active_profile_id INTEGER NOT NULL DEFAULT 1
+      )''');
+    for (final e in _v17Bodies.entries) {
+      await db.execute(_v17TableSql(e.key, e.value));
+    }
+  }
+
+  /// Migration v16 → v17: tạo hồ sơ đầu tiên + gắn profile_id=1 cho
+  /// toàn bộ dữ liệu cũ. Chạy trong onUpgrade (sqflite tự bọc
+  /// transaction) nên lỗi giữa chừng không làm hỏng DB cũ.
+  static Future<void> _migrateToProfiles(Database db) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS profiles(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        grade INTEGER NOT NULL DEFAULT 5,
+        gender TEXT NOT NULL DEFAULT 'boy',
+        mascot TEXT,
+        created_at INTEGER NOT NULL
+      )''');
+    // Hồ sơ đầu tiên nhận id 1 — trùng dòng ví `profile` id=1 sẵn có
+    // nên xu cũ giữ nguyên.
+    await db.rawInsert(
+      'INSERT INTO profiles(id, name, grade, gender, mascot, created_at) '
+      'VALUES(1, ?, ?, ?, NULL, ?)',
+      [defaultProfileName, defaultProfileGrade, defaultProfileGender, now],
+    );
+    await db.execute(
+        'ALTER TABLE settings ADD COLUMN active_profile_id INTEGER NOT NULL DEFAULT 1');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS profile_settings(
+        profile_id INTEGER PRIMARY KEY,
+        wish_item_id TEXT,
+        map_theme_id TEXT,
+        active_companion_id TEXT
+      )''');
+    // Cài đặt theo bé cũ nằm trong settings id=1 → chuyển sang
+    // profile_settings của hồ sơ 1.
+    await db.execute(
+      'INSERT INTO profile_settings(profile_id, wish_item_id, map_theme_id, active_companion_id) '
+      'SELECT 1, wish_item_id, map_theme_id, active_companion_id '
+      'FROM settings WHERE id = 1',
+    );
+    // Bảng chỉ thêm cột (khóa chính không đổi).
+    await db.execute(
+        'ALTER TABLE answer_log ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 1');
+    await db.execute(
+        'ALTER TABLE skill_window ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 1');
+    // Bảng đổi khóa chính: tạo bảng mới, chép dữ liệu với
+    // profile_id=1, bỏ bảng cũ, đổi tên.
+    for (final e in _v16Columns.entries) {
+      final table = e.key;
+      final columns = e.value;
+      await db.execute(_v17TableSql('new_$table', _v17Bodies[table]!));
+      await db.execute(
+        'INSERT INTO new_$table(profile_id, $columns) '
+        'SELECT 1, $columns FROM $table',
+      );
+      await db.execute('DROP TABLE $table');
+      await db.execute('ALTER TABLE new_$table RENAME TO $table');
+    }
+    // streak_state / piggy_state cũ dùng id=1 làm khóa.
+    await db.execute(_v17TableSql('new_streak_state', _v17Bodies['streak_state']!));
+    await db.execute(
+      'INSERT INTO new_streak_state(profile_id, current, best, last_active, shields, run_start) '
+      'SELECT 1, current, best, last_active, shields, run_start '
+      'FROM streak_state WHERE id = 1',
+    );
+    await db.execute('DROP TABLE streak_state');
+    await db.execute('ALTER TABLE new_streak_state RENAME TO streak_state');
+    await db.rawInsert(
+        'INSERT OR IGNORE INTO streak_state(profile_id) VALUES(1)');
+    await db.execute(_v17TableSql('new_piggy_state', _v17Bodies['piggy_state']!));
+    await db.execute(
+      'INSERT INTO new_piggy_state(profile_id, balance, last_interest_week) '
+      'SELECT 1, balance, last_interest_week FROM piggy_state WHERE id = 1',
+    );
+    await db.execute('DROP TABLE piggy_state');
+    await db.execute('ALTER TABLE new_piggy_state RENAME TO piggy_state');
+    await db.rawInsert(
+        'INSERT OR IGNORE INTO piggy_state(profile_id) VALUES(1)');
   }
 
   /// Bảng F7 mục 7C (v15): ống heo + cấp công trình đảo của tớ.
@@ -437,16 +671,145 @@ class AppDatabase {
       )''');
   }
 
+  // --- Hồ sơ bé (Đợt 4) ---
+
+  /// Mọi hồ sơ, theo thứ tự tạo.
+  Future<List<ChildProfile>> profiles() async {
+    final d = await db;
+    final rows =
+        await d.query('profiles', orderBy: 'created_at ASC, id ASC');
+    return rows.map(ChildProfile.fromMap).toList();
+  }
+
+  Future<ChildProfile?> profileById(int id) async {
+    final d = await db;
+    final rows =
+        await d.query('profiles', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : ChildProfile.fromMap(rows.first);
+  }
+
+  /// Tạo hồ sơ mới kèm ví xu trống, cài đặt theo bé, ống heo,
+  /// chuỗi ngày và đảo đầu tiên đã mở. Trả về id hồ sơ mới.
+  Future<int> createProfile({
+    required String name,
+    required int grade,
+    required String gender,
+    String? mascot,
+  }) async {
+    final d = await db;
+    final cleanName = sanitizeProfileName(name);
+    return d.transaction((txn) async {
+      final id = await txn.insert('profiles', {
+        'name': cleanName,
+        'grade': normalizeGrade(grade),
+        'gender': normalizeGender(gender),
+        'mascot': mascot,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      await txn.insert('profile', {'id': id, 'name': cleanName, 'coins': 0});
+      await txn.rawInsert(
+          'INSERT OR IGNORE INTO profile_settings(profile_id) VALUES(?)',
+          [id]);
+      await txn.rawInsert(
+          'INSERT OR IGNORE INTO piggy_state(profile_id, balance) VALUES(?, 0)',
+          [id]);
+      await txn.rawInsert(
+          'INSERT OR IGNORE INTO streak_state(profile_id) VALUES(?)', [id]);
+      // Đảo đầu tiên luôn mở cho bé mới.
+      await txn.insert('island_progress', {
+        'profile_id': id,
+        'island_id': 'on_tap_bo_sung',
+        'best_stars': 0,
+        'unlocked': 1,
+        'unlocked_by_parent': 0,
+      });
+      return id;
+    });
+  }
+
+  /// Sửa tên/lớp/giới tính của hồ sơ (chỉ sửa trường được truyền).
+  Future<void> updateProfile(
+    int id, {
+    String? name,
+    int? grade,
+    String? gender,
+  }) async {
+    final d = await db;
+    final values = <String, Object?>{};
+    if (name != null) values['name'] = sanitizeProfileName(name);
+    if (grade != null) values['grade'] = normalizeGrade(grade);
+    if (gender != null) values['gender'] = normalizeGender(gender);
+    if (values.isEmpty) return;
+    await d.update('profiles', values, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Xóa hồ sơ + toàn bộ dữ liệu tiến độ của bé đó.
+  /// Không xóa được hồ sơ cuối cùng. Trả về true nếu đã xóa.
+  Future<bool> deleteProfile(int id) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final countRows =
+          await txn.rawQuery('SELECT COUNT(*) AS c FROM profiles');
+      final total = (countRows.first['c'] as int?) ?? 0;
+      if (!canDeleteProfile(totalProfiles: total)) return false;
+      for (final table in _profileDataTables) {
+        await txn.delete(table, where: 'profile_id = ?', whereArgs: [id]);
+      }
+      await txn.delete('profile_settings',
+          where: 'profile_id = ?', whereArgs: [id]);
+      await txn.delete('profile', where: 'id = ?', whereArgs: [id]);
+      await txn.delete('profiles', where: 'id = ?', whereArgs: [id]);
+      return true;
+    });
+  }
+
+  /// Id hồ sơ đang dùng đã lưu (settings.active_profile_id).
+  Future<int?> savedActiveProfileId() async {
+    final d = await db;
+    final rows = await d.query('settings',
+        columns: ['active_profile_id'], where: 'id = 1', limit: 1);
+    if (rows.isEmpty) return null;
+    return rows.first['active_profile_id'] as int?;
+  }
+
+  Future<void> saveActiveProfileId(int id) async {
+    final d = await db;
+    await d.update('settings', {'active_profile_id': id}, where: 'id = 1');
+  }
+
+  /// Đọc một cài đặt theo bé đang chọn (profile_settings).
+  Future<String?> _profileSetting(String column) async {
+    final d = await db;
+    final rows = await d.query(
+      'profile_settings',
+      columns: [column],
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first[column] as String?;
+  }
+
+  Future<void> _setProfileSetting(String column, String? value) async {
+    final d = await db;
+    await d.rawInsert(
+      'INSERT INTO profile_settings(profile_id, $column) VALUES(?, ?) '
+      'ON CONFLICT(profile_id) DO UPDATE SET $column = excluded.$column',
+      [activeProfileId, value],
+    );
+  }
+
   // --- Tiến độ bài học ---
   Future<void> markPracticeDone(String islandId, String lessonId) async {
     final d = await db;
     // UPSERT để không xóa cờ lesson_viewed khi ghi đè.
     await d.rawInsert(
-      'INSERT INTO progress(island_id, lesson_id, practice_done, last_played) '
-      'VALUES(?, ?, 1, ?) '
-      'ON CONFLICT(island_id, lesson_id) DO UPDATE SET '
+      'INSERT INTO progress(profile_id, island_id, lesson_id, practice_done, last_played) '
+      'VALUES(?, ?, ?, 1, ?) '
+      'ON CONFLICT(profile_id, island_id, lesson_id) DO UPDATE SET '
       'practice_done = 1, last_played = excluded.last_played',
-      [islandId, lessonId, DateTime.now().millisecondsSinceEpoch],
+      [activeProfileId, islandId, lessonId, DateTime.now().millisecondsSinceEpoch],
     );
   }
 
@@ -457,17 +820,17 @@ class AppDatabase {
     final before = await d.query(
       'progress',
       columns: ['lesson_viewed'],
-      where: 'island_id = ? AND lesson_id = ?',
-      whereArgs: [islandId, lessonId],
+      where: 'profile_id = ? AND island_id = ? AND lesson_id = ?',
+      whereArgs: [activeProfileId, islandId, lessonId],
       limit: 1,
     );
     final firstTime = before.isEmpty ||
         ((before.first['lesson_viewed'] as int?) ?? 0) == 0;
     await d.rawInsert(
-      'INSERT INTO progress(island_id, lesson_id, lesson_viewed) '
-      'VALUES(?, ?, 1) '
-      'ON CONFLICT(island_id, lesson_id) DO UPDATE SET lesson_viewed = 1',
-      [islandId, lessonId],
+      'INSERT INTO progress(profile_id, island_id, lesson_id, lesson_viewed) '
+      'VALUES(?, ?, ?, 1) '
+      'ON CONFLICT(profile_id, island_id, lesson_id) DO UPDATE SET lesson_viewed = 1',
+      [activeProfileId, islandId, lessonId],
     );
     return firstTime;
   }
@@ -478,9 +841,10 @@ class AppDatabase {
     final rows = await d.rawQuery(
       'SELECT COUNT(*) AS c FROM content_lessons cl '
       'WHERE cl.kind = ? AND NOT EXISTS ('
-      'SELECT 1 FROM progress p WHERE p.lesson_id = cl.lesson_id '
+      'SELECT 1 FROM progress p WHERE p.profile_id = ? '
+      'AND p.lesson_id = cl.lesson_id '
       'AND p.lesson_viewed = 1)',
-      ['lesson'],
+      ['lesson', activeProfileId],
     );
     return ((rows.first['c'] as int?) ?? 0) > 0;
   }
@@ -490,8 +854,8 @@ class AppDatabase {
     final rows = await d.query(
       'progress',
       columns: ['lesson_id'],
-      where: 'island_id = ? AND lesson_viewed = 1',
-      whereArgs: [islandId],
+      where: 'profile_id = ? AND island_id = ? AND lesson_viewed = 1',
+      whereArgs: [activeProfileId, islandId],
     );
     return rows.map((r) => r['lesson_id'] as String).toSet();
   }
@@ -501,8 +865,8 @@ class AppDatabase {
     final rows = await d.query(
       'progress',
       columns: ['lesson_id'],
-      where: 'island_id = ? AND practice_done = 1',
-      whereArgs: [islandId],
+      where: 'profile_id = ? AND island_id = ? AND practice_done = 1',
+      whereArgs: [activeProfileId, islandId],
     );
     return rows.map((r) => r['lesson_id'] as String).toSet();
   }
@@ -510,7 +874,11 @@ class AppDatabase {
   // --- Tiến độ đảo (sao / mở khóa) ---
   Future<Map<String, IslandProgress>> allIslandProgress() async {
     final d = await db;
-    final rows = await d.query('island_progress');
+    final rows = await d.query(
+      'island_progress',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     final map = <String, IslandProgress>{};
     for (final r in rows) {
       final id = r['island_id'] as String;
@@ -530,19 +898,19 @@ class AppDatabase {
     final current = await d.query(
       'island_progress',
       columns: ['best_stars'],
-      where: 'island_id = ?',
-      whereArgs: [islandId],
+      where: 'profile_id = ? AND island_id = ?',
+      whereArgs: [activeProfileId, islandId],
     );
     final old = current.isEmpty ? 0 : (current.first['best_stars'] as int? ?? 0);
     final best = stars > old ? stars : old;
     // UPSERT: giữ nguyên unlocked_by_parent + completed_at.
     await d.rawInsert(
-      'INSERT INTO island_progress(island_id, best_stars, unlocked, last_played) '
-      'VALUES(?, ?, 1, ?) '
-      'ON CONFLICT(island_id) DO UPDATE SET '
+      'INSERT INTO island_progress(profile_id, island_id, best_stars, unlocked, last_played) '
+      'VALUES(?, ?, ?, 1, ?) '
+      'ON CONFLICT(profile_id, island_id) DO UPDATE SET '
       'best_stars = excluded.best_stars, unlocked = 1, '
       'last_played = excluded.last_played',
-      [islandId, best, now],
+      [activeProfileId, islandId, best, now],
     );
   }
 
@@ -551,8 +919,8 @@ class AppDatabase {
     final d = await db;
     await d.rawUpdate(
       'UPDATE island_progress SET completed_at = ? '
-      'WHERE island_id = ? AND completed_at IS NULL',
-      [DateTime.now().millisecondsSinceEpoch, islandId],
+      'WHERE profile_id = ? AND island_id = ? AND completed_at IS NULL',
+      [DateTime.now().millisecondsSinceEpoch, activeProfileId, islandId],
     );
   }
 
@@ -563,8 +931,8 @@ class AppDatabase {
     final current = await d.query(
       'island_progress',
       columns: ['best_stars', 'unlocked_by_parent'],
-      where: 'island_id = ?',
-      whereArgs: [nextIslandId],
+      where: 'profile_id = ? AND island_id = ?',
+      whereArgs: [activeProfileId, nextIslandId],
     );
     final best =
         current.isEmpty ? 0 : (current.first['best_stars'] as int? ?? 0);
@@ -572,11 +940,11 @@ class AppDatabase {
         ? 0
         : (current.first['unlocked_by_parent'] as int? ?? 0);
     await d.rawInsert(
-      'INSERT INTO island_progress(island_id, best_stars, unlocked, unlocked_by_parent, last_played) '
-      'VALUES(?, ?, 1, ?, ?) '
-      'ON CONFLICT(island_id) DO UPDATE SET '
+      'INSERT INTO island_progress(profile_id, island_id, best_stars, unlocked, unlocked_by_parent, last_played) '
+      'VALUES(?, ?, ?, 1, ?, ?) '
+      'ON CONFLICT(profile_id, island_id) DO UPDATE SET '
       'unlocked = 1, last_played = excluded.last_played',
-      [nextIslandId, best, byParent, DateTime.now().millisecondsSinceEpoch],
+      [activeProfileId, nextIslandId, best, byParent, DateTime.now().millisecondsSinceEpoch],
     );
   }
 
@@ -584,19 +952,20 @@ class AppDatabase {
     final d = await db;
     final current = await d.query(
       'island_progress',
-      where: 'island_id = ?',
-      whereArgs: [islandId],
+      where: 'profile_id = ? AND island_id = ?',
+      whereArgs: [activeProfileId, islandId],
     );
     final best =
         current.isEmpty ? 0 : (current.first['best_stars'] as int? ?? 0);
     await d.rawInsert(
-      'INSERT INTO island_progress(island_id, best_stars, unlocked, unlocked_by_parent, last_played) '
-      'VALUES(?, ?, ?, ?, ?) '
-      'ON CONFLICT(island_id) DO UPDATE SET '
+      'INSERT INTO island_progress(profile_id, island_id, best_stars, unlocked, unlocked_by_parent, last_played) '
+      'VALUES(?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT(profile_id, island_id) DO UPDATE SET '
       'unlocked = excluded.unlocked, '
       'unlocked_by_parent = excluded.unlocked_by_parent, '
       'last_played = excluded.last_played',
       [
+        activeProfileId,
         islandId,
         best,
         unlocked ? 1 : 0,
@@ -616,6 +985,7 @@ class AppDatabase {
     final d = await db;
     final now = DateTime.now().millisecondsSinceEpoch;
     await d.insert('answer_log', {
+      'profile_id': activeProfileId,
       'question_id': questionId,
       'correct': correct ? 1 : 0,
       'answered_at': now,
@@ -644,31 +1014,35 @@ class AppDatabase {
     }
     if (skill != null && skill.isNotEmpty) {
       await d.rawInsert(
-        'INSERT INTO skill_stats(skill, correct_count, wrong_count, last_at) '
-        'VALUES(?, ?, ?, ?) '
-        'ON CONFLICT(skill) DO UPDATE SET '
+        'INSERT INTO skill_stats(profile_id, skill, correct_count, wrong_count, last_at) '
+        'VALUES(?, ?, ?, ?, ?) '
+        'ON CONFLICT(profile_id, skill) DO UPDATE SET '
         'correct_count = correct_count + excluded.correct_count, '
         'wrong_count = wrong_count + excluded.wrong_count, '
         'last_at = excluded.last_at',
-        [skill, correct ? 1 : 0, correct ? 0 : 1, now],
+        [activeProfileId, skill, correct ? 1 : 0, correct ? 0 : 1, now],
       );
       // F4: cửa sổ 20 câu gần nhất theo kỹ năng chuẩn hóa.
       final skillId = skillForTag(skill);
-      await d.insert('skill_window',
-          {'skill': skillId, 'at': now, 'ok': correct ? 1 : 0});
+      await d.insert('skill_window', {
+        'profile_id': activeProfileId,
+        'skill': skillId,
+        'at': now,
+        'ok': correct ? 1 : 0,
+      });
       await d.rawDelete(
-        'DELETE FROM skill_window WHERE skill = ? AND rowid NOT IN '
-        '(SELECT rowid FROM skill_window WHERE skill = ? '
+        'DELETE FROM skill_window WHERE profile_id = ? AND skill = ? AND rowid NOT IN '
+        '(SELECT rowid FROM skill_window WHERE profile_id = ? AND skill = ? '
         'ORDER BY at DESC, rowid DESC LIMIT 20)',
-        [skillId, skillId],
+        [activeProfileId, skillId, activeProfileId, skillId],
       );
     }
 
     // Hộp ôn Leitner.
     final boxRows = await d.query(
       'review_box',
-      where: 'question_id = ?',
-      whereArgs: [questionId],
+      where: 'profile_id = ? AND question_id = ?',
+      whereArgs: [activeProfileId, questionId],
       limit: 1,
     );
     if (!correct) {
@@ -678,6 +1052,7 @@ class AppDatabase {
       await d.insert(
         'review_box',
         {
+          'profile_id': activeProfileId,
           'question_id': questionId,
           'wrong_count': wrong,
           'box': 1,
@@ -690,19 +1065,20 @@ class AppDatabase {
       final nb = nextBox(currentBox, true);
       if (nb == 0) {
         await d.delete('review_box',
-            where: 'question_id = ?', whereArgs: [questionId]);
+            where: 'profile_id = ? AND question_id = ?',
+            whereArgs: [activeProfileId, questionId]);
         // F4: đếm câu tốt nghiệp hộp ôn cho huy hiệu «Trí nhớ cá voi».
         await d.rawInsert(
-          'INSERT INTO badge_counters(key, value) VALUES(?, 1) '
-          'ON CONFLICT(key) DO UPDATE SET value = value + 1',
-          ['graduated'],
+          'INSERT INTO badge_counters(profile_id, key, value) VALUES(?, ?, 1) '
+          'ON CONFLICT(profile_id, key) DO UPDATE SET value = value + 1',
+          [activeProfileId, 'graduated'],
         );
       } else {
         await d.update(
           'review_box',
           {'box': nb, 'next_review_at': nextReviewAt(nb, now)},
-          where: 'question_id = ?',
-          whereArgs: [questionId],
+          where: 'profile_id = ? AND question_id = ?',
+          whereArgs: [activeProfileId, questionId],
         );
       }
     }
@@ -711,7 +1087,11 @@ class AppDatabase {
   /// Các mục trong hộp ôn đã đến hạn (thuần dữ liệu, logic chọn ở review_logic).
   Future<List<ReviewEntry>> reviewEntries() async {
     final d = await db;
-    final rows = await d.query('review_box');
+    final rows = await d.query(
+      'review_box',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return rows
         .map((r) => ReviewEntry(
               questionId: r['question_id'] as String,
@@ -732,7 +1112,11 @@ class AppDatabase {
 
   Future<List<SkillStat>> skillStats() async {
     final d = await db;
-    final rows = await d.query('skill_stats');
+    final rows = await d.query(
+      'skill_stats',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return rows
         .map((r) => SkillStat(
               skill: r['skill'] as String,
@@ -751,8 +1135,8 @@ class AppDatabase {
     final rows = await d.rawQuery(
       'SELECT COUNT(*) AS total, '
       'COALESCE(SUM(correct), 0) AS correct '
-      'FROM answer_log WHERE answered_at >= ?',
-      [since],
+      'FROM answer_log WHERE profile_id = ? AND answered_at >= ?',
+      [activeProfileId, since],
     );
     final r = rows.first;
     return (
@@ -763,7 +1147,12 @@ class AppDatabase {
 
   Future<Set<String>> answeredQuestionIds() async {
     final d = await db;
-    final rows = await d.query('answer_log', columns: ['question_id']);
+    final rows = await d.query(
+      'answer_log',
+      columns: ['question_id'],
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return rows.map((r) => r['question_id'] as String).toSet();
   }
 
@@ -772,12 +1161,13 @@ class AppDatabase {
     final rows = await d.query(
       'answer_log',
       columns: ['question_id'],
-      where: 'correct = 0',
+      where: 'profile_id = ? AND correct = 0',
+      whereArgs: [activeProfileId],
     );
     return rows.map((r) => r['question_id'] as String).toSet();
   }
 
-  // --- Cài đặt / PIN ---
+  // --- Cài đặt / PIN (toàn cục, không theo bé) ---
   Future<bool> isSoundOn() async {
     final d = await db;
     final rows = await d.query('settings', columns: ['sound_on']);
@@ -883,7 +1273,11 @@ class AppDatabase {
   Future<Map<String, ({int plays, int bestScore, String? lastPlayed})>>
       minigameStats() async {
     final d = await db;
-    final rows = await d.query('minigame_stats');
+    final rows = await d.query(
+      'minigame_stats',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return {
       for (final r in rows)
         r['game_id'] as String: (
@@ -898,20 +1292,22 @@ class AppDatabase {
   Future<bool> recordMinigamePlay(String gameId, int score) async {
     final d = await db;
     final rows = await d.query('minigame_stats',
-        where: 'game_id = ?', whereArgs: [gameId], limit: 1);
+        where: 'profile_id = ? AND game_id = ?',
+        whereArgs: [activeProfileId, gameId],
+        limit: 1);
     final oldBest =
         rows.isEmpty ? 0 : ((rows.first['best_score'] as int?) ?? 0);
     final now = DateTime.now();
     final today =
         '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     await d.rawInsert(
-      'INSERT INTO minigame_stats(game_id, plays, best_score, last_played) '
-      'VALUES(?, 1, ?, ?) '
-      'ON CONFLICT(game_id) DO UPDATE SET '
+      'INSERT INTO minigame_stats(profile_id, game_id, plays, best_score, last_played) '
+      'VALUES(?, ?, 1, ?, ?) '
+      'ON CONFLICT(profile_id, game_id) DO UPDATE SET '
       'plays = plays + 1, '
       'best_score = MAX(best_score, excluded.best_score), '
       'last_played = excluded.last_played',
-      [gameId, score, today],
+      [activeProfileId, gameId, score, today],
     );
     return score > oldBest;
   }
@@ -943,11 +1339,11 @@ class AppDatabase {
     if (skill == null || skill.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     await d.rawInsert(
-      'INSERT INTO skill_stats(skill, correct_count, wrong_count, last_at) '
-      'VALUES(?, 0, 1, ?) '
-      'ON CONFLICT(skill) DO UPDATE SET '
+      'INSERT INTO skill_stats(profile_id, skill, correct_count, wrong_count, last_at) '
+      'VALUES(?, ?, 0, 1, ?) '
+      'ON CONFLICT(profile_id, skill) DO UPDATE SET '
       'wrong_count = wrong_count + 1, last_at = excluded.last_at',
-      [skill, now],
+      [activeProfileId, skill, now],
     );
   }
 
@@ -972,7 +1368,8 @@ class AppDatabase {
   // --- Xu + cửa hàng (SPEC giao diện mục 8, 10) ---
   Future<int> coins() async {
     final d = await db;
-    final rows = await d.query('profile', columns: ['coins']);
+    final rows = await d.query('profile',
+        columns: ['coins'], where: 'id = ?', whereArgs: [activeProfileId]);
     if (rows.isEmpty) return 0;
     return (rows.first['coins'] as int?) ?? 0;
   }
@@ -980,8 +1377,8 @@ class AppDatabase {
   Future<void> addCoins(int amount) async {
     final d = await db;
     await d.rawUpdate(
-      'UPDATE profile SET coins = coins + ? WHERE id = 1',
-      [amount],
+      'UPDATE profile SET coins = coins + ? WHERE id = ?',
+      [amount, activeProfileId],
     );
   }
 
@@ -990,8 +1387,8 @@ class AppDatabase {
   Future<bool> claimReward(String key, int amount) async {
     final d = await db;
     final inserted = await d.rawInsert(
-      'INSERT OR IGNORE INTO reward_log(key, claimed_at) VALUES(?, ?)',
-      [key, DateTime.now().millisecondsSinceEpoch],
+      'INSERT OR IGNORE INTO reward_log(profile_id, key, claimed_at) VALUES(?, ?, ?)',
+      [activeProfileId, key, DateTime.now().millisecondsSinceEpoch],
     );
     if (inserted == 0) return false;
     await addCoins(amount);
@@ -1002,15 +1399,20 @@ class AppDatabase {
   Future<int> countRewards(String keyPrefix) async {
     final d = await db;
     final rows = await d.rawQuery(
-      'SELECT COUNT(*) AS c FROM reward_log WHERE key LIKE ?',
-      ['$keyPrefix%'],
+      'SELECT COUNT(*) AS c FROM reward_log WHERE profile_id = ? AND key LIKE ?',
+      [activeProfileId, '$keyPrefix%'],
     );
     return (rows.first['c'] as int?) ?? 0;
   }
 
   Future<Set<String>> ownedItemIds() async {
     final d = await db;
-    final rows = await d.query('owned_items', columns: ['item_id']);
+    final rows = await d.query(
+      'owned_items',
+      columns: ['item_id'],
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return rows.map((r) => r['item_id'] as String).toSet();
   }
 
@@ -1019,7 +1421,8 @@ class AppDatabase {
     final rows = await d.query(
       'owned_items',
       columns: ['item_id'],
-      where: 'equipped = 1',
+      where: 'profile_id = ? AND equipped = 1',
+      whereArgs: [activeProfileId],
     );
     return rows.map((r) => r['item_id'] as String).toSet();
   }
@@ -1028,20 +1431,22 @@ class AppDatabase {
   Future<bool> buyItem(String itemId, int price) async {
     final d = await db;
     return d.transaction((txn) async {
-      final rows = await txn.query('profile', columns: ['coins']);
+      final rows = await txn.query('profile',
+          columns: ['coins'], where: 'id = ?', whereArgs: [activeProfileId]);
       final balance = rows.isEmpty ? 0 : (rows.first['coins'] as int? ?? 0);
       if (balance < price) return false;
       final owned = await txn.query(
         'owned_items',
-        where: 'item_id = ?',
-        whereArgs: [itemId],
+        where: 'profile_id = ? AND item_id = ?',
+        whereArgs: [activeProfileId, itemId],
       );
       if (owned.isNotEmpty) return false;
       await txn.rawUpdate(
-        'UPDATE profile SET coins = coins - ? WHERE id = 1',
-        [price],
+        'UPDATE profile SET coins = coins - ? WHERE id = ?',
+        [price, activeProfileId],
       );
       await txn.insert('owned_items', {
+        'profile_id': activeProfileId,
         'item_id': itemId,
         'equipped': 0,
         'acquired_at': DateTime.now().millisecondsSinceEpoch,
@@ -1056,6 +1461,7 @@ class AppDatabase {
     await d.insert(
       'owned_items',
       {
+        'profile_id': activeProfileId,
         'item_id': itemId,
         'equipped': 0,
         'acquired_at': DateTime.now().millisecondsSinceEpoch,
@@ -1072,8 +1478,8 @@ class AppDatabase {
         await txn.update(
           'owned_items',
           {'equipped': id == itemId ? 1 : 0},
-          where: 'item_id = ?',
-          whereArgs: [id],
+          where: 'profile_id = ? AND item_id = ?',
+          whereArgs: [activeProfileId, id],
         );
       }
     });
@@ -1084,34 +1490,24 @@ class AppDatabase {
     await d.update(
       'owned_items',
       {'equipped': 0},
-      where: 'item_id = ?',
-      whereArgs: [itemId],
+      where: 'profile_id = ? AND item_id = ?',
+      whereArgs: [activeProfileId, itemId],
     );
   }
 
   // --- F7 mục 7C: ước mơ + ống heo + đảo của tớ (v15) ---
 
   /// Món bé đang mơ (id trong owned_items), null = chưa chọn.
-  Future<String?> wishItemId() async {
-    final d = await db;
-    final rows = await d.query('settings', columns: ['wish_item_id']);
-    if (rows.isEmpty) return null;
-    return rows.first['wish_item_id'] as String?;
-  }
+  Future<String?> wishItemId() => _profileSetting('wish_item_id');
 
-  Future<void> setWishItemId(String? itemId) async {
-    final d = await db;
-    await d.update(
-      'settings',
-      {'wish_item_id': itemId},
-      where: 'id = 1',
-    );
-  }
+  Future<void> setWishItemId(String? itemId) =>
+      _setProfileSetting('wish_item_id', itemId);
 
   /// Trạng thái ống heo: số xu đang cất + tuần ISO lần nhận lãi gần nhất.
   Future<({int balance, String? lastInterestWeek})> piggyState() async {
     final d = await db;
-    final rows = await d.query('piggy_state', where: 'id = 1', limit: 1);
+    final rows = await d.query('piggy_state',
+        where: 'profile_id = ?', whereArgs: [activeProfileId], limit: 1);
     if (rows.isEmpty) return (balance: 0, lastInterestWeek: null);
     return (
       balance: (rows.first['balance'] as int?) ?? 0,
@@ -1125,17 +1521,18 @@ class AppDatabase {
     if (amount <= 0) return 0;
     final d = await db;
     return d.transaction((txn) async {
-      final rows = await txn.query('profile', columns: ['coins']);
+      final rows = await txn.query('profile',
+          columns: ['coins'], where: 'id = ?', whereArgs: [activeProfileId]);
       final balance = rows.isEmpty ? 0 : (rows.first['coins'] as int? ?? 0);
       final moved = amount > balance ? balance : amount;
       if (moved <= 0) return 0;
       await txn.rawUpdate(
-        'UPDATE profile SET coins = coins - ? WHERE id = 1',
-        [moved],
+        'UPDATE profile SET coins = coins - ? WHERE id = ?',
+        [moved, activeProfileId],
       );
       await txn.rawUpdate(
-        'UPDATE piggy_state SET balance = balance + ? WHERE id = 1',
-        [moved],
+        'UPDATE piggy_state SET balance = balance + ? WHERE profile_id = ?',
+        [moved, activeProfileId],
       );
       return moved;
     });
@@ -1147,18 +1544,21 @@ class AppDatabase {
     final d = await db;
     return d.transaction((txn) async {
       final rows = await txn.query('piggy_state',
-          columns: ['balance'], where: 'id = 1', limit: 1);
+          columns: ['balance'],
+          where: 'profile_id = ?',
+          whereArgs: [activeProfileId],
+          limit: 1);
       final balance =
           rows.isEmpty ? 0 : (rows.first['balance'] as int? ?? 0);
       final moved = amount > balance ? balance : amount;
       if (moved <= 0) return 0;
       await txn.rawUpdate(
-        'UPDATE piggy_state SET balance = balance - ? WHERE id = 1',
-        [moved],
+        'UPDATE piggy_state SET balance = balance - ? WHERE profile_id = ?',
+        [moved, activeProfileId],
       );
       await txn.rawUpdate(
-        'UPDATE profile SET coins = coins + ? WHERE id = 1',
-        [moved],
+        'UPDATE profile SET coins = coins + ? WHERE id = ?',
+        [moved, activeProfileId],
       );
       return moved;
     });
@@ -1172,14 +1572,14 @@ class AppDatabase {
     final d = await db;
     return d.transaction((txn) async {
       final inserted = await txn.rawInsert(
-        'INSERT OR IGNORE INTO reward_log(key, claimed_at) VALUES(?, ?)',
-        ['piggy:$week', DateTime.now().millisecondsSinceEpoch],
+        'INSERT OR IGNORE INTO reward_log(profile_id, key, claimed_at) VALUES(?, ?, ?)',
+        [activeProfileId, 'piggy:$week', DateTime.now().millisecondsSinceEpoch],
       );
       if (inserted == 0) return 0;
       await txn.rawUpdate(
         'UPDATE piggy_state SET balance = balance + ?, '
-        'last_interest_week = ? WHERE id = 1',
-        [interest, week],
+        'last_interest_week = ? WHERE profile_id = ?',
+        [interest, week, activeProfileId],
       );
       return interest;
     });
@@ -1188,7 +1588,11 @@ class AppDatabase {
   /// Cấp hiện tại của từng công trình đảo của tớ.
   Future<Map<String, int>> islandBuildLevels() async {
     final d = await db;
-    final rows = await d.query('island_build');
+    final rows = await d.query(
+      'island_build',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return {
       for (final r in rows)
         r['building_id'] as String: (r['level'] as int?) ?? 0,
@@ -1200,23 +1604,26 @@ class AppDatabase {
   Future<int?> upgradeIslandBuilding(String buildingId, int price) async {
     final d = await db;
     return d.transaction((txn) async {
-      final coinRows = await txn.query('profile', columns: ['coins']);
+      final coinRows = await txn.query('profile',
+          columns: ['coins'], where: 'id = ?', whereArgs: [activeProfileId]);
       final balance =
           coinRows.isEmpty ? 0 : (coinRows.first['coins'] as int? ?? 0);
       if (balance < price) return null;
       final rows = await txn.query('island_build',
-          where: 'building_id = ?', whereArgs: [buildingId], limit: 1);
+          where: 'profile_id = ? AND building_id = ?',
+          whereArgs: [activeProfileId, buildingId],
+          limit: 1);
       final level =
           rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
       final next = level + 1;
       await txn.rawUpdate(
-        'UPDATE profile SET coins = coins - ? WHERE id = 1',
-        [price],
+        'UPDATE profile SET coins = coins - ? WHERE id = ?',
+        [price, activeProfileId],
       );
       await txn.rawInsert(
-        'INSERT INTO island_build(building_id, level) VALUES(?, ?) '
-        'ON CONFLICT(building_id) DO UPDATE SET level = excluded.level',
-        [buildingId, next],
+        'INSERT INTO island_build(profile_id, building_id, level) VALUES(?, ?, ?) '
+        'ON CONFLICT(profile_id, building_id) DO UPDATE SET level = excluded.level',
+        [activeProfileId, buildingId, next],
       );
       return next;
     });
@@ -1225,44 +1632,26 @@ class AppDatabase {
   // --- F7 mục 7C.4–7C.5: chủ đề bản đồ + bạn đồng hành (v16) ---
 
   /// Chủ đề bản đồ đang dùng (null = ban ngày mặc định).
-  Future<String?> mapThemeId() async {
-    final d = await db;
-    final rows = await d.query('settings', columns: ['map_theme_id']);
-    if (rows.isEmpty) return null;
-    return rows.first['map_theme_id'] as String?;
-  }
+  Future<String?> mapThemeId() => _profileSetting('map_theme_id');
 
-  Future<void> setMapThemeId(String? themeId) async {
-    final d = await db;
-    await d.update(
-      'settings',
-      {'map_theme_id': themeId},
-      where: 'id = 1',
-    );
-  }
+  Future<void> setMapThemeId(String? themeId) =>
+      _setProfileSetting('map_theme_id', themeId);
 
   /// Bạn đồng hành đang đi theo thuyền (null = chưa có bạn nào).
-  Future<String?> activeCompanionId() async {
-    final d = await db;
-    final rows =
-        await d.query('settings', columns: ['active_companion_id']);
-    if (rows.isEmpty) return null;
-    return rows.first['active_companion_id'] as String?;
-  }
+  Future<String?> activeCompanionId() =>
+      _profileSetting('active_companion_id');
 
-  Future<void> setActiveCompanionId(String? companionId) async {
-    final d = await db;
-    await d.update(
-      'settings',
-      {'active_companion_id': companionId},
-      where: 'id = 1',
-    );
-  }
+  Future<void> setActiveCompanionId(String? companionId) =>
+      _setProfileSetting('active_companion_id', companionId);
 
   /// Cấp hiện tại của từng bạn đồng hành (0 = chưa có bạn).
   Future<Map<String, int>> companionLevels() async {
     final d = await db;
-    final rows = await d.query('companions');
+    final rows = await d.query(
+      'companions',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return {
       for (final r in rows)
         r['companion_id'] as String: (r['level'] as int?) ?? 0,
@@ -1276,23 +1665,26 @@ class AppDatabase {
   Future<int?> upgradeCompanion(String companionId, int price) async {
     final d = await db;
     return d.transaction((txn) async {
-      final coinRows = await txn.query('profile', columns: ['coins']);
+      final coinRows = await txn.query('profile',
+          columns: ['coins'], where: 'id = ?', whereArgs: [activeProfileId]);
       final balance =
-          coinRows.isEmpty ? 0 : (coinRows.first['coins'] as int?) ?? 0;
+          coinRows.isEmpty ? 0 : (coinRows.first['coins'] as int? ?? 0);
       if (balance < price) return null;
       final rows = await txn.query('companions',
-          where: 'companion_id = ?', whereArgs: [companionId], limit: 1);
+          where: 'profile_id = ? AND companion_id = ?',
+          whereArgs: [activeProfileId, companionId],
+          limit: 1);
       final level =
           rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
       final next = level + 1;
       await txn.rawUpdate(
-        'UPDATE profile SET coins = coins - ? WHERE id = 1',
-        [price],
+        'UPDATE profile SET coins = coins - ? WHERE id = ?',
+        [price, activeProfileId],
       );
       await txn.rawInsert(
-        'INSERT INTO companions(companion_id, level) VALUES(?, ?) '
-        'ON CONFLICT(companion_id) DO UPDATE SET level = excluded.level',
-        [companionId, next],
+        'INSERT INTO companions(profile_id, companion_id, level) VALUES(?, ?, ?) '
+        'ON CONFLICT(profile_id, companion_id) DO UPDATE SET level = excluded.level',
+        [activeProfileId, companionId, next],
       );
       return next;
     });
@@ -1304,7 +1696,9 @@ class AppDatabase {
   Future<int> dailyAnswers(String date) async {
     final d = await db;
     final rows = await d.query('daily_activity',
-        where: 'date = ?', whereArgs: [date], limit: 1);
+        where: 'profile_id = ? AND date = ?',
+        whereArgs: [activeProfileId, date],
+        limit: 1);
     if (rows.isEmpty) return 0;
     return (rows.first['answers'] as int?) ?? 0;
   }
@@ -1313,9 +1707,9 @@ class AppDatabase {
   Future<int> bumpDailyAnswers(String date) async {
     final d = await db;
     await d.rawInsert(
-      'INSERT INTO daily_activity(date, answers) VALUES(?, 1) '
-      'ON CONFLICT(date) DO UPDATE SET answers = answers + 1',
-      [date],
+      'INSERT INTO daily_activity(profile_id, date, answers) VALUES(?, ?, 1) '
+      'ON CONFLICT(profile_id, date) DO UPDATE SET answers = answers + 1',
+      [activeProfileId, date],
     );
     return dailyAnswers(date);
   }
@@ -1323,16 +1717,18 @@ class AppDatabase {
   Future<List<Map<String, Object?>>> questsForDate(String date) async {
     final d = await db;
     return d.query('daily_quest',
-        where: 'date = ?', whereArgs: [date], orderBy: 'rowid');
+        where: 'profile_id = ? AND date = ?',
+        whereArgs: [activeProfileId, date],
+        orderBy: 'rowid');
   }
 
   Future<void> insertQuest(
       String date, String questId, int target, String? extra) async {
     final d = await db;
     await d.rawInsert(
-      'INSERT OR IGNORE INTO daily_quest(date, quest_id, target, extra) '
-      'VALUES(?, ?, ?, ?)',
-      [date, questId, target, extra],
+      'INSERT OR IGNORE INTO daily_quest(profile_id, date, quest_id, target, extra) '
+      'VALUES(?, ?, ?, ?, ?)',
+      [activeProfileId, date, questId, target, extra],
     );
   }
 
@@ -1342,8 +1738,8 @@ class AppDatabase {
     final d = await db;
     await d.rawUpdate(
       'UPDATE daily_quest SET progress = MIN(target, MAX(progress, ?)) '
-      'WHERE date = ? AND quest_id = ?',
-      [progress, date, questId],
+      'WHERE profile_id = ? AND date = ? AND quest_id = ?',
+      [progress, activeProfileId, date, questId],
     );
   }
 
@@ -1352,15 +1748,15 @@ class AppDatabase {
     await d.update(
       'daily_quest',
       {'claimed': 1},
-      where: 'date = ? AND quest_id = ?',
-      whereArgs: [date, questId],
+      where: 'profile_id = ? AND date = ? AND quest_id = ?',
+      whereArgs: [activeProfileId, date, questId],
     );
   }
 
   Future<Map<String, Object?>?> streakRow() async {
     final d = await db;
-    final rows =
-        await d.query('streak_state', where: 'id = 1', limit: 1);
+    final rows = await d.query('streak_state',
+        where: 'profile_id = ?', whereArgs: [activeProfileId], limit: 1);
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -1373,12 +1769,12 @@ class AppDatabase {
   }) async {
     final d = await db;
     await d.rawInsert(
-      'INSERT INTO streak_state(id, current, best, last_active, shields, run_start) '
-      'VALUES(1, ?, ?, ?, ?, ?) '
-      'ON CONFLICT(id) DO UPDATE SET current = excluded.current, '
+      'INSERT INTO streak_state(profile_id, current, best, last_active, shields, run_start) '
+      'VALUES(?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT(profile_id) DO UPDATE SET current = excluded.current, '
       'best = excluded.best, last_active = excluded.last_active, '
       'shields = excluded.shields, run_start = excluded.run_start',
-      [current, best, lastActive, shields, runStart],
+      [activeProfileId, current, best, lastActive, shields, runStart],
     );
   }
 
@@ -1386,7 +1782,12 @@ class AppDatabase {
 
   Future<Set<String>> bottleIds() async {
     final d = await db;
-    final rows = await d.query('bottle_messages', columns: ['id']);
+    final rows = await d.query(
+      'bottle_messages',
+      columns: ['id'],
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return rows.map((r) => r['id'] as String).toSet();
   }
 
@@ -1395,8 +1796,8 @@ class AppDatabase {
     final d = await db;
     final rows = await d.rawQuery(
       'SELECT COUNT(*) AS c FROM bottle_messages '
-      'WHERE received_at >= ? AND received_at < ?',
-      [fromMs, toMs],
+      'WHERE profile_id = ? AND received_at >= ? AND received_at < ?',
+      [activeProfileId, fromMs, toMs],
     );
     return (rows.first['c'] as int?) ?? 0;
   }
@@ -1405,22 +1806,29 @@ class AppDatabase {
       String id, String text, int coins, int receivedAtMs) async {
     final d = await db;
     await d.rawInsert(
-      'INSERT OR IGNORE INTO bottle_messages(id, text, coins, received_at) '
-      'VALUES(?, ?, ?, ?)',
-      [id, text, coins, receivedAtMs],
+      'INSERT OR IGNORE INTO bottle_messages(profile_id, id, text, coins, received_at) '
+      'VALUES(?, ?, ?, ?, ?)',
+      [activeProfileId, id, text, coins, receivedAtMs],
     );
   }
 
   /// Mọi thư, mới nhất trước.
   Future<List<Map<String, Object?>>> bottleMessages() async {
     final d = await db;
-    return d.query('bottle_messages', orderBy: 'received_at DESC');
+    return d.query(
+      'bottle_messages',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+      orderBy: 'received_at DESC',
+    );
   }
 
   Future<int> unopenedBottleCount() async {
     final d = await db;
     final rows = await d.rawQuery(
-        'SELECT COUNT(*) AS c FROM bottle_messages WHERE opened_at IS NULL');
+        'SELECT COUNT(*) AS c FROM bottle_messages '
+        'WHERE profile_id = ? AND opened_at IS NULL',
+        [activeProfileId]);
     return (rows.first['c'] as int?) ?? 0;
   }
 
@@ -1429,15 +1837,17 @@ class AppDatabase {
   Future<int> openBottleMessage(String id) async {
     final d = await db;
     final rows = await d.query('bottle_messages',
-        where: 'id = ?', whereArgs: [id], limit: 1);
+        where: 'profile_id = ? AND id = ?',
+        whereArgs: [activeProfileId, id],
+        limit: 1);
     if (rows.isEmpty) return 0;
     final row = rows.first;
     if (row['opened_at'] == null) {
       await d.update(
         'bottle_messages',
         {'opened_at': DateTime.now().millisecondsSinceEpoch},
-        where: 'id = ?',
-        whereArgs: [id],
+        where: 'profile_id = ? AND id = ?',
+        whereArgs: [activeProfileId, id],
       );
     }
     final coins = (row['coins'] as int?) ?? 0;
@@ -1445,7 +1855,8 @@ class AppDatabase {
     if (coins > 0 && !claimed) {
       final got = await claimReward('bottle:$id', coins);
       await d.update('bottle_messages', {'claimed': 1},
-          where: 'id = ?', whereArgs: [id]);
+          where: 'profile_id = ? AND id = ?',
+          whereArgs: [activeProfileId, id]);
       return got ? coins : 0;
     }
     return 0;
@@ -1456,7 +1867,12 @@ class AppDatabase {
   /// Cửa sổ 20 câu gần nhất theo kỹ năng: skill -> [(atMs, ok)] cũ→mới.
   Future<Map<String, List<(int, bool)>>> skillWindows() async {
     final d = await db;
-    final rows = await d.query('skill_window', orderBy: 'at ASC, rowid ASC');
+    final rows = await d.query(
+      'skill_window',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+      orderBy: 'at ASC, rowid ASC',
+    );
     final out = <String, List<(int, bool)>>{};
     for (final r in rows) {
       out.putIfAbsent(r['skill'] as String, () => []).add((
@@ -1469,41 +1885,59 @@ class AppDatabase {
 
   Future<Set<String>> earnedBadgeIds() async {
     final d = await db;
-    final rows = await d.query('badges', columns: ['badge_id']);
+    final rows = await d.query(
+      'badges',
+      columns: ['badge_id'],
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
     return rows.map((r) => r['badge_id'] as String).toSet();
   }
 
   Future<List<Map<String, Object?>>> badges() async {
     final d = await db;
-    return d.query('badges', orderBy: 'earned_at DESC');
+    return d.query(
+      'badges',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+      orderBy: 'earned_at DESC',
+    );
   }
 
   /// Cấp huy hiệu idempotent: trả true nếu mới cấp (lúc đó mới thưởng xu).
   Future<bool> awardBadge(String badgeId) async {
     final d = await db;
     final n = await d.rawInsert(
-      'INSERT OR IGNORE INTO badges(badge_id, earned_at) VALUES(?, ?)',
-      [badgeId, DateTime.now().millisecondsSinceEpoch],
+      'INSERT OR IGNORE INTO badges(profile_id, badge_id, earned_at) VALUES(?, ?, ?)',
+      [activeProfileId, badgeId, DateTime.now().millisecondsSinceEpoch],
     );
     return n > 0;
   }
 
   Future<void> markBadgesSeen() async {
     final d = await db;
-    await d.update('badges', {'seen': 1});
+    await d.update(
+      'badges',
+      {'seen': 1},
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
   }
 
   Future<int> unseenBadgeCount() async {
     final d = await db;
-    final rows = await d
-        .rawQuery('SELECT COUNT(*) AS c FROM badges WHERE seen = 0');
+    final rows = await d.rawQuery(
+        'SELECT COUNT(*) AS c FROM badges WHERE profile_id = ? AND seen = 0',
+        [activeProfileId]);
     return (rows.first['c'] as int?) ?? 0;
   }
 
   Future<int> badgeCounter(String key) async {
     final d = await db;
     final rows = await d.query('badge_counters',
-        where: 'key = ?', whereArgs: [key], limit: 1);
+        where: 'profile_id = ? AND key = ?',
+        whereArgs: [activeProfileId, key],
+        limit: 1);
     if (rows.isEmpty) return 0;
     return (rows.first['value'] as int?) ?? 0;
   }
@@ -1512,46 +1946,69 @@ class AppDatabase {
   Future<void> bumpBadgeCounter(String key) async {
     final d = await db;
     await d.rawInsert(
-      'INSERT INTO badge_counters(key, value) VALUES(?, 1) '
-      'ON CONFLICT(key) DO UPDATE SET value = value + 1',
-      [key],
+      'INSERT INTO badge_counters(profile_id, key, value) VALUES(?, ?, 1) '
+      'ON CONFLICT(profile_id, key) DO UPDATE SET value = value + 1',
+      [activeProfileId, key],
     );
   }
 
   /// Nhật ký trả lời theo thứ tự thời gian (cho detectComeback).
   Future<List<Map<String, Object?>>> answerHistory() async {
     final d = await db;
-    return d.query('answer_log', orderBy: 'answered_at ASC, id ASC');
+    return d.query(
+      'answer_log',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+      orderBy: 'answered_at ASC, id ASC',
+    );
   }
 
   // --- Reset ---
+  /// Reset tiến độ của hồ sơ đang chọn — hồ sơ khác giữ nguyên.
+  /// Thư (bottle_messages) không bị xóa như hành vi cũ.
   Future<void> resetProgress() async {
     final d = await db;
-    await d.delete('progress');
-    await d.delete('island_progress');
-    await d.delete('answer_log');
-    await d.delete('review_box');
-    await d.delete('skill_stats');
-    await d.delete('owned_items');
-    await d.delete('reward_log');
-    await d.delete('daily_activity');
-    await d.delete('daily_quest');
-    await d.delete('streak_state');
-    await d.delete('skill_window');
-    await d.delete('badges');
-    await d.delete('badge_counters');
-    await d.delete('minigame_stats');
-    await d.delete('island_build');
-    await d.delete('companions');
-    await d.delete('piggy_state');
-    await d.rawInsert('INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
-    await d.update('settings', {'wish_item_id': null}, where: 'id = 1');
-    await d.update('settings',
-        {'map_theme_id': null, 'active_companion_id': null},
-        where: 'id = 1');
-    await d.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
-    await d.update('profile', {'coins': 0}, where: 'id = 1');
+    final pid = activeProfileId;
+    const resetTables = [
+      'progress',
+      'island_progress',
+      'answer_log',
+      'review_box',
+      'skill_stats',
+      'owned_items',
+      'reward_log',
+      'daily_activity',
+      'daily_quest',
+      'skill_window',
+      'badges',
+      'badge_counters',
+      'minigame_stats',
+      'island_build',
+      'companions',
+    ];
+    for (final table in resetTables) {
+      await d.delete(table, where: 'profile_id = ?', whereArgs: [pid]);
+    }
+    await d.rawInsert(
+        'INSERT OR IGNORE INTO piggy_state(profile_id) VALUES(?)', [pid]);
+    await d.rawUpdate(
+      'UPDATE piggy_state SET balance = 0, last_interest_week = NULL '
+      'WHERE profile_id = ?',
+      [pid],
+    );
+    await d.rawInsert(
+        'INSERT OR IGNORE INTO streak_state(profile_id) VALUES(?)', [pid]);
+    await d.rawUpdate(
+      'UPDATE streak_state SET current = 0, best = 0, last_active = NULL, '
+      'shields = 0, run_start = NULL WHERE profile_id = ?',
+      [pid],
+    );
+    await _setProfileSetting('wish_item_id', null);
+    await _setProfileSetting('map_theme_id', null);
+    await _setProfileSetting('active_companion_id', null);
+    await d.update('profile', {'coins': 0}, where: 'id = ?', whereArgs: [pid]);
     await d.insert('island_progress', {
+      'profile_id': pid,
       'island_id': 'on_tap_bo_sung',
       'best_stars': 0,
       'unlocked': 1,
