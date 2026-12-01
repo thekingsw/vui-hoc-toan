@@ -36,8 +36,11 @@ class DataLoader {
   final ContentStore _store;
 
   /// Nạp bản dự phòng đóng gói vào kho nếu kho còn trống.
-  Future<List<String>> _seedBundledIfEmpty() async {
+  /// Bản dự phòng là đảo lớp 5 nên chỉ nạp cho hồ sơ lớp 5
+  /// (Đợt 4 bước 2) — hồ sơ lớp khác không thấy đảo lớp 5.
+  Future<List<String>> _seedBundledIfEmpty({int grade = 5}) async {
     final errors = <String>[];
+    if (grade != 5) return errors;
     if (!await _store.isEmpty()) return errors;
     for (final islandId in bundledFallbackIslands) {
       try {
@@ -48,7 +51,7 @@ class DataLoader {
           errors.addAll(validateIslandJson(json));
         }
         // Version 0: bản xuất bản nào từ máy 92 cũng mới hơn và thay thế.
-        await _store.replaceIsland(json, 0, appBuild: 1 << 30);
+        await _store.replaceIsland(json, 0, appBuild: 1 << 30, grade: 5);
       } catch (e) {
         errors.add('[$islandId] không nạp được bản dự phòng: $e');
       }
@@ -56,16 +59,20 @@ class DataLoader {
     return errors;
   }
 
-  Future<IslandData?> loadIsland(String islandId) async {
-    await _seedBundledIfEmpty();
+  Future<IslandData?> loadIsland(String islandId, {int grade = 5}) async {
+    await _seedBundledIfEmpty(grade: grade);
     return _store.loadIsland(islandId);
   }
 
-  /// Nạp tất cả đảo trong [islandIds] từ kho nội dung.
-  Future<DataLoadResult> loadAll(List<String> islandIds) async {
+  /// Nạp các đảo trong [islandIds] thuộc lớp [grade] của hồ sơ đang
+  /// chọn từ kho nội dung (Đợt 4 bước 2). Đảo lớp khác đã có trong
+  /// kho được giữ nguyên, chỉ không trả về cho hồ sơ này.
+  Future<DataLoadResult> loadAll(List<String> islandIds,
+      {int grade = 5}) async {
     final islands = <String, IslandData>{};
-    final errors = await _seedBundledIfEmpty();
-    for (final id in islandIds) {
+    final errors = await _seedBundledIfEmpty(grade: grade);
+    final grades = await _store.islandGrades();
+    for (final id in filterIslandIdsByGrade(grades, islandIds, grade)) {
       try {
         final data = await _store.loadIsland(id);
         if (data != null) islands[id] = data;

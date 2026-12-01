@@ -20,6 +20,7 @@ import 'package:toan_lop_5/services/badge_service.dart';
 import 'package:toan_lop_5/widgets/badge_award_dialog.dart';
 import 'package:toan_lop_5/widgets/badge_frame.dart';
 import 'package:toan_lop_5/widgets/bottle_widget.dart';
+import 'package:toan_lop_5/widgets/grade_waiting_view.dart';
 import 'package:toan_lop_5/widgets/home_dock.dart';
 import 'package:toan_lop_5/widgets/home_hud.dart';
 import 'package:toan_lop_5/game/island/island_build_logic.dart';
@@ -718,6 +719,17 @@ void main() {
         ),
       ),
     ),
+  );
+
+  // Đợt 4 bước 2: màn chờ tải nội dung theo lớp (thẻ + nút tải lại).
+  layoutCases(
+    'GradeWaitingView',
+    () => GradeWaitingView(grade: 3, onRetry: _noop),
+  );
+
+  layoutCases(
+    'GradeWaitingView (đang kiểm tra)',
+    () => GradeWaitingView(grade: 4, checking: true, onRetry: _noop),
   );
 
   // Đợt 4: form hồ sơ (tên dài, chip lớp/giới tính).

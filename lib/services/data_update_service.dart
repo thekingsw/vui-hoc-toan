@@ -33,12 +33,17 @@ class IslandDataEntry {
     required this.file,
     required this.version,
     this.sha256 = '',
+    this.grade = 5,
   });
 
   final String islandId;
   final String file;
   final int version;
   final String sha256;
+
+  /// Lớp của đảo theo manifest (Đợt 4 bước 2); manifest cũ không
+  /// có trường này → mặc định 5.
+  final int grade;
 }
 
 class MessagesEntry {
@@ -100,6 +105,7 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
       file: file,
       version: v,
       sha256: m['sha256'] as String? ?? '',
+      grade: m['grade'] is num ? (m['grade'] as num).toInt() : 5,
     );
   }
   final schemaRaw = json['schema_version'];
@@ -128,12 +134,16 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
 
 /// Tính danh sách đảo cần tải: đảo có phiên bản trên server lớn hơn
 /// phiên bản đang có trong kho nội dung trên máy (chưa có = 0).
+/// Khi truyền [grade] (Đợt 4 bước 2): chỉ xét đảo thuộc lớp đó —
+/// đảo lớp khác không tải (đã có trong kho thì giữ nguyên, không xóa).
 List<String> planDataUpdates(
   Map<String, int> localVersions,
-  DataManifest remote,
-) {
+  DataManifest remote, {
+  int? grade,
+}) {
   final result = <String>[];
   for (final e in remote.islands.entries) {
+    if (grade != null && e.value.grade != grade) continue;
     final local = localVersions[e.key] ?? 0;
     if (e.value.version > local) result.add(e.key);
   }
@@ -189,8 +199,9 @@ Future<int> currentDataVersion([ContentStore? store]) async {
 /// Kiểm tra và tải nội dung bài học mới từ máy 92. Mọi lỗi đều được ghi
 /// vào [DataUpdateResult.errors] thay vì ném ra ngoài, để app chạy tiếp.
 /// Nếu có [appDb] thì tải luôn thư của ba (F3) trong cùng lần kiểm tra.
+/// Chỉ tải đảo thuộc lớp [grade] của hồ sơ đang chọn (Đợt 4 bước 2).
 Future<DataUpdateResult> checkAndUpdateData(
-    [ContentStore? store, AppDatabase? appDb]) async {
+    [ContentStore? store, AppDatabase? appDb, int grade = 5]) async {
   final contentStore = store ?? ContentStore();
   final errors = <String>[];
   final updated = <String>[];
@@ -249,7 +260,7 @@ Future<DataUpdateResult> checkAndUpdateData(
   }
 
   final localVersions = await contentStore.islandVersions();
-  final toUpdate = planDataUpdates(localVersions, remote);
+  final toUpdate = planDataUpdates(localVersions, remote, grade: grade);
 
   for (final islandId in toUpdate) {
     final entry = remote.islands[islandId]!;
@@ -283,7 +294,7 @@ Future<DataUpdateResult> checkAndUpdateData(
         continue;
       }
       await contentStore.replaceIsland(json, entry.version,
-          appBuild: appBuild);
+          appBuild: appBuild, grade: entry.grade);
       updated.add(islandId);
     } catch (_) {
       errors.add('Đảo $islandId: không tải được (mạng gián đoạn?).');

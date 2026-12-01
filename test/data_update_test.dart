@@ -95,6 +95,30 @@ void main() {
       expect(m, isNotNull);
       expect(m!.messages, isNull);
     });
+
+    test('đảo có grade thì đọc đúng lớp (Đợt 4 bước 2)', () {
+      final m = parseDataManifest({
+        'data_version': 15,
+        'islands': [
+          {'island_id': 'a', 'file': 'a.json', 'version': 1, 'grade': 3},
+          {'island_id': 'b', 'file': 'b.json', 'version': 1, 'grade': 5},
+        ],
+      });
+      expect(m!.islands['a']!.grade, 3);
+      expect(m.islands['b']!.grade, 5);
+    });
+
+    test('thiếu grade hoặc grade lạ thì mặc định lớp 5', () {
+      final m = parseDataManifest({
+        'data_version': 15,
+        'islands': [
+          {'island_id': 'a', 'file': 'a.json', 'version': 1},
+          {'island_id': 'b', 'file': 'b.json', 'version': 1, 'grade': 'ba'},
+        ],
+      });
+      expect(m!.islands['a']!.grade, 5);
+      expect(m.islands['b']!.grade, 5);
+    });
   });
 
   group('planDataUpdates', () {
@@ -129,6 +153,52 @@ void main() {
       final plan = planDataUpdates({'on_tap_bo_sung': 0},
           remote({'on_tap_bo_sung': 1}));
       expect(plan, ['on_tap_bo_sung']);
+    });
+
+    test('lọc theo lớp: hồ sơ lớp 3 + manifest toàn lớp 5 → rỗng', () {
+      final plan = planDataUpdates(
+          {}, remote({'on_tap_bo_sung': 1, 'so_thap_phan': 1}),
+          grade: 3);
+      expect(plan, isEmpty);
+    });
+
+    test('lọc theo lớp: chỉ tải đảo đúng lớp của hồ sơ', () {
+      final mixed = DataManifest(
+        version: 15,
+        schemaVersion: 1,
+        minAppVersion: '',
+        islands: {
+          'lop3_a': const IslandDataEntry(
+              islandId: 'lop3_a', file: 'lop3_a.json', version: 1, grade: 3),
+          'lop5_a': const IslandDataEntry(
+              islandId: 'lop5_a', file: 'lop5_a.json', version: 1, grade: 5),
+          'lop3_b': const IslandDataEntry(
+              islandId: 'lop3_b', file: 'lop3_b.json', version: 2, grade: 3),
+        },
+      );
+      expect(planDataUpdates({}, mixed, grade: 3), ['lop3_a', 'lop3_b']);
+      expect(planDataUpdates({}, mixed, grade: 5), ['lop5_a']);
+      // Đã có đúng version thì không tải lại, kể cả đúng lớp.
+      expect(planDataUpdates({'lop3_a': 1}, mixed, grade: 3), ['lop3_b']);
+    });
+  });
+
+  group('filterIslandIdsByGrade (hiển thị theo lớp)', () {
+    test('chỉ giữ đảo đúng lớp; đảo chưa ghi lớp coi là lớp 5', () {
+      final grades = {'a': 3, 'b': 5, 'c': 4};
+      expect(
+          filterIslandIdsByGrade(grades, ['a', 'b', 'c', 'd'], 3), ['a']);
+      expect(
+          filterIslandIdsByGrade(grades, ['a', 'b', 'c', 'd'], 5), ['b', 'd']);
+      expect(filterIslandIdsByGrade(grades, ['a', 'b', 'c'], 4), ['c']);
+    });
+
+    test('hồ sơ lớp 3 mà kho toàn đảo lớp 5 → danh sách rỗng (chờ tải)', () {
+      final grades = {'on_tap_bo_sung': 5, 'so_thap_phan': 5};
+      expect(
+          filterIslandIdsByGrade(
+              grades, ['on_tap_bo_sung', 'so_thap_phan'], 3),
+          isEmpty);
     });
   });
 

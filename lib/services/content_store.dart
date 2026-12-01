@@ -43,6 +43,18 @@ class ContentStore {
     };
   }
 
+  /// Lớp của từng đảo đang có trên máy (Đợt 4 bước 2; đảo chưa có
+  /// = vắng mặt, đảo cũ chưa ghi lớp = 5).
+  Future<Map<String, int>> islandGrades() async {
+    final d = await _database;
+    final rows = await d.query('content_islands',
+        columns: ['island_id', 'grade']);
+    return {
+      for (final r in rows)
+        r['island_id'] as String: (r['grade'] as int?) ?? 5,
+    };
+  }
+
   Future<int> dataVersion() async {
     final d = await _database;
     final rows = await d.query('content_meta',
@@ -70,10 +82,13 @@ class ContentStore {
   /// Thay toàn bộ nội dung một đảo bằng [islandJson] (đúng schema app
   /// đang dùng), trong một giao dịch: lỗi giữa chừng thì giữ bản cũ.
   /// Câu có min_app_version (số build) lớn hơn [appBuild] bị bỏ qua.
+  /// [grade]: lớp của đảo theo manifest (Đợt 4 bước 2); không truyền
+  /// thì đọc trường `grade` trong file đảo, vẫn thiếu thì mặc định 5.
   Future<void> replaceIsland(
     Map<String, dynamic> islandJson,
     int version, {
     required int appBuild,
+    int? grade,
   }) async {
     final d = await _database;
     final islandId = islandJson['island_id'] as String;
@@ -105,6 +120,10 @@ class ContentStore {
           'title': islandJson['title'] as String? ?? '',
           'ord': (islandJson['order'] as num?)?.toInt() ?? 0,
           'version': version,
+          'grade': grade ??
+              (islandJson['grade'] is num
+                  ? (islandJson['grade'] as num).toInt()
+                  : 5),
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
@@ -231,6 +250,7 @@ class ContentStore {
       'island_id': islandId,
       'title': isl.first['title'],
       'order': isl.first['ord'],
+      'grade': isl.first['grade'],
       'lessons': lessons,
       'questions': questions,
     });
@@ -247,4 +267,17 @@ List<Map<String, dynamic>> filterQuestionsForBuild(
     final minBuild = (q['min_app_version'] as num?)?.toInt() ?? 0;
     return minBuild <= appBuild;
   }).toList();
+}
+
+/// Lọc danh sách đảo theo lớp của hồ sơ (Đợt 4 bước 2): chỉ giữ đảo
+/// có lớp == [grade]. Đảo vắng mặt trong [islandGrades] (chưa tải)
+/// hoặc chưa ghi lớp được coi là lớp 5 (dữ liệu cũ).
+List<String> filterIslandIdsByGrade(
+  Map<String, int> islandGrades,
+  List<String> islandIds,
+  int grade,
+) {
+  return islandIds
+      .where((id) => (islandGrades[id] ?? 5) == grade)
+      .toList();
 }

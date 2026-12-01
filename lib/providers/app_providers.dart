@@ -10,6 +10,7 @@ import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
 import '../services/badge_service.dart';
+import '../services/data_update_service.dart';
 import '../services/database_service.dart';
 import '../services/haptic_service.dart';
 import '../services/profile_logic.dart';
@@ -47,6 +48,8 @@ final activeProfileProvider = FutureProvider<ChildProfile?>((ref) async {
 
 /// Đổi sang hồ sơ [id]: cập nhật DB (activeProfileId + settings),
 /// chốt nhiệm vụ/chuỗi của bé đó, rồi nạp lại toàn bộ số liệu.
+/// Đợt 4 bước 2: đổi sang hồ sơ lớp khác thì kiểm tra/tải luôn dữ
+/// liệu của lớp đó ở nền (không tải trùng đảo đã đúng version).
 Future<void> switchProfile(WidgetRef ref, int id) async {
   final db = ref.read(databaseProvider);
   db.activeProfileId = id;
@@ -55,6 +58,32 @@ Future<void> switchProfile(WidgetRef ref, int id) async {
   // Chốt ngày cho bé mới chọn (nhiệm vụ + chuỗi của bé đó).
   await ref.read(questServiceProvider).ensureToday();
   ref.read(progressRefreshProvider.notifier).state++;
+  final profile = await db.profileById(id);
+  checkAndUpdateData(null, db, profile?.grade ?? 5).then((result) {
+    if (result.newBottleMessages > 0) {
+      ref.read(progressRefreshProvider.notifier).state++;
+    }
+    if (!result.hasUpdates) return;
+    ref.invalidate(islandsProvider);
+    ref.read(dataUpdateNoticeProvider.notifier).state =
+        'Có bài học mới vừa được cập nhật!';
+  }).catchError((_) {});
+}
+
+/// Kiểm tra + tải bài học cho lớp của hồ sơ đang chọn (Đợt 4 bước 2).
+/// Dùng ở nút «Thử tải lại» của màn chờ tải; có bản mới thì nạp lại
+/// danh sách đảo. Trả về kết quả để màn hình báo cho bé/phụ huynh.
+Future<DataUpdateResult> syncDataForActiveProfile(WidgetRef ref) async {
+  final profile = await ref.read(activeProfileProvider.future);
+  final result = await checkAndUpdateData(
+      null, ref.read(databaseProvider), profile?.grade ?? 5);
+  if (result.newBottleMessages > 0) {
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+  if (result.hasUpdates) {
+    ref.invalidate(islandsProvider);
+  }
+  return result;
 }
 
 /// Dịch vụ âm thanh (1 instance cho cả app).
@@ -153,11 +182,15 @@ Future<void> checkBadges(WidgetRef ref) async {
 /// Giá trị là id đảo đích; bản đồ chạy xong thì xóa về null.
 final pendingSailProvider = StateProvider<String?>((ref) => null);
 
-/// Dữ liệu các đảo: đọc từ kho nội dung SQLite (đồng bộ từ app Soạn
-/// bài trên máy 92); lần mở đầu kho trống thì nạp bản dự phòng đảo 1
-/// đóng gói trong assets. Đảo chưa có nội dung thì vắng mặt ("Sắp có").
+/// Dữ liệu các đảo thuộc lớp của hồ sơ đang chọn (Đợt 4 bước 2):
+/// đọc từ kho nội dung SQLite (đồng bộ từ app Soạn bài trên máy 92);
+/// lần mở đầu kho trống thì nạp bản dự phòng đảo 1 đóng gói trong
+/// assets (chỉ hồ sơ lớp 5). Đảo chưa có nội dung thì vắng mặt
+/// ("Sắp có"); hồ sơ lớp chưa có đảo nào → map rỗng (màn chờ tải).
 final islandsProvider = FutureProvider<Map<String, IslandData>>((ref) async {
-  final result = await DataLoader().loadAll(islandOrderIds);
+  final profile = await ref.watch(activeProfileProvider.future);
+  final result =
+      await DataLoader().loadAll(islandOrderIds, grade: profile?.grade ?? 5);
   if (result.errors.isNotEmpty) {
     // Debug mode: báo rõ lỗi dữ liệu thay vì im lặng.
     throw StateError(

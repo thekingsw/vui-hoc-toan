@@ -197,11 +197,15 @@ class IslandData {
     required this.order,
     required this.lessons,
     required this.questions,
+    this.grade = 5,
   });
 
   final String islandId;
   final String title;
   final int order;
+
+  /// Lớp của đảo (Đợt 4 bước 2); dữ liệu cũ không có trường này → 5.
+  final int grade;
   final List<Lesson> lessons;
   final List<Question> questions;
 
@@ -226,6 +230,7 @@ class IslandData {
         islandId: json['island_id'] as String? ?? '',
         title: json['title'] as String? ?? '',
         order: (json['order'] as num?)?.toInt() ?? 0,
+        grade: json['grade'] is num ? (json['grade'] as num).toInt() : 5,
         lessons: json['lessons'] is List
             ? (json['lessons'] as List)
                 .map((l) =>

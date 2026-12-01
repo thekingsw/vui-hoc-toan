@@ -100,7 +100,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 17,
+      version: 18,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -216,6 +216,20 @@ class AppDatabase {
         // tiến độ, không mất xu.
         if (oldVersion < 17) {
           await _migrateToProfiles(db);
+        }
+        // v18: Đợt 4 bước 2 — lớp của từng đảo nội dung (lọc nội
+        // dung theo lớp của hồ sơ). Đảo đã tải từ trước mặc định
+        // lớp 5. Kiểm tra cột trước khi thêm vì đường nâng cấp từ
+        // < v4 đã tạo bảng kèm cột này qua _createContentTables.
+        if (oldVersion < 18) {
+          final cols = await db.rawQuery(
+              "PRAGMA table_info(content_islands)");
+          final hasGrade =
+              cols.any((c) => c['name'] == 'grade');
+          if (!hasGrade) {
+            await db.execute(
+                'ALTER TABLE content_islands ADD COLUMN grade INTEGER NOT NULL DEFAULT 5');
+          }
         }
       },
       onCreate: (db, version) async {
@@ -626,7 +640,8 @@ class AppDatabase {
         island_id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         ord INTEGER NOT NULL DEFAULT 0,
-        version INTEGER NOT NULL DEFAULT 0
+        version INTEGER NOT NULL DEFAULT 0,
+        grade INTEGER NOT NULL DEFAULT 5
       )''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS content_lessons(

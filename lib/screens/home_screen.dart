@@ -25,6 +25,7 @@ import '../services/review_logic.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
 import '../widgets/bottle_widget.dart';
+import '../widgets/grade_waiting_view.dart';
 import '../widgets/home_dock.dart';
 import '../widgets/home_hud.dart';
 import '../widgets/map_trial_bar.dart';
@@ -59,6 +60,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   String? _sailingTo;
   String? _shakeIslandId;
   int _shakeCount = 0;
+  bool _checkingData = false;
 
   @override
   void initState() {
@@ -244,17 +246,139 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 style: const TextStyle(color: Colors.red)),
           ),
         ),
-        data: (islands) => progressAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Lỗi tiến độ: $e')),
-          data: (progress) {
-            if (_layout == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return _buildMap(context, islands, progress, reduceEffects);
-          },
-        ),
+        data: (islands) {
+          // Đợt 4 bước 2: hồ sơ lớp chưa có đảo nào của lớp mình
+          // đã tải về → màn chờ tải, không hiện nhầm đảo lớp khác.
+          if (islands.isEmpty) {
+            return _buildWaiting(context, reduceEffects);
+          }
+          return progressAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Lỗi tiến độ: $e')),
+            data: (progress) {
+              if (_layout == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return _buildMap(context, islands, progress, reduceEffects);
+            },
+          );
+        },
       ),
+    );
+  }
+
+  /// Nút «Thử tải lại» ở màn chờ tải: kiểm tra dữ liệu của lớp hồ
+  /// sơ đang chọn; có đảo mới thì bản đồ tự hiện lại.
+  Future<void> _onRetryData() async {
+    if (_checkingData) return;
+    setState(() => _checkingData = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final profile = await ref.read(activeProfileProvider.future);
+    final grade = profile?.grade ?? 5;
+    final result = await syncDataForActiveProfile(ref);
+    if (!mounted) return;
+    setState(() => _checkingData = false);
+    if (result.hasUpdates) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Có bài học mới vừa được cập nhật!')),
+      );
+    } else if (result.errors.isNotEmpty) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(result.errors.first)),
+      );
+    } else {
+      messenger.showSnackBar(
+        SnackBar(
+            content: Text('Chưa có bài học mới cho lớp $grade.')),
+      );
+    }
+  }
+
+  /// Màn chờ tải (Đợt 4 bước 2): nền biển + thẻ chờ + HUD/dock như
+  /// bản đồ để phụ huynh vẫn đổi bé được qua menu «Thêm».
+  Widget _buildWaiting(BuildContext context, bool reduceEffects) {
+    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
+    final media = MediaQuery.of(context);
+    final dockHeight = HomeDock.barHeight + media.padding.bottom;
+    final coins = ref.watch(coinsProvider).maybeWhen(
+          data: (c) => c,
+          orElse: () => 0,
+        );
+    final streak = ref.watch(streakProvider).valueOrNull;
+    final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
+    final hasClaimable = quests.any((q) => q.claimable);
+    final hasUnopenedBottle =
+        (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
+    final hasUnseenBadge =
+        (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: seaGradientFor(defaultMapThemeId),
+              ),
+            ),
+          ),
+        ),
+        GradeWaitingView(
+          grade: grade,
+          checking: _checkingData,
+          onRetry: _onRetryData,
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: HomeHud(
+            stars: 0,
+            coins: coins,
+            streakDays: streak?.current ?? 0,
+            streakActiveToday:
+                streak?.lastActive == todayString(DateTime.now()),
+            streakDot: hasClaimable,
+            menuDot: false,
+            onStreakTap: _openQuests,
+            onCoinsTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ShopScreen()),
+              );
+            },
+            onMenuTap: _openMore,
+          ),
+        ),
+        Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          child: HomeDock(
+            dots: {
+              DockSlot.quests: hasClaimable,
+              DockSlot.more: hasUnopenedBottle || hasUnseenBadge,
+            },
+            visibleSlots: const [
+              DockSlot.map,
+              DockSlot.quests,
+              DockSlot.shop,
+              DockSlot.play,
+              DockSlot.more,
+            ],
+            onSelect: _onDockSelect,
+          ),
+        ),
+        Positioned(
+          right: 24,
+          bottom: dockHeight + 16,
+          child: BottleWidget(
+            hasUnopened: hasUnopenedBottle,
+            onTap: () => _onBottleTap(context),
+          ),
+        ),
+      ],
     );
   }
 
