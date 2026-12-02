@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../game/chest_widget.dart';
 import '../game/game_image.dart';
+import '../game/map/map_theme_logic.dart';
+import '../game/map/map_theme_painter.dart';
 import '../game/mascot/outfit_mascot.dart';
 import '../game/scene/node_state.dart';
 import '../game/scene/scene_config.dart';
@@ -101,6 +103,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     );
 
     return Scaffold(
+      backgroundColor: GameColors.seaLight,
       appBar: AppBar(
         title: Text(widget.meta.title),
         actions: [
@@ -172,6 +175,23 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
 
         return Stack(
           children: [
+            // Biển phủ toàn màn hình phía sau cảnh: điện thoại dài
+            // có viewport cao hơn chiều cao tranh (sceneHeight) →
+            // phần thừa ở cuối là biển nối tiếp tranh, không lộ
+            // trắng của Scaffold. Tranh vẫn bắt đầu ngay dưới
+            // AppBar như cũ; nodes/boss tính theo sceneHeight
+            // không đổi nên vẫn khớp đường cát trong tranh.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: seaGradientFor(defaultMapThemeId),
+                  ),
+                ),
+              ),
+            ),
             SingleChildScrollView(
               child: SizedBox(
                 width: width,

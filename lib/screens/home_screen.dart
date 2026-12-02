@@ -550,6 +550,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
         return Stack(
           children: [
+            // Biển phủ toàn màn hình phía sau bản đồ: khi cuộn hết
+            // lên/xuống, vùng quanh HUD/dock vẫn là biển theo chủ
+            // đề đang dùng, không lộ trắng.
+            Positioned.fill(
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _SeaBackdropPainter(themeId: mapTheme.id),
+              ),
+            ),
             SingleChildScrollView(
               controller: _scroll,
               padding: EdgeInsets.only(
@@ -1175,6 +1184,59 @@ class _IslandShakeState extends State<_IslandShake>
   }
 }
 
+/// Vẽ nền biển (gradient theo chủ đề + họa tiết sóng lặp) — dùng
+/// chung cho biển trong nội dung cuộn của bản đồ và lớp biển phủ
+/// toàn màn hình phía sau.
+void _drawSeaBase(Canvas canvas, Size size, String themeId) {
+  final rect = Offset.zero & size;
+  canvas.drawRect(
+    rect,
+    Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: seaGradientFor(themeId),
+      ).createShader(rect),
+  );
+
+  // Họa tiết sóng lặp.
+  final wave = Paint()
+    ..color = Colors.white.withOpacity(0.16)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.5
+    ..strokeCap = StrokeCap.round;
+  const stepX = 64.0;
+  const stepY = 56.0;
+  var row = 0;
+  for (var y = 20.0; y < size.height; y += stepY, row++) {
+    for (var x = (row.isEven ? 10.0 : 42.0); x < size.width; x += stepX) {
+      canvas.drawArc(
+        Rect.fromLTWH(x, y, 26, 12),
+        pi,
+        pi,
+        false,
+        wave,
+      );
+    }
+  }
+}
+
+/// Biển phủ toàn màn hình phía sau bản đồ (chỉ gradient + sóng,
+/// không đường nét đứt/đảo): vùng quanh HUD/dock khi cuộn hết
+/// vẫn là biển, không lộ trắng.
+class _SeaBackdropPainter extends CustomPainter {
+  _SeaBackdropPainter({required this.themeId});
+
+  final String themeId;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      _drawSeaBase(canvas, size, themeId);
+
+  @override
+  bool shouldRepaint(_SeaBackdropPainter old) => old.themeId != themeId;
+}
+
 /// Nền biển: gradient + họa tiết sóng + đường thuyền nét đứt.
 /// Màu biển đổi theo chủ đề bản đồ (F7 mục 7C.4).
 class _SeaPainter extends CustomPainter {
@@ -1194,37 +1256,7 @@ class _SeaPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: seaGradientFor(themeId),
-        ).createShader(rect),
-    );
-
-    // Họa tiết sóng lặp.
-    final wave = Paint()
-      ..color = Colors.white.withOpacity(0.16)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
-    const stepX = 64.0;
-    const stepY = 56.0;
-    var row = 0;
-    for (var y = 20.0; y < size.height; y += stepY, row++) {
-      for (var x = (row.isEven ? 10.0 : 42.0); x < size.width; x += stepX) {
-        canvas.drawArc(
-          Rect.fromLTWH(x, y, 26, 12),
-          pi,
-          pi,
-          false,
-          wave,
-        );
-      }
-    }
+    _drawSeaBase(canvas, size, themeId);
 
     // Đường thuyền nét đứt nối các đảo theo thứ tự.
     if (centers.length < 2) return;
