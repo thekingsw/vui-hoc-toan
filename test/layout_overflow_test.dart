@@ -171,15 +171,18 @@ void main() {
     ),
   );
 
-  // Khung huy hiệu (F4) các bậc + chưa đạt.
+  // Khung huy hiệu (F4) các bậc + chưa đạt + huy hiệu mới (chấm đỏ).
   layoutCases(
     'BadgeFrame',
-    () => const Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    () => const Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
       children: [
         BadgeFrame(icon: 'pie_chart', tier: 3, earned: true),
         BadgeFrame(icon: 'calculate', tier: 1, earned: true),
         BadgeFrame(icon: 'star', tier: 0, earned: false),
+        BadgeFrame(icon: 'star', tier: 0, earned: true, isNew: true),
       ],
     ),
   );

@@ -15,6 +15,15 @@ int evaluateSkillTier(List<bool> window, int distinctDays) {
   return 0;
 }
 
+/// Id các huy hiệu chưa xem (seen = 0) từ hàng bảng `badges`.
+/// Màn Bộ sưu tập dùng để gắn dấu «Mới» trước khi đánh dấu đã xem.
+Set<String> unseenBadgeIds(List<Map<String, Object?>> rows) {
+  return {
+    for (final r in rows)
+      if (((r['seen'] as int?) ?? 0) == 0) r['badge_id'] as String,
+  };
+}
+
 /// Một lần trả lời trong nhật ký (cho detectComeback).
 class AnswerEvent {
   const AnswerEvent(this.questionId, this.correct, this.day);

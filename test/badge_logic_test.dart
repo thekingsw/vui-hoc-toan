@@ -3,6 +3,31 @@ import 'package:toan_lop_5/services/badge_logic.dart';
 import 'package:toan_lop_5/services/skill_logic.dart';
 
 void main() {
+  group('unseenBadgeIds', () {
+    test('chỉ lấy huy hiệu seen = 0', () {
+      final rows = <Map<String, Object?>>[
+        {'badge_id': 'saver:1', 'seen': 0},
+        {'badge_id': 'builder:1', 'seen': 1},
+        {'badge_id': 'skill:so_tu_nhien:1', 'seen': 0},
+      ];
+      expect(unseenBadgeIds(rows), {'saver:1', 'skill:so_tu_nhien:1'});
+    });
+
+    test('thiếu cột seen coi như chưa xem', () {
+      final rows = <Map<String, Object?>>[
+        {'badge_id': 'saver:1'},
+      ];
+      expect(unseenBadgeIds(rows), {'saver:1'});
+    });
+
+    test('rỗng khi mọi huy hiệu đã xem', () {
+      final rows = <Map<String, Object?>>[
+        {'badge_id': 'saver:1', 'seen': 1},
+      ];
+      expect(unseenBadgeIds(rows), isEmpty);
+    });
+  });
+
   group('normalizeTag', () {
     test('bỏ dấu, gạch ngang/dưới về một dạng', () {
       expect(normalizeTag('đổi đơn vị diện tích'), 'doi_don_vi_dien_tich');

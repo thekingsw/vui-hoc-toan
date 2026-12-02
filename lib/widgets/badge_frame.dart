@@ -60,6 +60,7 @@ class BadgeFrame extends StatelessWidget {
     required this.tier,
     required this.earned,
     this.size = 88,
+    this.isNew = false,
   });
 
   final String icon;
@@ -68,6 +69,9 @@ class BadgeFrame extends StatelessWidget {
   final int tier;
   final bool earned;
   final double size;
+
+  /// Huy hiệu vừa nhận, chưa xem → chấm đỏ ở góc (màn Bộ sưu tập).
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +111,21 @@ class BadgeFrame extends StatelessWidget {
               Shadow(color: Colors.black26, blurRadius: 2, offset: Offset(0, 1)),
             ],
           ),
+          if (isNew)
+            Positioned(
+              top: size * 0.04,
+              right: size * 0.04,
+              child: Container(
+                key: const ValueKey('badge-new-dot'),
+                width: size * 0.24 < 12 ? 12 : size * 0.24,
+                height: size * 0.24 < 12 ? 12 : size * 0.24,
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+            ),
         ],
       ),
     );

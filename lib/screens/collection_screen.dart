@@ -11,12 +11,47 @@ import '../theme/game_theme.dart';
 import '../widgets/badge_frame.dart';
 import '../widgets/mascot.dart';
 
+/// Đọc danh sách huy hiệu chưa xem rồi đánh dấu đã xem hết.
+/// Trả về tập id chưa xem (để màn Bộ sưu tập gắn dấu «Mới» trong
+/// lần mở này) — đọc TRƯỚC khi đánh dấu để không mất dấu.
+Future<Set<String>> loadUnseenAndMarkSeen(AppDatabase db) async {
+  final rows = await db.badges();
+  final unseen = unseenBadgeIds(rows);
+  await db.markBadgesSeen();
+  return unseen;
+}
+
 /// Màn «Bộ sưu tập» (DESIGN F4.3): 2 tab Kỹ năng / Hành trình.
-class CollectionScreen extends ConsumerWidget {
+/// Huy hiệu chưa xem hiện chấm đỏ «Mới»; mở màn xong thì đánh dấu
+/// đã xem để chấm đỏ ở menu «Thêm» tắt (giữ dấu «Mới» trong lần mở này).
+class CollectionScreen extends ConsumerStatefulWidget {
   const CollectionScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CollectionScreen> createState() => _CollectionScreenState();
+}
+
+class _CollectionScreenState extends ConsumerState<CollectionScreen> {
+  Set<String> _unseenIds = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _markSeen());
+  }
+
+  /// Đọc danh sách huy hiệu chưa xem TRƯỚC (để gắn dấu «Mới»),
+  /// rồi mới đánh dấu đã xem + làm mới chấm đỏ ở menu «Thêm».
+  Future<void> _markSeen() async {
+    final db = ref.read(databaseProvider);
+    final unseen = await loadUnseenAndMarkSeen(db);
+    if (!mounted) return;
+    setState(() => _unseenIds = unseen);
+    ref.read(progressRefreshProvider.notifier).state++;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -35,14 +70,19 @@ class CollectionScreen extends ConsumerWidget {
             ],
           ),
         ),
-        body: const TabBarView(children: [_SkillTab(), _JourneyTab()]),
+        body: TabBarView(children: [
+          _SkillTab(unseenIds: _unseenIds),
+          _JourneyTab(unseenIds: _unseenIds),
+        ]),
       ),
     );
   }
 }
 
 class _SkillTab extends ConsumerWidget {
-  const _SkillTab();
+  const _SkillTab({required this.unseenIds});
+
+  final Set<String> unseenIds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -138,6 +178,8 @@ class _SkillTab extends ConsumerWidget {
                           tier: tier,
                           earned: earned,
                           size: 76,
+                          isNew: earned &&
+                              unseenIds.contains('skill:${info.id}:$tier'),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -235,7 +277,9 @@ class _SkillTab extends ConsumerWidget {
 }
 
 class _JourneyTab extends ConsumerWidget {
-  const _JourneyTab();
+  const _JourneyTab({required this.unseenIds});
+
+  final Set<String> unseenIds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -265,6 +309,7 @@ class _JourneyTab extends ConsumerWidget {
             cells.add(_cell(
               icon: def['icon'] as String? ?? 'star',
               earned: got,
+              isNew: unseenIds.contains('$key:$m'),
               label: '${def['name'] ?? key} $m',
               sub: def['desc'] as String? ?? '',
             ));
@@ -279,6 +324,7 @@ class _JourneyTab extends ConsumerWidget {
           cells.add(_cell(
             icon: starsDef['icon'] as String? ?? 'star',
             earned: got,
+            isNew: unseenIds.contains('stars:${meta.id}'),
             label: '${starsDef['name'] ?? 'Sao biển'} · ${meta.title}',
             sub: starsDef['desc'] as String? ?? '',
           ));
@@ -289,6 +335,7 @@ class _JourneyTab extends ConsumerWidget {
           cells.add(_cell(
             icon: def['icon'] as String? ?? 'star',
             earned: earned.contains('$key:1'),
+            isNew: unseenIds.contains('$key:1'),
             label: '${def['name'] ?? key}',
             sub: def['desc'] as String? ?? '',
           ));
@@ -310,11 +357,12 @@ class _JourneyTab extends ConsumerWidget {
     required bool earned,
     required String label,
     required String sub,
+    bool isNew = false,
   }) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        BadgeFrame(icon: icon, tier: 0, earned: earned, size: 76),
+        BadgeFrame(icon: icon, tier: 0, earned: earned, size: 76, isNew: isNew),
         const SizedBox(height: 6),
         Text(
           label,
