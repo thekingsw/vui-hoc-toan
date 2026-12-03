@@ -9,6 +9,7 @@ import '../game/game_image.dart';
 import '../game/map/map_theme_logic.dart';
 import '../game/map/map_theme_painter.dart';
 import '../game/mascot/outfit_mascot.dart';
+import '../game/scene/island_layout_logic.dart';
 import '../game/scene/mascot_walk_logic.dart';
 import '../game/scene/node_state.dart';
 import '../game/scene/scene_config.dart';
@@ -204,6 +205,14 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
         Offset pointOf(SceneNodeSpot s) =>
             Offset(s.x * width, s.y * sceneHeight);
         final bossPoint = Offset(bossX * width, bossY * sceneHeight);
+        // Đệm dưới khung cuộn = đúng phần nhãn điểm dừng thấp nhất
+        // vượt quá đáy tranh + khoảng thở nhỏ (xem island_layout_logic).
+        // Đệm thừa (bản cũ 140) lộ một đoạn biển phẳng dài khi cuộn hết.
+        final bottomPad = islandBottomPad(
+          nodeYs: [for (final l in lessons) spots[l.lessonId]!.y],
+          suggestedIndex: suggested,
+          sceneHeight: sceneHeight,
+        );
         final mascotSpot =
             mascotLessonId != null ? spots[mascotLessonId] : null;
         final mascotPoint = mascotSpot != null
@@ -240,12 +249,13 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
               ),
             ),
             SingleChildScrollView(
-              // Đệm dưới 140: nhãn bài đầu (y≈0,93, vẽ dưới node)
-              // không bị cắt ở mép dưới vùng cuộn. Ảnh nền chỉ chiếm
-              // sceneHeight ở trên, phần đệm là biển phía sau.
+              // Đệm dưới = bottomPad (vừa đủ cho nhãn bài đầu ở
+              // y≈0,93 vẽ dưới node không bị cắt ở mép dưới vùng
+              // cuộn). Ảnh nền chỉ chiếm sceneHeight ở trên, phần
+              // đệm là biển phía sau.
               child: SizedBox(
                 width: width,
-                height: sceneHeight + 140,
+                height: sceneHeight + bottomPad,
                 child: Stack(
                   children: [
                     Positioned(
@@ -425,7 +435,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     required Size sceneSize,
     required bool reduceEffects,
   }) {
-    const nodeSize = 72.0;
+    const nodeSize = islandNodeSize;
     Widget badge = GameImage(
       assetPath: spot.icon.isEmpty
           ? ''
@@ -481,7 +491,8 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
           children: [
             if (state == NodeDisplayState.suggested)
               const Icon(Icons.arrow_downward,
-                  color: GameColors.accent, size: 22),
+                  color: GameColors.accent,
+                  size: islandSuggestedArrowHeight),
             badge,
             _namePlate('Bài ${index + 1}'),
           ],
