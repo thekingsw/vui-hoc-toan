@@ -53,6 +53,9 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
   String? _bubble;
   bool _roundDone = false;
   bool _finished = false;
+  // Lớp của hồ sơ đang chọn: lớp 3 chơi bộ số tự nhiên, lớp khác
+  // (mặc định 5) chơi số thập phân. Nạp bất đồng bộ lúc mở màn.
+  int _grade = 5;
   Timer? _bubbleTimer;
   Timer? _hintTimer;
 
@@ -81,6 +84,13 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
           if (mounted && !_finished) _finish(timedOut: true);
         });
     }
+    _loadGradeAndStart();
+  }
+
+  Future<void> _loadGradeAndStart() async {
+    final grade = await ref.read(databaseProvider).activeProfileGrade();
+    if (!mounted) return;
+    _grade = grade;
     _startRound(0);
   }
 
@@ -98,9 +108,9 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
   }
 
   void _startRound(int round) {
-    final difficulty = round < 2 ? 1 : 2;
     final count = 4 + (round >= 2 ? 1 : 0) + (round == 4 ? 1 : 0);
-    final numbers = makeNumberSet(difficulty, _rng, count: count);
+    final numbers = makeFishingNumberSet(
+        grade: _grade, round: round, rng: _rng, count: count);
     setState(() {
       _round = round;
       _numbers = numbers;
@@ -148,8 +158,17 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
       _consecutiveWrong++;
       sound.playWrong();
       haptics.fire(HapticEvent.wrong);
-      ref.read(databaseProvider).bumpCompareDecimalWrong();
-      if (isLengthConfusion(_numbers[idx], _numbers[expected])) {
+      // Ghi kỹ năng theo lớp: lớp 3 = so sánh số tự nhiên,
+      // lớp khác = so sánh số thập phân.
+      if (fishingUsesDecimals(_grade)) {
+        ref.read(databaseProvider).bumpCompareDecimalWrong();
+      } else {
+        ref.read(databaseProvider).bumpCompareNaturalWrong();
+      }
+      // Gợi ý «nhiều chữ số hơn tưởng lớn hơn» chỉ dành cho số
+      // thập phân — bộ số tự nhiên của lớp 3 không dùng.
+      if (fishingUsesDecimals(_grade) &&
+          isLengthConfusion(_numbers[idx], _numbers[expected])) {
         _showBubble('Số có nhiều chữ số hơn chưa chắc lớn hơn đâu nhé. '
             'Mình so từng hàng một!');
       }

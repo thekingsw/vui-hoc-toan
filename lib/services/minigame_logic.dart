@@ -98,6 +98,89 @@ List<String> makeNumberSet(int difficulty, Random rng, {int? count}) {
   return fallback.take(n).toList()..shuffle(rng);
 }
 
+/// Câu cá số có dùng số thập phân không theo lớp của hồ sơ:
+/// lớp 3 học số tự nhiên nên chơi bộ số tự nhiên; các lớp khác
+/// (mặc định lớp 5) chơi số thập phân như cũ.
+bool fishingUsesDecimals(int grade) => grade != 3;
+
+/// Bộ số cho 1 vòng Câu cá số theo lớp của hồ sơ + số vòng (0-based):
+/// - lớp 3: số tự nhiên, độ khó tăng theo vòng (vòng 0–1 dễ,
+///   vòng 2–3 trung bình, vòng 4 khó);
+/// - lớp khác: số thập phân như cũ (vòng 0–1 độ khó 1, còn lại 2).
+List<String> makeFishingNumberSet({
+  required int grade,
+  required int round,
+  required Random rng,
+  required int count,
+}) {
+  if (!fishingUsesDecimals(grade)) {
+    final difficulty = round < 2 ? 1 : (round < 4 ? 2 : 3);
+    return makeNaturalNumberSet(difficulty, rng, count: count);
+  }
+  final difficulty = round < 2 ? 1 : 2;
+  return makeNumberSet(difficulty, rng, count: count);
+}
+
+/// Sinh một bộ số TỰ NHIÊN cho 1 vòng Câu cá số (hồ sơ lớp 3):
+/// - [count] số (mặc định ngẫu nhiên 4–6), giá trị khác nhau;
+/// - phạm vi theo độ khó: 1 → tới 1 000, 2 → tới 10 000, 3 → tới 100 000;
+/// - ít nhất một cặp gần nhau: cùng số chữ số, chỉ khác nhau ở
+///   hàng thấp (hàng đơn vị/chục/trăm...) để bé phải so sánh kỹ.
+/// Trả về dạng hiển thị (số nguyên thuần), đã xáo trộn thứ tự hiển thị.
+List<String> makeNaturalNumberSet(int difficulty, Random rng, {int? count}) {
+  final n = count ?? (4 + rng.nextInt(3)); // 4..6
+  for (var attempt = 0; attempt < 200; attempt++) {
+    final set = _tryMakeNaturalSet(difficulty, rng, n);
+    if (set != null) {
+      set.shuffle(rng);
+      return set;
+    }
+  }
+  // Dự phòng cố định (hầu như không bao giờ tới đây).
+  final fallback = difficulty <= 1
+      ? <String>['128', '182', '245', '367', '489', '512']
+      : difficulty == 2
+          ? <String>['1245', '1254', '2380', '3672', '4890', '5123']
+          : <String>['12450', '12405', '23800', '36720', '48900', '51230'];
+  return fallback.take(n).toList()..shuffle(rng);
+}
+
+int _pow10(int e) {
+  var r = 1;
+  for (var i = 0; i < e; i++) {
+    r *= 10;
+  }
+  return r;
+}
+
+List<String>? _tryMakeNaturalSet(int difficulty, Random rng, int n) {
+  // Phạm vi + số chữ số của cặp gần nhau theo độ khó.
+  final (minValue, maxValue, pairDigits) = switch (difficulty) {
+    <= 1 => (10, 1000, 3),
+    2 => (100, 10000, 4),
+    _ => (1000, 100000, 5),
+  };
+  final values = <int>{};
+
+  // Cặp gần nhau: cùng số chữ số, khác nhau ở một hàng thấp.
+  final pairLo = _pow10(pairDigits - 1);
+  final pairHi = _pow10(pairDigits) - 1;
+  final a = pairLo + rng.nextInt(pairHi - pairLo + 1);
+  final place = _pow10(rng.nextInt(pairDigits - 1)); // 1, 10, 100...
+  var b = a + (1 + rng.nextInt(9)) * place;
+  if (b > pairHi) b = a - (1 + rng.nextInt(9)) * place;
+  if (b < pairLo || b == a) return null;
+  values.add(a);
+  values.add(b);
+
+  var guard = 0;
+  while (values.length < n && guard++ < 200) {
+    values.add(minValue + rng.nextInt(maxValue - minValue + 1));
+  }
+  if (values.length < n) return null;
+  return values.map((v) => '$v').toList();
+}
+
 List<String>? _tryMakeSet(int difficulty, Random rng, int n) {
   final values = <String>[];
   final seen = <CalcValue>{};

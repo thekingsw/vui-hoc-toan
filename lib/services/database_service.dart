@@ -1443,6 +1443,22 @@ class AppDatabase {
       }
     }
     if (skill == null || skill.isEmpty) return;
+    await _bumpSkillWrong(skill);
+  }
+
+  /// Câu cá số (bộ số tự nhiên) chạm sai: tăng wrong_count cho kỹ
+  /// năng so sánh số tự nhiên `so_tu_nhien` (kỹ năng chuẩn, có trong
+  /// kho câu lớp 3). Chỉ ghi cho hồ sơ lớp 3: hồ sơ lớp khác chơi
+  /// bộ số thập phân nên dùng [bumpCompareDecimalWrong].
+  Future<void> bumpCompareNaturalWrong() async {
+    if (await activeProfileGrade() != 3) return;
+    await _bumpSkillWrong('so_tu_nhien');
+  }
+
+  /// Tăng wrong_count của [skill] cho hồ sơ đang chọn (tạo dòng mới
+  /// nếu chưa có), khớp cách logAnswer ghi skill_stats.
+  Future<void> _bumpSkillWrong(String skill) async {
+    final d = await db;
     final now = DateTime.now().millisecondsSinceEpoch;
     await d.rawInsert(
       'INSERT INTO skill_stats(profile_id, skill, correct_count, wrong_count, last_at) '

@@ -155,6 +155,40 @@ void main() {
     expect(skills.single.wrong, 2);
   });
 
+  test('bumpCompareNaturalWrong chỉ ghi so_tu_nhien cho hồ sơ lớp 3',
+      () async {
+    await appDb.db;
+    await _seedContent(appDb);
+    final lop3Id =
+        await appDb.createProfile(name: 'Quýt', grade: 3, gender: 'girl');
+    final lop5Id =
+        await appDb.createProfile(name: 'P', grade: 5, gender: 'boy');
+
+    // Hồ sơ lớp 5 gọi bump tự nhiên: không ghi gì.
+    appDb.activeProfileId = lop5Id;
+    await appDb.bumpCompareNaturalWrong();
+    expect(await appDb.skillStats(), isEmpty);
+
+    // Hồ sơ lớp 3: ghi so_tu_nhien, không sinh kỹ năng thập phân.
+    appDb.activeProfileId = lop3Id;
+    await appDb.bumpCompareNaturalWrong();
+    var skills = await appDb.skillStats();
+    expect(skills.single.skill, 'so_tu_nhien');
+    expect(skills.single.wrong, 1);
+    expect(skills.single.correct, 0);
+
+    await appDb.bumpCompareNaturalWrong();
+    skills = await appDb.skillStats();
+    expect(skills.single.skill, 'so_tu_nhien');
+    expect(skills.single.wrong, 2);
+
+    // Dòng thô trong DB cũng chỉ có so_tu_nhien.
+    final d = await appDb.db;
+    final raw = await d.query('skill_stats',
+        where: 'profile_id = ?', whereArgs: [lop3Id]);
+    expect(raw.map((r) => r['skill']).toSet(), {'so_tu_nhien'});
+  });
+
   test('chưa tải nội dung lớp này: skillStats trả nguyên như cũ', () async {
     await appDb.db;
     final lop3Id =
