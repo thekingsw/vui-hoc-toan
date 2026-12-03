@@ -9,6 +9,7 @@ import '../game/game_image.dart';
 import '../game/map/map_theme_logic.dart';
 import '../game/map/map_theme_painter.dart';
 import '../game/mascot/outfit_mascot.dart';
+import '../game/scene/mascot_walk_logic.dart';
 import '../game/scene/node_state.dart';
 import '../game/scene/scene_config.dart';
 import '../models/question.dart';
@@ -42,6 +43,10 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
   String? _speech;
   Timer? _speechTimer;
   late final AnimationController _pulse;
+  late final AnimationController _walkCtrl;
+  Offset? _walkFrom;
+  Offset? _walkTo;
+  Duration _walkDuration = const Duration(milliseconds: 600);
 
   @override
   void initState() {
@@ -50,6 +55,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
+    _walkCtrl = AnimationController(vsync: this);
     loadSceneConfig(widget.data.islandId).then((cfg) {
       if (mounted) {
         setState(() {
@@ -63,6 +69,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
   @override
   void dispose() {
     _pulse.dispose();
+    _walkCtrl.dispose();
     _speechTimer?.cancel();
     super.dispose();
   }
@@ -75,17 +82,47 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     });
   }
 
-  /// Vị trí điểm dừng: từ file cấu hình; thiếu thì tự xếp zig-zag.
+  /// Vị trí điểm dừng: từ file cấu hình; thiếu thì tự xếp zig-zag
+  /// giãn theo tranh dài (bài đầu 0,93 → bài cuối 0,14).
   SceneNodeSpot _spotFor(Lesson lesson, int index, int count) {
     final fromConfig = _config?.nodeFor(lesson.lessonId);
     if (fromConfig != null) return fromConfig;
     final t = count <= 1 ? 0.5 : index / (count - 1);
     return SceneNodeSpot(
       lessonId: lesson.lessonId,
-      x: index.isEven ? 0.32 : 0.66,
-      y: 0.9 - t * 0.68,
+      x: index.isEven ? 0.36 : 0.64,
+      y: 0.93 - t * 0.79,
       icon: '',
     );
+  }
+
+  /// Vị trí linh vật hiện tại theo tiến trình đi bộ.
+  Offset _currentMascotPos() {
+    final from = _walkFrom;
+    final to = _walkTo;
+    if (from == null || to == null) return to ?? Offset.zero;
+    final u = Curves.easeInOut.transform(_walkCtrl.value);
+    return Offset.lerp(from, to, u)!;
+  }
+
+  /// Bắt đầu đi bộ tới [target]; reduce_effects hoặc lần đầu thì
+  /// đặt thẳng tới đích như cũ.
+  void _startWalk(Offset target, Size sceneSize, bool reduceEffects) {
+    if (reduceEffects || _walkTo == null) {
+      _walkCtrl.stop();
+      _walkFrom = target;
+      _walkTo = target;
+      _walkCtrl.value = 1;
+      return;
+    }
+    final from = _currentMascotPos();
+    _walkFrom = from;
+    _walkTo = target;
+    _walkDuration = Duration(
+        milliseconds:
+            (walkDurationSeconds(from, target, sceneSize) * 1000).round());
+    _walkCtrl.duration = _walkDuration;
+    _walkCtrl.forward(from: 0);
   }
 
   @override
@@ -173,6 +210,16 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
             ? pointOf(mascotSpot) + const Offset(34, 6)
             : bossPoint + const Offset(40, 10);
 
+        // Đích đi bộ đổi → khởi động hoạt hình đi bộ sau khung hình này.
+        if (_walkTo != mascotPoint) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _startWalk(
+                  mascotPoint, Size(width, sceneHeight), reduceEffects);
+            }
+          });
+        }
+
         return Stack(
           children: [
             // Biển phủ toàn màn hình phía sau cảnh: điện thoại dài
@@ -193,12 +240,19 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
               ),
             ),
             SingleChildScrollView(
+              // Đệm dưới 140: nhãn bài đầu (y≈0,93, vẽ dưới node)
+              // không bị cắt ở mép dưới vùng cuộn. Ảnh nền chỉ chiếm
+              // sceneHeight ở trên, phần đệm là biển phía sau.
               child: SizedBox(
                 width: width,
-                height: sceneHeight,
+                height: sceneHeight + 140,
                 child: Stack(
                   children: [
-                    Positioned.fill(
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: sceneHeight,
                       child: GameImage(
                         assetPath: _config?.background ?? '',
                         fit: BoxFit.cover,
@@ -261,23 +315,16 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                         ),
                         mascotHere:
                             mascotLessonId == lessons[i].lessonId,
+                        mascotPoint: mascotPoint,
+                        sceneSize: Size(width, sceneHeight),
                         reduceEffects: reduceEffects,
                       ),
-                    // Linh vật đi bộ tới điểm được chọn. IgnorePointer để
-                    // linh vật không che mất chạm vào điểm dừng bên dưới
+                    // Linh vật đi bộ tới điểm được chọn: hoạt hình theo
+                    // khoảng cách, nhấp nhô + nghiêng nhẹ theo nhịp bước,
+                    // lật mặt theo chiều đi. IgnorePointer để linh vật
+                    // không che mất chạm vào điểm dừng bên dưới
                     // (lỗi 25/11: cáo đứng ở bài 1 thì không bấm mở được).
-                    AnimatedPositioned(
-                      duration: reduceEffects
-                          ? Duration.zero
-                          : const Duration(milliseconds: 600),
-                      curve: Curves.easeInOut,
-                      left: mascotPoint.dx - 28,
-                      top: mascotPoint.dy - 28,
-                      child: const IgnorePointer(
-                        child: OutfitMascot(
-                            mood: MascotMood.neutral, size: 56),
-                      ),
-                    ),
+                    _mascotWidget(mascotPoint, reduceEffects),
                   ],
                 ),
               ),
@@ -301,6 +348,47 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                     mood: MascotMood.neutral, text: _speech!),
               ),
           ],
+        );
+      },
+    );
+  }
+
+  /// Linh vật trên cảnh: đi bộ có hoạt hình tới [target] (nhấp nhô +
+  /// nghiêng nhẹ theo nhịp bước, lật mặt theo chiều đi ngang).
+  /// reduce_effects: đứng thẳng tại đích, không hiệu ứng.
+  Widget _mascotWidget(Offset target, bool reduceEffects) {
+    const mascotSize = 56.0;
+    Widget mascot(Offset pos, double bob, double tilt, bool flip) {
+      return Positioned(
+        left: pos.dx - mascotSize / 2,
+        top: pos.dy - mascotSize / 2 + bob,
+        child: IgnorePointer(
+          child: Transform.rotate(
+            angle: tilt,
+            child: Transform.scale(
+              scaleX: flip ? -1 : 1,
+              child: const OutfitMascot(
+                  mood: MascotMood.neutral, size: mascotSize),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (reduceEffects || _walkFrom == null || _walkTo == null) {
+      return mascot(target, 0, 0, false);
+    }
+    return AnimatedBuilder(
+      animation: _walkCtrl,
+      builder: (context, _) {
+        final u = Curves.easeInOut.transform(_walkCtrl.value);
+        final pos = Offset.lerp(_walkFrom!, _walkTo!, u)!;
+        final steps = walkSteps(_walkDuration.inMilliseconds / 1000);
+        return mascot(
+          pos,
+          walkBobFactor(u, steps) * mascotSize,
+          walkTiltRadians(u, steps),
+          walkFacesLeft(_walkFrom!, _walkTo!),
         );
       },
     );
@@ -333,6 +421,8 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     required SceneNodeSpot spot,
     required NodeDisplayState state,
     required bool mascotHere,
+    required Offset mascotPoint,
+    required Size sceneSize,
     required bool reduceEffects,
   }) {
     const nodeSize = 72.0;
@@ -372,9 +462,16 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
         onTap: () async {
           setState(() => _mascotAtLessonId = lesson.lessonId);
           // Cáo đã đứng sẵn ở điểm này thì mở bảng ngay, khỏi chờ đi bộ.
+          // Chưa đứng sẵn: chờ đúng thời gian đi bộ theo khoảng cách.
           if (!reduceEffects && !mascotHere) {
-            await Future<void>.delayed(
-                const Duration(milliseconds: 600));
+            final wait = Duration(
+                milliseconds: (walkDurationSeconds(
+                            mascotPoint,
+                            point + const Offset(34, 6),
+                            sceneSize) *
+                        1000)
+                    .round());
+            await Future<void>.delayed(wait);
           }
           if (!context.mounted) return;
           _showLessonSheet(context, lesson);

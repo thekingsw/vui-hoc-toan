@@ -1,1 +1,25 @@
-{"background":"assets/images/scenes/don_vi_dien_tich_bg.webp","boss":{"x":0.5,"y":0.06},"height_ratio":2.0,"nodes":[{"icon":"node_palm","lesson_id":"km2_ha","x":0.32,"y":0.9},{"icon":"node_rock","lesson_id":"cac_don_vi_dien_tich","x":0.64,"y":0.22}],"boss_sprite":"ghostship","boss_name":"Tàu Ma Sương Mù","boss_hue":80}
+{
+  "background": "assets/images/scenes/don_vi_dien_tich_bg.webp",
+  "boss": {
+    "x": 0.5,
+    "y": 0.05
+  },
+  "height_ratio": 2.1667,
+  "nodes": [
+    {
+      "icon": "node_palm",
+      "lesson_id": "km2_ha",
+      "x": 0.36,
+      "y": 0.93
+    },
+    {
+      "icon": "node_rock",
+      "lesson_id": "cac_don_vi_dien_tich",
+      "x": 0.64,
+      "y": 0.14
+    }
+  ],
+  "boss_sprite": "ghostship",
+  "boss_name": "Tàu Ma Sương Mù",
+  "boss_hue": 80
+}

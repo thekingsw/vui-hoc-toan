@@ -1,1 +1,12 @@
-{"background": "assets/images/scenes/lop3_nhan_chia_100000_bg.webp", "boss": {"x": 0.5, "y": 0.06}, "height_ratio": 1.64, "nodes": [], "boss_sprite": "octopus", "boss_name": "Bạch Tuộc Nhân Chia", "boss_hue": 520}
+{
+  "background": "assets/images/scenes/lop3_nhan_chia_100000_bg.webp",
+  "boss": {
+    "x": 0.5,
+    "y": 0.05
+  },
+  "height_ratio": 2.1667,
+  "nodes": [],
+  "boss_sprite": "octopus",
+  "boss_name": "Bạch Tuộc Nhân Chia",
+  "boss_hue": 520
+}
