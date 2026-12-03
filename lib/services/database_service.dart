@@ -726,6 +726,23 @@ class AppDatabase {
     return rows.isEmpty ? null : ChildProfile.fromMap(rows.first);
   }
 
+  /// Lớp của hồ sơ đang chọn (profiles.grade theo [activeProfileId]).
+  /// Chưa có hồ sơ / giá trị lạ → lớp 5 (mặc định dữ liệu hiện có).
+  Future<int> activeProfileGrade() async {
+    final d = await db;
+    try {
+      final rows = await d.query('profiles',
+          columns: ['grade'],
+          where: 'id = ?',
+          whereArgs: [activeProfileId],
+          limit: 1);
+      if (rows.isEmpty) return defaultProfileGrade;
+      return normalizeGrade(rows.first['grade'] as int?);
+    } catch (_) {
+      return defaultProfileGrade;
+    }
+  }
+
   /// Tạo hồ sơ mới kèm ví xu trống, cài đặt theo bé, ống heo,
   /// chuỗi ngày và đảo đầu tiên đã mở. Trả về id hồ sơ mới.
   Future<int> createProfile({
@@ -1148,6 +1165,15 @@ class AppDatabase {
         .length;
   }
 
+  /// Thống kê kỹ năng của hồ sơ đang chọn, chỉ gồm kỹ năng thuộc
+  /// lớp của bé: skill phải là tag đầu của ít nhất một câu trong
+  /// các đảo có grade = lớp của hồ sơ (content_questions →
+  /// content_lessons → content_islands.grade). Dữ liệu bẩn đã ghi
+  /// trước đây (vd kỹ năng lớp 5 lọt vào hồ sơ lớp 3 qua mini game)
+  /// vì thế không còn hiện ở gợi ý «Cần luyện thêm», nhiệm vụ
+  /// weak_skill và bảng phụ huynh. Không xóa dữ liệu, chỉ lọc khi
+  /// đọc. Chưa tải nội dung lớp này (tập kỹ năng hợp lệ rỗng) thì
+  /// trả nguyên như cũ — chưa có căn cứ để lọc.
   Future<List<SkillStat>> skillStats() async {
     final d = await db;
     final rows = await d.query(
@@ -1155,13 +1181,52 @@ class AppDatabase {
       where: 'profile_id = ?',
       whereArgs: [activeProfileId],
     );
-    return rows
+    final stats = rows
         .map((r) => SkillStat(
               skill: r['skill'] as String,
               correct: (r['correct_count'] as int?) ?? 0,
               wrong: (r['wrong_count'] as int?) ?? 0,
             ))
         .toList();
+    if (stats.isEmpty) return stats;
+    final allowed = await _skillsForActiveGrade();
+    if (allowed.isEmpty) return stats;
+    return stats.where((s) => allowed.contains(s.skill)).toList();
+  }
+
+  /// Tập tag đầu (kỹ năng chính) của mọi câu thuộc đảo có grade =
+  /// lớp của hồ sơ đang chọn. Rỗng khi chưa tải nội dung lớp này
+  /// hoặc bảng nội dung chưa sẵn sàng.
+  Future<Set<String>> _skillsForActiveGrade() async {
+    final d = await db;
+    final grade = await activeProfileGrade();
+    try {
+      final rows = await d.rawQuery(
+        'SELECT q.tags_json AS tags_json '
+        'FROM content_questions q '
+        'JOIN content_lessons l ON q.lesson_id = l.lesson_id '
+        'JOIN content_islands i ON l.island_id = i.island_id '
+        'WHERE i.grade = ? AND q.tags_json IS NOT NULL',
+        [grade],
+      );
+      final skills = <String>{};
+      for (final r in rows) {
+        final raw = r['tags_json'] as String?;
+        if (raw == null || raw.isEmpty) continue;
+        try {
+          final tags = jsonDecode(raw);
+          if (tags is List && tags.isNotEmpty) {
+            final first = '${tags.first}';
+            if (first.isNotEmpty) skills.add(first);
+          }
+        } catch (_) {
+          continue;
+        }
+      }
+      return skills;
+    } catch (_) {
+      return const <String>{};
+    }
   }
 
   /// Hoạt động gần đây cho bảng phụ huynh: (tổng câu đã làm, số câu đúng)
@@ -1354,7 +1419,10 @@ class AppDatabase {
   /// NẾU kho nội dung có câu mang cả tag chứa 'so_sanh' và tag chứa
   /// 'thap_phan' (ghi theo tag đầu của câu đó, khớp cách logAnswer ghi
   /// skill_stats). Không có tag như vậy thì bỏ qua — không tạo tag mới.
+  /// Chỉ ghi cho hồ sơ lớp 5: so sánh số thập phân là kỹ năng lớp 5,
+  /// hồ sơ lớp khác chơi câu cá không được sinh kỹ năng này.
   Future<void> bumpCompareDecimalWrong() async {
+    if (await activeProfileGrade() != 5) return;
     final d = await db;
     final rows = await d.query('content_questions',
         columns: ['tags_json'],
