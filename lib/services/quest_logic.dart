@@ -107,13 +107,26 @@ class StreakState {
     this.lastActive,
     this.shields = 0,
     this.runStart,
+    this.month,
+    this.missedDays = 0,
   });
 
   final int current;
   final int best;
   final String? lastActive;
+
+  /// Khiên giữ chuỗi (luật cũ, không còn dùng từ đợt rương mốc
+  /// 2026-12-04 — giữ field/cột để tương thích dữ liệu cũ).
   final int shields;
   final String? runStart;
+
+  /// Tháng (yyyy-MM) của chuỗi hiện tại — sang tháng mới chuỗi
+  /// reset về 0 và mốc thưởng nhận lại được.
+  final String? month;
+
+  /// Số ngày nghỉ liên tiếp đã tính tới lần chốt gần nhất
+  /// (kể từ [lastActive]) — để lùi mốc đúng 1 lần mỗi 3 ngày nghỉ.
+  final int missedDays;
 
   StreakState copyWith({
     int? current,
@@ -122,6 +135,8 @@ class StreakState {
     int? shields,
     String? runStart,
     bool clearRunStart = false,
+    String? month,
+    int? missedDays,
   }) {
     return StreakState(
       current: current ?? this.current,
@@ -129,37 +144,132 @@ class StreakState {
       lastActive: lastActive ?? this.lastActive,
       shields: shields ?? this.shields,
       runStart: clearRunStart ? null : (runStart ?? this.runStart),
+      month: month ?? this.month,
+      missedDays: missedDays ?? this.missedDays,
     );
   }
 }
 
-/// Chốt chuỗi khi mở app ngày [today]: lỡ ngày thì dùng khiên giữ
-/// chuỗi, không đủ khiên thì chuỗi về 0 (giữ kỷ lục). Đồng hồ chỉnh
-/// lùi (today < last_active) thì không đổi gì.
-StreakState settleStreak(StreakState state, String today) {
-  final last = state.lastActive;
-  if (last == null) return state;
-  final gap = dayGap(last, today);
-  if (gap <= 1) return state; // liên tiếp hoặc đồng hồ lùi (gap < 0).
-  final missed = gap - 1;
-  if (state.shields >= missed) {
-    return state.copyWith(shields: state.shields - missed);
+/// Tháng (yyyy-MM) của một chuỗi ngày YYYY-MM-DD.
+String monthOf(String date) => date.substring(0, 7);
+
+/// Các mốc thưởng của chuỗi ngày.
+const List<int> streakMilestones = [3, 7, 14, 30];
+
+/// Mốc ngay trước [current] trong thang 0/3/7/14/30
+/// (vd 5 → 3, 3 → 0, 8 → 7, 30 → 14, 31 → 30).
+int previousMilestone(int current) {
+  var prev = 0;
+  for (final m in streakMilestones) {
+    if (m < current) prev = m;
   }
-  return state.copyWith(current: 0, clearRunStart: true);
+  return prev;
+}
+
+/// Mốc kế tiếp sau [current] (null nếu đã qua mốc 30).
+int? nextMilestone(int current) {
+  for (final m in streakMilestones) {
+    if (m > current) return m;
+  }
+  return null;
+}
+
+/// Tên rương của từng mốc (hiển thị cho bé).
+String streakChestName(int milestone) => switch (milestone) {
+      3 => 'Rương Đồng',
+      7 => 'Rương Bạc',
+      14 => 'Rương Vàng',
+      30 => 'Rương Kim Cương',
+      _ => 'Rương',
+    };
+
+/// Ảnh rương của từng mốc (đóng / mở).
+String streakChestAsset(int milestone, {bool open = false}) {
+  final name = switch (milestone) {
+    3 => 'bronze',
+    7 => 'silver',
+    14 => 'gold',
+    _ => 'diamond',
+  };
+  return 'assets/images/streak/chest_$name${open ? '_open' : ''}.webp';
+}
+
+/// Khóa nhận xu mốc chuỗi theo tháng — tháng mới nhận lại được.
+String streakRewardKey(int milestone, String month) =>
+    'streak:m$milestone:$month';
+
+/// Tháng hiệu lực của trạng thái (dữ liệu cũ chưa có cột month thì
+/// suy từ ngày hoạt động cuối).
+String? _effectiveMonth(StreakState state) =>
+    state.month ??
+    (state.lastActive != null ? monthOf(state.lastActive!) : null);
+
+/// Chốt chuỗi khi mở app ngày [today] theo luật mới (2026-12-04):
+/// - Sang tháng mới: chuỗi reset về 0 (giữ kỷ lục [best]).
+/// - Nghỉ 1–2 ngày liên tiếp: chuỗi giữ nguyên.
+/// - Mỗi 3 ngày nghỉ liên tiếp: chuỗi lùi về mốc trước
+///   (5 → 3, nghỉ tiếp 3 ngày nữa → 0).
+/// Đồng hồ chỉnh lùi (today < last_active) thì không đổi gì.
+StreakState settleStreak(StreakState state, String today) {
+  final todayMonth = monthOf(today);
+  final effMonth = _effectiveMonth(state);
+  if (effMonth != null && effMonth != todayMonth) {
+    return state.copyWith(
+      current: 0,
+      missedDays: 0,
+      month: todayMonth,
+      clearRunStart: true,
+    );
+  }
+  final last = state.lastActive;
+  if (last == null) {
+    return state.month == null ? state.copyWith(month: todayMonth) : state;
+  }
+  final gap = dayGap(last, today);
+  if (gap <= 0) return state; // cùng ngày hoặc đồng hồ lùi.
+  final missedTotal = gap - 1;
+  if (missedTotal <= 2) {
+    return state.copyWith(missedDays: missedTotal, month: todayMonth);
+  }
+  // Mỗi 3 ngày nghỉ liên tiếp lùi 1 mốc; trừ số lần đã lùi ở các
+  // lần chốt trước (suy từ missedDays đã lưu).
+  final dropsTotal = missedTotal ~/ 3;
+  final dropsApplied = state.missedDays ~/ 3;
+  var current = state.current;
+  for (var i = dropsApplied; i < dropsTotal && current > 0; i++) {
+    current = previousMilestone(current);
+  }
+  return state.copyWith(
+    current: current,
+    missedDays: missedTotal,
+    month: todayMonth,
+    clearRunStart: current == 0,
+  );
 }
 
 /// Đánh dấu hôm nay có hoạt động (≥ 5 câu). Đã tính hôm nay rồi thì
-/// không làm gì. Mỗi lần chuỗi chạm bội số 7 thì +1 khiên (tối đa 1).
+/// không làm gì. Sang tháng mới thì bắt đầu chuỗi mới từ 1.
 StreakState markActive(StreakState state, String today) {
   if (state.lastActive == today) return state;
+  final todayMonth = monthOf(today);
+  final effMonth = _effectiveMonth(state);
+  if (effMonth != null && effMonth != todayMonth) {
+    return state.copyWith(
+      current: 1,
+      best: state.best > 1 ? state.best : 1,
+      lastActive: today,
+      missedDays: 0,
+      month: todayMonth,
+      runStart: today,
+    );
+  }
   final current = state.current + 1;
-  var shields = state.shields;
-  if (current % 7 == 0 && shields < 1) shields = 1;
   return state.copyWith(
     current: current,
     best: current > state.best ? current : state.best,
     lastActive: today,
-    shields: shields,
+    missedDays: 0,
+    month: todayMonth,
     runStart: state.runStart ?? today,
   );
 }

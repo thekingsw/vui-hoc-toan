@@ -41,6 +41,9 @@ import 'package:toan_lop_5/game/shop/shop_7c_widgets.dart';
 import 'package:toan_lop_5/game/shop/shop_decor_widgets.dart';
 import 'package:toan_lop_5/screens/my_island_screen.dart';
 import 'package:toan_lop_5/widgets/letter_dialog.dart';
+import 'package:toan_lop_5/game/effects/session_progress.dart';
+import 'package:toan_lop_5/services/quest_logic.dart';
+import 'package:toan_lop_5/widgets/streak_progress_sheet.dart';
 
 const _sizes = <String, Size>{
   'nhỏ 320x568': Size(320, 568),
@@ -891,6 +894,57 @@ void main() {
       ),
     ),
   );
+
+  // Đợt A+B — thanh tiến trình lượt (kèm chữ cổ vũ 2 câu cuối).
+  layoutCases(
+    'SessionProgressBar gần đích',
+    () => const Padding(
+      padding: EdgeInsets.all(16),
+      child: SessionProgressBar(done: 8, total: 10),
+    ),
+  );
+
+  layoutCases(
+    'SessionProgressBar mới bắt đầu',
+    () => const Padding(
+      padding: EdgeInsets.all(16),
+      child: SessionProgressBar(done: 0, total: 10),
+    ),
+  );
+
+  // Đợt rương mốc — bảng tiến trình chuỗi (hàng 4 rương).
+  for (final s in _sizes.entries) {
+    for (final k in _textScales) {
+      testWidgets(
+          'StreakProgressSheet · ${s.key} · chữ x$k không tràn',
+          (tester) async {
+        tester.view.devicePixelRatio = 3.0;
+        tester.view.physicalSize = s.value * 3.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              streakProvider.overrideWith(
+                (ref) async => const StreakState(
+                    current: 12, best: 12, month: '2026-12'),
+              ),
+            ],
+            child: MaterialApp(
+              builder: (context, c) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(k)),
+                child: c!,
+              ),
+              home: const Scaffold(body: StreakProgressSheet()),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 }
 
 void _noop() {}

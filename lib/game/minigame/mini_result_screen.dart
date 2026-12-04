@@ -6,8 +6,9 @@ import '../../services/minigame_logic.dart';
 import '../../services/quest_logic.dart';
 import 'mini_widgets.dart';
 
-/// Màn kết quả mini game (F6.5): ghi kỷ lục + nhận xu (tối đa 3 lượt
-/// có xu/ngày, khóa `mini:$date:$n`) rồi hiện [MiniResultView].
+/// Màn kết quả mini game (F6.5): ghi kỷ lục + nhận xu (2 xu/lượt,
+/// tối đa 2 lượt có xu/ngày, chỉ khi đúng ≥ 60%, khóa
+/// `mini:$date:$n`) rồi hiện [MiniResultView].
 class MiniResultScreen extends ConsumerStatefulWidget {
   const MiniResultScreen({
     super.key,
@@ -54,11 +55,12 @@ class _MiniResultScreenState extends ConsumerState<MiniResultScreen> {
     // Kỷ lục.
     final newRecord =
         await db.recordMinigamePlay(widget.gameId, widget.recordScore);
-    // Xu: 5 xu/lượt, tối đa 3 lượt có xu mỗi ngày.
+    // Xu: 2 xu/lượt, tối đa 2 lượt có xu mỗi ngày, chỉ khi đúng ≥ 60%.
     final date = todayString(DateTime.now());
     final claimedToday = await db.countRewards(miniDayPrefix(date));
     var coins = 0;
-    if (canClaimMiniCoin(claimedToday)) {
+    if (miniCoinEligible(widget.correct, widget.total) &&
+        canClaimMiniCoin(claimedToday)) {
       final ok = await db.claimReward(
           miniRewardKey(date, claimedToday + 1), miniCoinReward);
       if (ok) coins = miniCoinReward;

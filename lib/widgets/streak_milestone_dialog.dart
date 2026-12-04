@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../game/effects/confetti_burst.dart';
+import '../game/game_image.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../services/quest_logic.dart';
 import '../theme/game_theme.dart';
 import '../game/mascot/mascot_controller.dart';
 
-/// Khoảnh khắc mốc chuỗi 3/7/14/30 ngày (DESIGN F2.5 — tầng «Lớn»):
-/// lửa bùng lên, số ngày đếm lên, xu thưởng, tự đóng sau 5 giây.
+/// Khoảnh khắc mốc chuỗi 3/7/14/30 ngày (tầng «Lớn»): rương theo
+/// mốc (đồng/bạc/vàng/kim cương) rung nhẹ rồi bật mở, pháo giấy,
+/// âm mở rương, hiện số xu nhận. Tự đóng sau 5 giây.
+/// reduce_effects: hiện thẳng rương đã mở, không rung/pháo.
 class StreakMilestoneDialog extends ConsumerStatefulWidget {
   const StreakMilestoneDialog({super.key, required this.days});
 
@@ -25,19 +29,27 @@ class StreakMilestoneDialog extends ConsumerStatefulWidget {
 class _StreakMilestoneDialogState
     extends ConsumerState<StreakMilestoneDialog>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _count;
+  late final AnimationController _shake;
+  Timer? _openTimer;
   Timer? _autoClose;
+  bool _opened = false;
 
   @override
   void initState() {
     super.initState();
-    _count = AnimationController(
+    _shake = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
-    )..forward();
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(soundServiceProvider).playBadge();
-      ref.read(hapticServiceProvider).fire(HapticEvent.chest);
+      final reduce = ref.read(reduceEffectsProvider);
+      if (reduce) {
+        // Giảm hiệu ứng: mở thẳng, vẫn có âm + rung nhẹ.
+        _open();
+      } else {
+        _shake.forward();
+        _openTimer = Timer(const Duration(milliseconds: 700), _open);
+      }
       // Mốc chuỗi: linh vật xoay (F9 mục 3.3).
       fireMascotReaction(ref, MascotState.spin);
     });
@@ -46,9 +58,17 @@ class _StreakMilestoneDialogState
     });
   }
 
+  void _open() {
+    if (!mounted || _opened) return;
+    setState(() => _opened = true);
+    ref.read(soundServiceProvider).playChest();
+    ref.read(hapticServiceProvider).fire(HapticEvent.chest);
+  }
+
   @override
   void dispose() {
-    _count.dispose();
+    _shake.dispose();
+    _openTimer?.cancel();
     _autoClose?.cancel();
     super.dispose();
   }
@@ -67,40 +87,52 @@ class _StreakMilestoneDialogState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.4, end: 1.0),
-                  duration: const Duration(milliseconds: 500),
-                  curve: GameMotion.pop,
-                  builder: (_, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
-                  child: const Text('🔥', style: TextStyle(fontSize: 90)),
-                ),
                 AnimatedBuilder(
-                  animation: _count,
-                  builder: (_, __) {
-                    final n = (widget.days * _count.value).round();
-                    return Text(
-                      '$n',
-                      style: const TextStyle(
-                        fontFamily: 'Baloo2',
-                        fontSize: 56,
-                        fontWeight: FontWeight.w800,
-                        color: GameColors.accent,
-                      ),
-                    );
+                  animation: _shake,
+                  builder: (_, child) {
+                    // Rung nhẹ rương đóng trước khi mở.
+                    final dx = (!reduce && !_opened && _shake.isAnimating)
+                        ? math.sin(_shake.value * math.pi * 6) *
+                            5 *
+                            (1 - _shake.value)
+                        : 0.0;
+                    return Transform.translate(
+                        offset: Offset(dx, 0), child: child);
                   },
+                  child: GameImage(
+                    assetPath:
+                        streakChestAsset(widget.days, open: _opened),
+                    width: 150,
+                    height: 150,
+                    fallback: Icon(
+                      _opened ? Icons.lock_open : Icons.lock,
+                      size: 110,
+                      color: GameColors.accent,
+                    ),
+                  ),
                 ),
+                const SizedBox(height: 8),
                 Text(
                   '${widget.days} ngày liên tiếp!',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Baloo2',
-                    fontSize: 24,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: GameColors.accent,
+                  ),
+                ),
+                Text(
+                  streakChestName(widget.days),
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: GameColors.ink,
                   ),
                 ),
                 if (reward > 0) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     '+$reward xu',
                     style: const TextStyle(
@@ -125,7 +157,7 @@ class _StreakMilestoneDialogState
               ],
             ),
           ),
-          if (!reduce)
+          if (!reduce && _opened)
             const Positioned.fill(child: IgnorePointer(child: ConfettiBurst())),
         ],
       ),

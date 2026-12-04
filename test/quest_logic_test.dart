@@ -83,50 +83,107 @@ void main() {
     });
   });
 
-  group('settleStreak / markActive', () {
+  group('settleStreak / markActive (luật rương mốc 2026-12-04)', () {
     test('ngày liên tiếp giữ nguyên', () {
       const s = StreakState(
-          current: 5, best: 5, lastActive: '2026-11-28', runStart: '2026-11-24');
+          current: 5,
+          best: 5,
+          lastActive: '2026-11-28',
+          runStart: '2026-11-24',
+          month: '2026-11');
       final out = settleStreak(s, '2026-11-29');
       expect(out.current, 5);
-      expect(out.shields, 0);
     });
 
-    test('lỡ 1 ngày, không khiên: chuỗi về 0, giữ kỷ lục', () {
+    test('nghỉ 1–2 ngày liên tiếp: chuỗi giữ nguyên', () {
       const s = StreakState(
-          current: 5, best: 9, lastActive: '2026-11-27', runStart: '2026-11-23');
+          current: 5,
+          best: 5,
+          lastActive: '2026-11-26',
+          runStart: '2026-11-22',
+          month: '2026-11');
+      // Nghỉ 27, 28 → mở app ngày 29 (nghỉ 2 ngày).
+      final out = settleStreak(s, '2026-11-29');
+      expect(out.current, 5);
+      expect(out.missedDays, 2);
+      expect(out.runStart, '2026-11-22');
+    });
+
+    test('nghỉ 3 ngày liên tiếp: lùi về mốc trước (5 → 3)', () {
+      const s = StreakState(
+          current: 5,
+          best: 9,
+          lastActive: '2026-11-25',
+          runStart: '2026-11-21',
+          month: '2026-11');
+      // Nghỉ 26, 27, 28 → mở app ngày 29.
+      final out = settleStreak(s, '2026-11-29');
+      expect(out.current, 3);
+      expect(out.best, 9);
+      expect(out.runStart, '2026-11-21');
+    });
+
+    test('nghỉ 6 ngày liên tiếp: về 0 (5 → 3 → 0)', () {
+      const s = StreakState(
+          current: 5,
+          best: 9,
+          lastActive: '2026-11-22',
+          runStart: '2026-11-18',
+          month: '2026-11');
+      // Nghỉ 23–28 (6 ngày) → mở app ngày 29.
       final out = settleStreak(s, '2026-11-29');
       expect(out.current, 0);
       expect(out.best, 9);
       expect(out.runStart, isNull);
     });
 
-    test('lỡ 1 ngày, có khiên: trừ khiên, giữ chuỗi', () {
+    test('chốt nhiều lần không lùi lặp (missedDays đã lưu)', () {
       const s = StreakState(
           current: 5,
           best: 5,
-          lastActive: '2026-11-27',
-          shields: 1,
-          runStart: '2026-11-23');
-      final out = settleStreak(s, '2026-11-29');
-      expect(out.current, 5);
-      expect(out.shields, 0);
+          lastActive: '2026-11-25',
+          runStart: '2026-11-21',
+          month: '2026-11');
+      final day29 = settleStreak(s, '2026-11-29'); // nghỉ 3 → về 3
+      expect(day29.current, 3);
+      // Ngày 30 vẫn chưa học: nghỉ 4 ngày, chưa đủ 6 để lùi tiếp.
+      final day30 = settleStreak(day29, '2026-11-30');
+      expect(day30.current, 3);
+      // Ngày 01/12 sang tháng mới → reset (kiểm tra riêng ở ca tháng).
     });
 
-    test('lỡ 2 ngày, 1 khiên không đủ: chuỗi về 0', () {
+    test('sang tháng mới: chuỗi reset về 0, giữ kỷ lục', () {
       const s = StreakState(
-          current: 5,
-          best: 5,
-          lastActive: '2026-11-26',
-          shields: 1,
-          runStart: '2026-11-22');
-      final out = settleStreak(s, '2026-11-29');
+          current: 12,
+          best: 12,
+          lastActive: '2026-11-30',
+          runStart: '2026-11-19',
+          month: '2026-11');
+      final out = settleStreak(s, '2026-12-01');
       expect(out.current, 0);
+      expect(out.best, 12);
+      expect(out.month, '2026-12');
+      expect(out.runStart, isNull);
+    });
+
+    test('dữ liệu cũ chưa có month: suy tháng từ last_active', () {
+      const s = StreakState(
+          current: 12,
+          best: 12,
+          lastActive: '2026-11-30',
+          runStart: '2026-11-19');
+      final out = settleStreak(s, '2026-12-01');
+      expect(out.current, 0);
+      expect(out.month, '2026-12');
     });
 
     test('đồng hồ chỉnh lùi: không đổi gì', () {
       const s = StreakState(
-          current: 5, best: 5, lastActive: '2026-11-29', runStart: '2026-11-25');
+          current: 5,
+          best: 5,
+          lastActive: '2026-11-29',
+          runStart: '2026-11-25',
+          month: '2026-11');
       final out = settleStreak(s, '2026-11-28');
       expect(out.current, 5);
       expect(out.lastActive, '2026-11-29');
@@ -139,30 +196,45 @@ void main() {
       expect(out.best, 1);
       expect(out.lastActive, '2026-11-29');
       expect(out.runStart, '2026-11-29');
+      expect(out.month, '2026-11');
     });
 
     test('markActive: đã tính hôm nay thì không cộng nữa', () {
       const s = StreakState(
-          current: 3, best: 3, lastActive: '2026-11-29', runStart: '2026-11-27');
+          current: 3,
+          best: 3,
+          lastActive: '2026-11-29',
+          runStart: '2026-11-27',
+          month: '2026-11');
       final out = markActive(s, '2026-11-29');
       expect(out.current, 3);
     });
 
-    test('khiên +1 khi chuỗi chạm 7, tối đa 1', () {
+    test('markActive: học lại sau khi nghỉ thì missedDays về 0', () {
       const s = StreakState(
-          current: 6, best: 6, lastActive: '2026-11-28', runStart: '2026-11-23');
+          current: 5,
+          best: 5,
+          lastActive: '2026-11-26',
+          runStart: '2026-11-22',
+          month: '2026-11',
+          missedDays: 2);
       final out = markActive(s, '2026-11-29');
-      expect(out.current, 7);
-      expect(out.shields, 1);
-      const s2 = StreakState(
-          current: 13,
-          best: 13,
-          lastActive: '2026-11-28',
-          shields: 1,
-          runStart: '2026-11-16');
-      final out2 = markActive(s2, '2026-11-29');
-      expect(out2.current, 14);
-      expect(out2.shields, 1);
+      expect(out.current, 6);
+      expect(out.missedDays, 0);
+    });
+
+    test('markActive: sang tháng mới bắt đầu chuỗi từ 1', () {
+      const s = StreakState(
+          current: 12,
+          best: 12,
+          lastActive: '2026-11-30',
+          runStart: '2026-11-19',
+          month: '2026-11');
+      final out = markActive(s, '2026-12-01');
+      expect(out.current, 1);
+      expect(out.best, 12);
+      expect(out.month, '2026-12');
+      expect(out.runStart, '2026-12-01');
     });
 
     test('mốc thưởng chuỗi', () {
@@ -171,6 +243,50 @@ void main() {
       expect(streakRewardFor(14), 100);
       expect(streakRewardFor(30), 200);
       expect(streakRewardFor(4), 0);
+    });
+
+    test('khóa thưởng theo tháng: mỗi mốc 1 lần/tháng', () {
+      expect(streakRewardKey(3, '2026-11'), 'streak:m3:2026-11');
+      expect(streakRewardKey(3, '2026-12'), 'streak:m3:2026-12');
+      // Khóa khác tháng → tháng mới nhận lại được; cùng tháng
+      // trùng khóa → reward_log chống nhận lặp.
+      expect(streakRewardKey(7, '2026-11'),
+          isNot(streakRewardKey(7, '2026-12')));
+    });
+  });
+
+  group('mốc + rương streak', () {
+    test('previousMilestone / nextMilestone', () {
+      expect(previousMilestone(0), 0);
+      expect(previousMilestone(3), 0);
+      expect(previousMilestone(5), 3);
+      expect(previousMilestone(7), 3);
+      expect(previousMilestone(8), 7);
+      expect(previousMilestone(30), 14);
+      expect(previousMilestone(31), 30);
+      expect(nextMilestone(0), 3);
+      expect(nextMilestone(3), 7);
+      expect(nextMilestone(5), 7);
+      expect(nextMilestone(29), 30);
+      expect(nextMilestone(30), isNull);
+    });
+
+    test('tên + ảnh rương theo mốc', () {
+      expect(streakChestName(3), 'Rương Đồng');
+      expect(streakChestName(7), 'Rương Bạc');
+      expect(streakChestName(14), 'Rương Vàng');
+      expect(streakChestName(30), 'Rương Kim Cương');
+      expect(streakChestAsset(3), 'assets/images/streak/chest_bronze.webp');
+      expect(streakChestAsset(7, open: true),
+          'assets/images/streak/chest_silver_open.webp');
+      expect(streakChestAsset(14), 'assets/images/streak/chest_gold.webp');
+      expect(streakChestAsset(30, open: true),
+          'assets/images/streak/chest_diamond_open.webp');
+    });
+
+    test('monthOf', () {
+      expect(monthOf('2026-11-29'), '2026-11');
+      expect(monthOf('2026-01-05'), '2026-01');
     });
   });
 

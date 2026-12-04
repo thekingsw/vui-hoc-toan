@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
@@ -7,6 +9,7 @@ import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
+import '../services/practice_flow_logic.dart';
 import '../services/scoring.dart';
 import 'result_screen.dart';
 
@@ -77,9 +80,31 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     final wrong = await db.wrongQuestionIds();
     final pool = widget.island.questionsForLesson(widget.lesson.lessonId);
     setState(() {
-      _questions = selectPracticeQuestions(pool, answered, wrong);
+      // Chọn câu như cũ, chỉ sắp xếp lại theo nhịp: 2 câu đầu dễ
+      // nhất, giữa khó dần, câu cuối vừa sức (đợt A+B).
+      _questions = arrangePracticeOrder(
+        selectPracticeQuestions(pool, answered, wrong),
+        answeredIds: answered,
+        wrongIds: wrong,
+      );
       _loading = false;
     });
+  }
+
+  /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt
+  /// (khóa duy nhất theo sessionId của QuestionPlayArea).
+  Future<int> _claimComboChest(String sessionId) async {
+    final db = ref.read(databaseProvider);
+    final amount = comboChestCoins(Random());
+    final claimed = await db.claimReward(comboChestKey(sessionId), amount);
+    if (!claimed) return 0;
+    ref.read(soundServiceProvider).playChest();
+    ref.read(soundServiceProvider).playCoin();
+    if (mounted) {
+      setState(() => _coinsEarned += amount);
+      ref.read(progressRefreshProvider.notifier).state++;
+    }
+    return amount;
   }
 
   Future<void> _finish() async {
@@ -210,6 +235,14 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                   ref.read(hapticServiceProvider).fire(HapticEvent.combo);
                 }
               },
+              onComboMilestone: (combo) {
+                // Mốc 8: linh vật ăn mừng lớn.
+                if (combo == 8) {
+                  fireMascotReaction(ref, MascotState.cheer);
+                  ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+                }
+              },
+              onComboChestTap: _claimComboChest,
               onTapAnswer: () {
                 ref.read(soundServiceProvider).playTap();
                 ref.read(hapticServiceProvider).fire(HapticEvent.tap);

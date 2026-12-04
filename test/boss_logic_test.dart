@@ -93,4 +93,33 @@ void main() {
       expect(m[0], isNot(closeTo(1, 1e-6)));
     });
   });
+
+  group('pha 2 + câu quyết định', () {
+    test('pha 2 khi máu còn ≤ một nửa (total 10: từ 5 trúng)', () {
+      expect(isPhase2(0, 10), isFalse);
+      expect(isPhase2(4, 10), isFalse); // còn 6 khúc
+      expect(isPhase2(5, 10), isTrue); // còn 5 khúc
+      expect(isPhase2(9, 10), isTrue);
+      expect(isPhase2(10, 10), isTrue);
+    });
+
+    test('pha 2 với total khác + dữ liệu lạ', () {
+      expect(isPhase2(2, 4), isTrue); // còn 2/4
+      expect(isPhase2(1, 4), isFalse); // còn 3/4
+      expect(isPhase2(0, 0), isFalse);
+      expect(isPhase2(3, 0), isFalse);
+    });
+
+    test('màu pha 2 cộng 140 độ', () {
+      expect(phase2Hue(0), 140);
+      expect(phase2Hue(40), 180);
+    });
+
+    test('câu quyết định là câu cuối', () {
+      expect(isFinalQuestion(9, 10), isTrue);
+      expect(isFinalQuestion(8, 10), isFalse);
+      expect(isFinalQuestion(0, 1), isTrue);
+      expect(isFinalQuestion(0, 0), isFalse);
+    });
+  });
 }

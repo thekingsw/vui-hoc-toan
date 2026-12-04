@@ -1,19 +1,29 @@
 import 'package:flutter/material.dart';
 import '../models/question.dart';
 import '../providers/app_providers.dart';
+import '../services/practice_flow_logic.dart';
 import '../theme/game_theme.dart';
 import '../widgets/fraction_view.dart';
 import '../widgets/question_view.dart';
 import '../widgets/speech_bubble.dart';
+import 'chest_widget.dart';
 import 'effects/boat_progress.dart';
 import 'effects/coin_fly.dart';
 import 'effects/combo_badge.dart';
 import 'effects/confetti_burst.dart';
+import 'effects/session_progress.dart';
 import 'effects/shake_widget.dart';
+import 'mascot/emote_effects.dart';
+import 'minigame/mini_widgets.dart';
 
 /// Khu vực chơi 1 câu hỏi với đầy đủ hiệu ứng (SPEC giao diện mục 6):
 /// đường thuyền, combo, pháo giấy, rung khi sai, khung thoại linh vật.
 /// Dùng chung cho Luyện tập và Thử thách; màn cha lo chọn câu + kết thúc.
+///
+/// Đợt A+B (game feel): combo leo thang (3 = sao lấp lánh, 5 = rương
+/// bất ngờ 1 lần/lượt, 8 = mốc ăn mừng lớn qua [onComboMilestone]),
+/// thanh tiến trình endowed + chữ cổ vũ 2 câu cuối, câu quyết định
+/// ([isFinalQuestion]) viền vàng + pháo hoa lớn khi đúng.
 class QuestionPlayArea extends StatefulWidget {
   const QuestionPlayArea({
     super.key,
@@ -24,6 +34,9 @@ class QuestionPlayArea extends StatefulWidget {
     required this.onAnswered,
     required this.onSettled,
     this.onCombo,
+    this.onComboMilestone,
+    this.onComboChestTap,
+    this.isFinalQuestion = false,
     this.onTapAnswer,
     this.allowSkip = false,
     this.onSkip,
@@ -47,6 +60,20 @@ class QuestionPlayArea extends StatefulWidget {
   /// Gọi khi combo đạt từ 3 trở lên (để phát tiếng combo).
   final void Function(int combo)? onCombo;
 
+  /// Gọi đúng tại các mốc combo leo thang 3/5/8 (để màn cha phát
+  /// âm/rung/phản ứng linh vật; mốc 8 = ăn mừng lớn).
+  final void Function(int combo)? onComboMilestone;
+
+  /// Bé chạm mở rương bất ngờ ở combo 5: màn cha nhận xu qua
+  /// claimReward với khóa duy nhất theo [sessionId] của lượt này
+  /// và trả về số xu nhận được (0 nếu không nhận được). Null =
+  /// không hiện rương (vd màn thi thử).
+  final Future<int> Function(String sessionId)? onComboChestTap;
+
+  /// Câu quyết định (câu cuối lượt Thử thách): viền vàng quanh
+  /// vùng câu hỏi, đúng thì pháo hoa lớn.
+  final bool isFinalQuestion;
+
   /// Gọi khi bé chạm chọn đáp án (để phát tiếng chạm).
   final VoidCallback? onTapAnswer;
 
@@ -58,7 +85,8 @@ class QuestionPlayArea extends StatefulWidget {
   State<QuestionPlayArea> createState() => _QuestionPlayAreaState();
 }
 
-class _QuestionPlayAreaState extends State<QuestionPlayArea> {
+class _QuestionPlayAreaState extends State<QuestionPlayArea>
+    with TickerProviderStateMixin {
   static const _praises = ['Giỏi quá!', 'Đúng rồi, giỏi quá! 🎉', 'Tuyệt vời!'];
 
   int _boatDone = 0;
@@ -72,6 +100,34 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
   String _bubble = 'Cố lên nào!';
   MascotMood _mood = MascotMood.neutral;
 
+  // Đợt A+B: tiến trình lượt + combo leo thang.
+  int _answeredCount = 0;
+  late final String _sessionId;
+  late final AnimationController _sparkleCtrl;
+  late final AnimationController _fireworkCtrl;
+  bool _chestShown = false;
+  bool _chestOpened = false;
+  bool _chestOpening = false;
+  int _chestCoins = 0;
+  int _chestCoinFlyKey = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sessionId = '${DateTime.now().millisecondsSinceEpoch}';
+    _sparkleCtrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1600));
+    _fireworkCtrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 700));
+  }
+
+  @override
+  void dispose() {
+    _sparkleCtrl.dispose();
+    _fireworkCtrl.dispose();
+    super.dispose();
+  }
+
   @override
   void didUpdateWidget(QuestionPlayArea old) {
     super.didUpdateWidget(old);
@@ -81,6 +137,7 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
       _lastCorrect = false;
       _bubble = 'Cố lên nào!';
       _mood = MascotMood.neutral;
+      _answeredCount++;
     }
   }
 
@@ -90,6 +147,21 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
       if (correct) {
         _combo++;
         if (_combo >= 3) widget.onCombo?.call(_combo);
+        final milestone = comboMilestoneReached(_combo);
+        if (milestone != null) {
+          widget.onComboMilestone?.call(milestone);
+          if (!widget.reduceEffects && milestone == 3) {
+            _sparkleCtrl.forward(from: 0);
+          }
+          if (milestone == 5 &&
+              widget.onComboChestTap != null &&
+              !_chestShown) {
+            _chestShown = true;
+          }
+        }
+        if (widget.isFinalQuestion && !widget.reduceEffects) {
+          _fireworkCtrl.forward(from: 0);
+        }
         _boatDone++;
         _confettiKey++;
         _settled = true;
@@ -112,6 +184,23 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
       }
     });
     widget.onAnswered(correct, input);
+  }
+
+  Future<void> _openChest() async {
+    if (_chestOpening || _chestOpened) return;
+    _chestOpening = true;
+    final coins = await widget.onComboChestTap!(_sessionId);
+    if (!mounted) return;
+    setState(() {
+      _chestOpened = true;
+      _chestCoins = coins;
+      if (coins > 0 && !widget.reduceEffects) _chestCoinFlyKey++;
+    });
+  }
+
+  int get _progressDone {
+    final done = _answeredCount + (_settled ? 1 : 0);
+    return done.clamp(0, widget.totalQuestions);
   }
 
   @override
@@ -152,20 +241,56 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            SessionProgressBar(
+                done: _progressDone, total: widget.totalQuestions),
             ComboBadge(combo: _combo),
-            SpeechBubble(mood: _mood, text: _bubble),
+            Stack(
+              alignment: Alignment.centerLeft,
+              clipBehavior: Clip.none,
+              children: [
+                SpeechBubble(mood: _mood, text: _bubble),
+                if (!widget.reduceEffects)
+                  Positioned(
+                    left: 0,
+                    top: -10,
+                    child: AnimatedBuilder(
+                      animation: _sparkleCtrl,
+                      builder: (_, __) => _sparkleCtrl.isAnimating
+                          ? SparkleStars(u: _sparkleCtrl.value, size: 120)
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+              ],
+            ),
+            if (_chestShown) ...[
+              const SizedBox(height: 8),
+              _comboChest(),
+            ],
             const SizedBox(height: 12),
             ShakeWidget(
               shakeKey: _shakeKey,
               enabled: !widget.reduceEffects,
-              child: QuestionView(
-                key: ValueKey(q.id),
-                question: q,
-                allowRetry: widget.allowRetry,
-                hideFeedback: true,
-                onAnswered: _handleAnswered,
-                onSettled: widget.onSettled,
-                onSelect: widget.onTapAnswer,
+              child: Container(
+                decoration: widget.isFinalQuestion
+                    ? BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: const Color(0xFFFFCA28), width: 3),
+                      )
+                    : null,
+                padding: widget.isFinalQuestion
+                    ? const EdgeInsets.all(8)
+                    : EdgeInsets.zero,
+                child: QuestionView(
+                  key: ValueKey(q.id),
+                  question: q,
+                  allowRetry: widget.allowRetry,
+                  hideFeedback: true,
+                  onAnswered: _handleAnswered,
+                  onSettled: widget.onSettled,
+                  onSelect: widget.onTapAnswer,
+                ),
               ),
             ),
             if (widget.allowSkip && !_settled) ...[
@@ -209,7 +334,75 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea> {
               enabled: !widget.reduceEffects,
             ),
           ),
+        if (_chestCoinFlyKey > 0)
+          Positioned.fill(
+            child: CoinFly(
+              key: ValueKey('chest-$_chestCoinFlyKey'),
+              enabled: !widget.reduceEffects,
+            ),
+          ),
+        if (widget.isFinalQuestion && !widget.reduceEffects)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _fireworkCtrl,
+              builder: (_, __) {
+                if (!_fireworkCtrl.isAnimating) {
+                  return const SizedBox.shrink();
+                }
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final size = constraints.maxWidth < constraints.maxHeight
+                        ? constraints.maxWidth
+                        : constraints.maxHeight;
+                    return Center(
+                      child: FireworkBurst(
+                          u: _fireworkCtrl.value, size: size),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
       ],
+    );
+  }
+
+  /// Rương bất ngờ ở combo 5: chạm để mở, nhận 3–5 xu (1 lần/lượt).
+  Widget _comboChest() {
+    return Center(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _chestOpened ? null : _openChest,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF8E1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: GameColors.accent, width: 2),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChestWidget(size: 56, openAmount: _chestOpened ? 1 : 0),
+              const SizedBox(width: 10),
+              Text(
+                _chestOpened
+                    ? (_chestCoins > 0
+                        ? 'Rương mở rồi! +$_chestCoins xu'
+                        : 'Rương mở rồi!')
+                    : 'Rương bất ngờ! Chạm để mở',
+                style: const TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: GameColors.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

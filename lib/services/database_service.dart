@@ -100,7 +100,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 19,
+      version: 20,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -253,6 +253,25 @@ class AppDatabase {
                 'ALTER TABLE profile_settings ADD COLUMN avatar_id TEXT');
           }
         }
+        // v20: streak rương mốc — tháng của chuỗi (reset theo
+        // tháng) + số ngày nghỉ liên tiếp đã tính (lùi mốc mỗi
+        // 3 ngày nghỉ). Kiểm tra cột trước khi thêm vì đường
+        // nâng cấp từ < v17 tạo streak_state qua _v17Bodies
+        // (đã kèm 2 cột này).
+        if (oldVersion < 20) {
+          final cols =
+              await db.rawQuery("PRAGMA table_info(streak_state)");
+          if (cols.isNotEmpty) {
+            if (!cols.any((c) => c['name'] == 'month')) {
+              await db.execute(
+                  'ALTER TABLE streak_state ADD COLUMN month TEXT');
+            }
+            if (!cols.any((c) => c['name'] == 'missed_days')) {
+              await db.execute(
+                  'ALTER TABLE streak_state ADD COLUMN missed_days INTEGER NOT NULL DEFAULT 0');
+            }
+          }
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
@@ -361,7 +380,9 @@ class AppDatabase {
       best INTEGER NOT NULL DEFAULT 0,
       last_active TEXT,
       shields INTEGER NOT NULL DEFAULT 0,
-      run_start TEXT''',
+      run_start TEXT,
+      month TEXT,
+      missed_days INTEGER NOT NULL DEFAULT 0''',
     'bottle_messages': '''
       profile_id INTEGER NOT NULL,
       id TEXT NOT NULL,
@@ -1909,15 +1930,27 @@ class AppDatabase {
     required String? lastActive,
     required int shields,
     required String? runStart,
+    String? month,
+    int missedDays = 0,
   }) async {
     final d = await db;
     await d.rawInsert(
-      'INSERT INTO streak_state(profile_id, current, best, last_active, shields, run_start) '
-      'VALUES(?, ?, ?, ?, ?, ?) '
+      'INSERT INTO streak_state(profile_id, current, best, last_active, shields, run_start, month, missed_days) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(profile_id) DO UPDATE SET current = excluded.current, '
       'best = excluded.best, last_active = excluded.last_active, '
-      'shields = excluded.shields, run_start = excluded.run_start',
-      [activeProfileId, current, best, lastActive, shields, runStart],
+      'shields = excluded.shields, run_start = excluded.run_start, '
+      'month = excluded.month, missed_days = excluded.missed_days',
+      [
+        activeProfileId,
+        current,
+        best,
+        lastActive,
+        shields,
+        runStart,
+        month,
+        missedDays
+      ],
     );
   }
 
@@ -2143,7 +2176,8 @@ class AppDatabase {
         'INSERT OR IGNORE INTO streak_state(profile_id) VALUES(?)', [pid]);
     await d.rawUpdate(
       'UPDATE streak_state SET current = 0, best = 0, last_active = NULL, '
-      'shields = 0, run_start = NULL WHERE profile_id = ?',
+      'shields = 0, run_start = NULL, month = NULL, missed_days = 0 '
+      'WHERE profile_id = ?',
       [pid],
     );
     await _setProfileSetting('wish_item_id', null);

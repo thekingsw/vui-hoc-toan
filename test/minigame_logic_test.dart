@@ -197,14 +197,25 @@ void main() {
   });
 
   group('thưởng xu mini game', () {
-    test('khóa mini:\$date:\$n và trần 3 lượt/ngày', () {
+    test('khóa mini:\$date:\$n và trần 2 lượt/ngày, 2 xu/lượt', () {
       expect(miniRewardKey('2026-11-30', 1), 'mini:2026-11-30:1');
       expect(miniDayPrefix('2026-11-30'), 'mini:2026-11-30:');
       expect(canClaimMiniCoin(0), isTrue);
-      expect(canClaimMiniCoin(2), isTrue);
+      expect(canClaimMiniCoin(1), isTrue);
+      expect(canClaimMiniCoin(2), isFalse);
       expect(canClaimMiniCoin(3), isFalse);
-      expect(canClaimMiniCoin(4), isFalse);
-      expect(miniCoinReward, 5);
+      expect(miniCoinReward, 2);
+      expect(miniMaxRewardPerDay, 2);
+    });
+
+    test('chỉ có xu khi đúng ≥ 60%', () {
+      expect(miniCoinEligible(6, 10), isTrue);
+      expect(miniCoinEligible(5, 10), isFalse);
+      expect(miniCoinEligible(3, 5), isTrue); // đúng 60%
+      expect(miniCoinEligible(2, 5), isFalse);
+      expect(miniCoinEligible(10, 10), isTrue);
+      expect(miniCoinEligible(0, 10), isFalse);
+      expect(miniCoinEligible(0, 0), isFalse);
     });
   });
 

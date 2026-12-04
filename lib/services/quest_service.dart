@@ -42,10 +42,13 @@ String prettySkill(String tag) {
 
 /// Kết quả chốt ngày khi mở app (để linh vật nói đúng câu).
 class DayStartInfo {
-  const DayStartInfo({this.streakBroken = false, this.shieldUsed = false});
+  const DayStartInfo({this.streakBroken = false, this.streakDropped = false});
 
+  /// Chuỗi về 0 (nghỉ quá lâu hoặc sang tháng mới).
   final bool streakBroken;
-  final bool shieldUsed;
+
+  /// Chuỗi lùi về mốc trước (nghỉ 3 ngày liên tiếp) nhưng chưa về 0.
+  final bool streakDropped;
 }
 
 /// Dịch vụ nhiệm vụ ngày + chuỗi ngày (SPEC F2). Mọi xu đi qua
@@ -75,6 +78,8 @@ class QuestService {
       lastActive: row['last_active'] as String?,
       shields: (row['shields'] as int?) ?? 0,
       runStart: row['run_start'] as String?,
+      month: row['month'] as String?,
+      missedDays: (row['missed_days'] as int?) ?? 0,
     );
   }
 
@@ -84,22 +89,27 @@ class QuestService {
         lastActive: s.lastActive,
         shields: s.shields,
         runStart: s.runStart,
+        month: s.month,
+        missedDays: s.missedDays,
       );
 
-  /// Gọi lần mở app đầu tiên trong ngày: chốt chuỗi (khiên/đứt) và
-  /// chốt 3 nhiệm vụ nếu chưa có. An toàn khi gọi nhiều lần.
+  /// Gọi lần mở app đầu tiên trong ngày: chốt chuỗi (nghỉ 2 ngày
+  /// giữ, 3 ngày lùi mốc, sang tháng reset) và chốt 3 nhiệm vụ
+  /// nếu chưa có. An toàn khi gọi nhiều lần.
   Future<DayStartInfo> ensureToday() async {
     final today = _today;
     final before = await streakState();
     final settled = settleStreak(before, today);
     var info = const DayStartInfo();
     if (settled.current != before.current ||
-        settled.shields != before.shields ||
+        settled.missedDays != before.missedDays ||
+        settled.month != before.month ||
         settled.runStart != before.runStart) {
       await _saveStreak(settled);
       info = DayStartInfo(
         streakBroken: before.current > 0 && settled.current == 0,
-        shieldUsed: settled.shields < before.shields,
+        streakDropped: settled.current > 0 &&
+            settled.current < before.current,
       );
     }
 
@@ -152,9 +162,11 @@ class QuestService {
       if (after.current != before.current) {
         await _saveStreak(after);
         final reward = streakRewardFor(after.current);
-        if (reward > 0 && after.runStart != null) {
+        if (reward > 0) {
+          // Khóa theo tháng: mỗi mốc nhận 1 lần/tháng, tháng mới
+          // nhận lại được.
           final claimed = await _db.claimReward(
-              'streak:m${after.current}:${after.runStart}', reward);
+              streakRewardKey(after.current, monthOf(today)), reward);
           if (claimed) _pendingMilestone = after.current;
         }
       }

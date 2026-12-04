@@ -37,6 +37,21 @@ List<int> starMarkers(int total) {
 /// vạch sao trên thanh máu. Khớp `starsFor`.
 int starsReached(int hits, int total) => starsFor(hits, total: total);
 
+/// Boss vào pha 2 khi máu còn ≤ một nửa (với total = 10: còn ≤ 5
+/// khúc). Chưa trúng đòn nào thì chưa phải pha 2.
+bool isPhase2(int hits, int total) {
+  if (total <= 0 || hits <= 0) return false;
+  return hpSegmentsLeft(hits, total) * 2 <= total;
+}
+
+/// Góc xoay màu thêm khi boss ở pha 2: cộng 140° so với màu gốc
+/// của đảo để ngả đỏ/tối hơn («Boss nổi giận!»).
+double phase2Hue(double hue) => hue + 140;
+
+/// Câu cuối cùng của lượt Thử thách là câu quyết định
+/// (viền vàng + pháo hoa lớn khi đúng).
+bool isFinalQuestion(int index, int total) => total > 0 && index == total - 1;
+
 /// Lời linh vật khi boss gục, theo số câu đúng (DESIGN F5.4).
 /// Trả về null khi chưa đủ 6 đúng (boss chưa gục).
 String? bossPraiseFor(int hits) {

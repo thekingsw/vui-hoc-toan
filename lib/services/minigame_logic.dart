@@ -6,11 +6,13 @@ import 'variant_generator.dart';
 /// thứ tự đúng, khóa thưởng xu, lời linh vật. Không đụng Flutter/DB
 /// để unit test được.
 
-/// Xu thưởng mỗi lượt mini game hoàn thành (SPEC F6).
-const int miniCoinReward = 5;
+/// Xu thưởng mỗi lượt mini game hoàn thành (đợt cân bằng kinh tế
+/// 2026-12-04: giảm từ 5 xuống 2 để mini game không thành đường
+/// cày xu thay cho học).
+const int miniCoinReward = 2;
 
-/// Tối đa số lượt có xu mỗi ngày (SPEC F6).
-const int miniMaxRewardPerDay = 3;
+/// Tối đa số lượt có xu mỗi ngày (giảm từ 3 xuống 2 cùng đợt trên).
+const int miniMaxRewardPerDay = 2;
 
 /// Khóa nhận xu mini game: `mini:$date:$n` (n = lượt có xu thứ n trong ngày).
 String miniRewardKey(String date, int n) => 'mini:$date:$n';
@@ -18,8 +20,16 @@ String miniRewardKey(String date, int n) => 'mini:$date:$n';
 /// Tiền tố khóa để đếm số lượt đã nhận xu mini game hôm nay.
 String miniDayPrefix(String date) => 'mini:$date:';
 
-/// Còn được nhận xu mini game hôm nay không (trần 3 lượt/ngày).
+/// Còn được nhận xu mini game hôm nay không (trần 2 lượt/ngày).
 bool canClaimMiniCoin(int claimedToday) => claimedToday < miniMaxRewardPerDay;
+
+/// Lượt mini game có đạt điều kiện nhận xu không: phải đúng ≥ 60%
+/// (câu cá: vòng đúng/tổng vòng; đại bác: câu đúng/tổng câu).
+/// Chơi hết lượt mà đúng ít thì không có xu — chống cày xu không học.
+bool miniCoinEligible(int correct, int total) {
+  if (total <= 0) return false;
+  return correct * 10 >= total * 6;
+}
 
 /// Lời linh vật ở màn kết quả mini game theo tỉ lệ đúng (DESIGN F6.5).
 String miniPraiseFor(double ratio) {

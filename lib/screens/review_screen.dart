@@ -7,6 +7,7 @@ import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
+import '../services/practice_flow_logic.dart';
 import '../services/review_logic.dart';
 import '../services/variant_generator.dart';
 import 'result_screen.dart';
@@ -43,6 +44,18 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   void dispose() {
     ref.read(soundServiceProvider).resumeAmbience();
     super.dispose();
+  }
+
+  /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt.
+  Future<int> _claimComboChest(String sessionId) async {
+    final db = ref.read(databaseProvider);
+    final amount = comboChestCoins(Random());
+    final claimed = await db.claimReward(comboChestKey(sessionId), amount);
+    if (!claimed) return 0;
+    ref.read(soundServiceProvider).playChest();
+    ref.read(soundServiceProvider).playCoin();
+    ref.read(progressRefreshProvider.notifier).state++;
+    return amount;
   }
 
   Future<void> _loadQuestions() async {
@@ -182,6 +195,13 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   ref.read(hapticServiceProvider).fire(HapticEvent.combo);
                 }
               },
+              onComboMilestone: (combo) {
+                if (combo == 8) {
+                  fireMascotReaction(ref, MascotState.cheer);
+                  ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+                }
+              },
+              onComboChestTap: _claimComboChest,
               onTapAnswer: () {
                 ref.read(soundServiceProvider).playTap();
                 ref.read(hapticServiceProvider).fire(HapticEvent.tap);

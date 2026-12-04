@@ -37,6 +37,7 @@ import '../widgets/quest_sheet.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
 import '../widgets/streak_milestone_dialog.dart';
+import '../widgets/streak_progress_sheet.dart';
 import 'island_screen.dart';
 import 'mailbox_screen.dart';
 import 'review_screen.dart';
@@ -98,8 +99,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _say('Mình bắt đầu hành trình mới nhé!');
       return;
     }
-    if (info != null && info.shieldUsed) {
-      _say('Khiên đã giữ chuỗi giúp con hôm qua đó.');
+    if (info != null && info.streakDropped) {
+      _say('Chuỗi ngày lùi về mốc trước rồi, mình học tiếp để lên lại nhé!');
       return;
     }
     final quests = await ref.read(questServiceProvider).todayQuests();
@@ -117,6 +118,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const QuestSheet(),
+    );
+  }
+
+  /// Chạm chip ngọn lửa: mở bảng tiến trình chuỗi + rương mốc.
+  void _openStreakProgress() {
+    ref.read(soundServiceProvider).playTap();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const StreakProgressSheet(),
     );
   }
 
@@ -380,7 +394,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 streak?.lastActive == todayString(DateTime.now()),
             streakDot: hasClaimable,
             menuDot: false,
-            onStreakTap: _openQuests,
+            onStreakTap: _openStreakProgress,
             onCoinsTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const ShopScreen()),
@@ -699,7 +713,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     streak?.lastActive == todayString(DateTime.now()),
                 streakDot: hasClaimable,
                 menuDot: false,
-                onStreakTap: _openQuests,
+                onStreakTap: _openStreakProgress,
                 onCoinsTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const ShopScreen()),

@@ -60,9 +60,15 @@ class _BossArenaState extends State<BossArena>
   late final AnimationController _defeatCtrl;
   late final AnimationController _escapeCtrl;
   late final AnimationController _barCtrl;
+  // Rung nhẹ 1 lần khi boss chuyển sang pha 2 (máu còn ≤ nửa).
+  late final AnimationController _phaseCtrl;
 
   double _barFrom = 0;
   double _barTo = 0;
+
+  bool get _phase2 =>
+      widget.finished == BossFinish.none &&
+      isPhase2(widget.hits, widget.total);
 
   @override
   void initState() {
@@ -83,6 +89,8 @@ class _BossArenaState extends State<BossArena>
     _barCtrl = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 300))
       ..value = 1;
+    _phaseCtrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 400));
     _barFrom = widget.hits.toDouble();
     _barTo = widget.hits.toDouble();
   }
@@ -106,6 +114,12 @@ class _BossArenaState extends State<BossArena>
       _barFrom = old.hits.toDouble();
       _barTo = widget.hits.toDouble();
       _barCtrl.forward(from: 0);
+      // Vừa bước sang pha 2: rung nhẹ 1 lần.
+      if (!widget.reduceEffects &&
+          !isPhase2(old.hits, old.total) &&
+          isPhase2(widget.hits, widget.total)) {
+        _phaseCtrl.forward(from: 0);
+      }
     }
     if (widget.answerSeq > old.answerSeq && widget.lastCorrect == false) {
       // Sai: boss lắc người cười (DESIGN F5.3).
@@ -130,6 +144,7 @@ class _BossArenaState extends State<BossArena>
     _defeatCtrl.dispose();
     _escapeCtrl.dispose();
     _barCtrl.dispose();
+    _phaseCtrl.dispose();
     super.dispose();
   }
 
@@ -204,6 +219,28 @@ class _BossArenaState extends State<BossArena>
               ),
             ],
           ),
+          if (_phase2)
+            const Positioned(
+              left: 12,
+              right: 12,
+              bottom: 34,
+              child: Text(
+                'Boss nổi giận!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: GameColors.sand,
+                  shadows: [
+                    Shadow(
+                        color: Colors.black45,
+                        offset: Offset(0, 1),
+                        blurRadius: 3),
+                  ],
+                ),
+              ),
+            ),
           if (widget.finished == BossFinish.escaped)
             Positioned(
               left: 12,
@@ -387,8 +424,15 @@ class _BossArenaState extends State<BossArena>
     final markers = starMarkers(widget.total);
     final kneel = markers.isNotEmpty && widget.hits >= markers.first;
     return AnimatedBuilder(
-      animation: Listenable.merge(
-          [_bobCtrl, _hitCtrl, _laughCtrl, _dizzyCtrl, _defeatCtrl, _escapeCtrl]),
+      animation: Listenable.merge([
+        _bobCtrl,
+        _hitCtrl,
+        _laughCtrl,
+        _dizzyCtrl,
+        _defeatCtrl,
+        _escapeCtrl,
+        _phaseCtrl
+      ]),
       builder: (context, child) {
         var dx = 0.0;
         var dy = 0.0;
@@ -413,6 +457,12 @@ class _BossArenaState extends State<BossArena>
         if (!reduce && _laughCtrl.isAnimating) {
           // Lắc người cười: scale 1 → 1,06 → 1 trong 400 ms.
           scale *= 1 + 0.06 * math.sin(_laughCtrl.value * math.pi);
+        }
+        if (!reduce && _phaseCtrl.isAnimating) {
+          // Rung nhẹ 1 lần khi chuyển pha 2 (400 ms).
+          final t = _phaseCtrl.value;
+          dx += math.sin(t * math.pi * 4) * 6 * (1 - t);
+          scale *= 1 + 0.04 * math.sin(t * math.pi);
         }
         if (widget.finished == BossFinish.defeated) {
           final t = _defeatCtrl.value;
@@ -542,9 +592,11 @@ class _BossArenaState extends State<BossArena>
         ),
       );
     }
-    if (widget.hue % 360 != 0) {
+    // Pha 2: xoay màu thêm 140° cho ngả đỏ/tối hơn.
+    final hue = _phase2 ? phase2Hue(widget.hue) : widget.hue;
+    if (hue % 360 != 0) {
       sprite = ColorFiltered(
-        colorFilter: ColorFilter.matrix(hueMatrix(widget.hue)),
+        colorFilter: ColorFilter.matrix(hueMatrix(hue)),
         child: sprite,
       );
     }

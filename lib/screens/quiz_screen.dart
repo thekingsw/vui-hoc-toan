@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
@@ -12,6 +13,7 @@ import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
+import '../services/practice_flow_logic.dart';
 import '../services/scoring.dart';
 import 'result_screen.dart';
 
@@ -53,6 +55,21 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   // Đổi key BossArena mỗi lượt làm lại để sân boss về trạng thái mới
   // (thanh máu đầy, boss nhấp nhô lại).
   int _runId = 0;
+
+  /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt.
+  Future<int> _claimComboChest(String sessionId) async {
+    final db = ref.read(databaseProvider);
+    final amount = comboChestCoins(Random());
+    final claimed = await db.claimReward(comboChestKey(sessionId), amount);
+    if (!claimed) return 0;
+    ref.read(soundServiceProvider).playChest();
+    ref.read(soundServiceProvider).playCoin();
+    if (mounted) {
+      setState(() => _coinsEarned += amount);
+      ref.read(progressRefreshProvider.notifier).state++;
+    }
+    return amount;
+  }
 
   /// Nhận xu câu đúng lần đầu (mỗi câu chỉ 1 lần — reward_log chống lặp).
   Future<void> _claimFirstCorrect(Question q) async {
@@ -284,9 +301,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               )
             else ...[
               QuestionPlayArea(
+                // Key theo lượt làm lại để sessionId rương combo
+                // (và trạng thái lượt) được tạo mới mỗi lượt.
+                key: ValueKey('qpa-run-$_runId'),
                 question: q,
                 totalQuestions: questions.length,
                 allowRetry: false,
+                isFinalQuestion: isFinalQuestion(_index, questions.length),
                 allowSkip: ref.watch(allowSkipProvider),
                 onSkip: () {
                   // Bỏ qua câu (công tắc phụ huynh): không ghi kết quả,
@@ -312,6 +333,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     ref.read(hapticServiceProvider).fire(HapticEvent.combo);
                   }
                 },
+                onComboMilestone: (combo) {
+                  if (combo == 8) {
+                    fireMascotReaction(ref, MascotState.cheer);
+                    ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+                  }
+                },
+                onComboChestTap: _claimComboChest,
                 onTapAnswer: () {
                   ref.read(soundServiceProvider).playTap();
                   ref.read(hapticServiceProvider).fire(HapticEvent.tap);

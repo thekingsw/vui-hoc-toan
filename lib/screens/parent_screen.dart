@@ -780,7 +780,7 @@ class _QuestOverview extends ConsumerWidget {
             streak == null
                 ? 'Chưa có dữ liệu chuỗi.'
                 : 'Chuỗi hiện tại: ${streak.current} ngày · kỷ lục: '
-                    '${streak.best} ngày · khiên: ${streak.shields}',
+                    '${streak.best} ngày',
             style: const TextStyle(fontSize: 15),
           ),
           const SizedBox(height: 8),
