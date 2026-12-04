@@ -174,6 +174,17 @@ int? nextMilestone(int current) {
   return null;
 }
 
+/// Tổng số ngày của đường mốc thưởng (0 → 30 ngày).
+const int streakTrackDays = 30;
+
+/// Vị trí tỉ lệ (0..1) của một mốc trên đường mốc thưởng.
+double milestoneFraction(int milestone) =>
+    (milestone / streakTrackDays).clamp(0.0, 1.0);
+
+/// Vị trí tỉ lệ (0..1) của chuỗi hiện tại trên đường mốc thưởng.
+double streakFraction(int current) =>
+    (current / streakTrackDays).clamp(0.0, 1.0);
+
 /// Tên rương của từng mốc (hiển thị cho bé).
 String streakChestName(int milestone) => switch (milestone) {
       3 => 'Rương Đồng',

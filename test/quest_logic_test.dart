@@ -284,6 +284,20 @@ void main() {
           'assets/images/streak/chest_diamond_open.webp');
     });
 
+    test('milestoneFraction / streakFraction (đường mốc thưởng)', () {
+      expect(milestoneFraction(0), 0.0);
+      expect(milestoneFraction(3), closeTo(0.1, 1e-9));
+      expect(milestoneFraction(7), closeTo(7 / 30, 1e-9));
+      expect(milestoneFraction(14), closeTo(14 / 30, 1e-9));
+      expect(milestoneFraction(30), 1.0);
+      expect(milestoneFraction(45), 1.0); // kẹp trần.
+      expect(streakFraction(0), 0.0);
+      expect(streakFraction(15), 0.5);
+      expect(streakFraction(30), 1.0);
+      expect(streakFraction(31), 1.0); // kẹp trần.
+      expect(streakFraction(-2), 0.0); // kẹp sàn.
+    });
+
     test('monthOf', () {
       expect(monthOf('2026-11-29'), '2026-11');
       expect(monthOf('2026-01-05'), '2026-01');

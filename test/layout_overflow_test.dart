@@ -912,37 +912,39 @@ void main() {
     ),
   );
 
-  // Đợt rương mốc — bảng tiến trình chuỗi (hàng 4 rương).
+  // Đợt rương mốc — bảng tiến trình chuỗi (đường mốc thưởng).
   for (final s in _sizes.entries) {
     for (final k in _textScales) {
-      testWidgets(
-          'StreakProgressSheet · ${s.key} · chữ x$k không tràn',
-          (tester) async {
-        tester.view.devicePixelRatio = 3.0;
-        tester.view.physicalSize = s.value * 3.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              streakProvider.overrideWith(
-                (ref) async => const StreakState(
-                    current: 12, best: 12, month: '2026-12'),
+      for (final cur in const [0, 5, 14, 30]) {
+        testWidgets(
+            'StreakProgressSheet · ${s.key} · chữ x$k · chuỗi $cur không tràn',
+            (tester) async {
+          tester.view.devicePixelRatio = 3.0;
+          tester.view.physicalSize = s.value * 3.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                streakProvider.overrideWith(
+                  (ref) async => StreakState(
+                      current: cur, best: cur, month: '2026-12'),
+                ),
+              ],
+              child: MaterialApp(
+                builder: (context, c) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(k)),
+                  child: c!,
+                ),
+                home: const Scaffold(body: StreakProgressSheet()),
               ),
-            ],
-            child: MaterialApp(
-              builder: (context, c) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(k)),
-                child: c!,
-              ),
-              home: const Scaffold(body: StreakProgressSheet()),
             ),
-          ),
-        );
-        await tester.pump();
-        expect(tester.takeException(), isNull);
-      });
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   }
 }
