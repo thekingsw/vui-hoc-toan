@@ -83,22 +83,23 @@ class StreakProgressSheet extends ConsumerWidget {
 
 enum _ChestState { opened, next, locked }
 
-/// Đường mốc thưởng: rương phía trên thanh, chấm mốc trên thanh,
-/// nhãn số ngày + tên rương phía dưới, ngọn lửa ở vị trí hiện tại.
+/// Đường mốc thưởng: 4 mốc giãn đều theo thứ tự trên thanh
+/// (không theo tỉ lệ ngày, tránh 2 mốc đầu 3–7 sát nhau),
+/// rương phía trên thanh, chấm mốc trên thanh, nhãn số ngày
+/// phía dưới, ngọn lửa nội suy giữa các mốc theo số ngày.
 class _RewardTrack extends ConsumerWidget {
   const _RewardTrack({required this.current, required this.next});
 
   final int current;
   final int? next;
 
-  static const double _chestSize = 56; // vùng chạm
-  static const double _chestImageSize = 48; // ảnh (nhỏ hơn vùng chạm
-  // để 2 mốc gần nhau 3–7 không đè hình lên nhau)
-  static const double _chestZone = 64;
+  static const double _chestSize = 64; // vùng chạm
+  static const double _chestImageSize = 64; // ảnh rương
+  static const double _chestZone = 72;
   static const double _trackZone = 28;
   static const double _barHeight = 14;
   static const double _pillZone = 20;
-  static const double _labelZone = 36;
+  static const double _labelZone = 20;
   static const double _labelWidth = 64;
 
   static const double _trackTop = _chestZone + 8;
@@ -136,7 +137,8 @@ class _RewardTrack extends ConsumerWidget {
         double xFor(double fraction) => fraction * w;
         double clampLeft(double center, double width) =>
             (center - width / 2).clamp(0.0, (w - width).clamp(0.0, w));
-        final flameX = xFor(streakFraction(current));
+        final flameX = xFor(streakProgressFraction(current));
+        final count = streakMilestones.length;
         return SizedBox(
           height: _totalHeight,
           child: Stack(
@@ -168,21 +170,21 @@ class _RewardTrack extends ConsumerWidget {
                   ),
                 ),
               ),
-              // Chấm tròn tại mỗi mốc.
-              for (final m in streakMilestones)
+              // Chấm tròn tại mỗi mốc (giãn đều theo thứ tự).
+              for (final e in streakMilestones.asMap().entries)
                 Positioned(
-                  left: xFor(milestoneFraction(m)) - 6,
+                  left: xFor(milestoneSlotFraction(e.key, count)) - 6,
                   top: _barTop + (_barHeight - 12) / 2,
                   child: Container(
                     width: 12,
                     height: 12,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: current >= m
+                      color: current >= e.value
                           ? GameColors.accent
                           : Colors.white,
                       border: Border.all(
-                        color: current >= m
+                        color: current >= e.value
                             ? Colors.white
                             : GameColors.mystery,
                         width: 2,
@@ -232,53 +234,38 @@ class _RewardTrack extends ConsumerWidget {
                   ),
                 ),
               ),
-              // Rương phía trên thanh (vẽ ngược để mốc đầu nằm trên
-              // cùng khi 2 mốc gần nhau chạm nhau).
-              for (final m in streakMilestones.reversed)
+              // Rương phía trên thanh, giãn đều theo thứ tự mốc.
+              for (final e in streakMilestones.asMap().entries)
                 Positioned(
-                  left: clampLeft(xFor(milestoneFraction(m)), _chestSize),
+                  left: clampLeft(
+                      xFor(milestoneSlotFraction(e.key, count)), _chestSize),
                   top: 4,
                   width: _chestSize,
                   height: _chestSize,
                   child: _ChestNode(
-                    milestone: m,
-                    state: _stateFor(m),
-                    onTap: () => _onChestTap(context, ref, m),
+                    milestone: e.value,
+                    state: _stateFor(e.value),
+                    onTap: () => _onChestTap(context, ref, e.value),
                   ),
                 ),
-              // Nhãn số ngày + tên rương phía dưới thanh.
-              for (final m in streakMilestones)
+              // Nhãn số ngày phía dưới thanh (tên rương hiện ở dòng
+              // "Còn Y ngày nữa tới ..." và trong dialog mở rương).
+              for (final e in streakMilestones.asMap().entries)
                 Positioned(
-                  left: clampLeft(xFor(milestoneFraction(m)), _labelWidth),
+                  left: clampLeft(
+                      xFor(milestoneSlotFraction(e.key, count)), _labelWidth),
                   top: _labelTop,
                   width: _labelWidth,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$m ngày',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: m == next
-                              ? GameColors.seaDeep
-                              : GameColors.ink,
-                        ),
-                      ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          streakChestName(m),
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: GameColors.mystery,
-                          ),
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '${e.value} ngày',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: e.value == next
+                          ? GameColors.seaDeep
+                          : GameColors.ink,
+                    ),
                   ),
                 ),
             ],
@@ -289,7 +276,7 @@ class _RewardTrack extends ConsumerWidget {
   }
 }
 
-/// Một rương trên đường mốc thưởng (vùng chạm 56dp).
+/// Một rương trên đường mốc thưởng (vùng chạm 64dp).
 class _ChestNode extends StatelessWidget {
   const _ChestNode({
     required this.milestone,
@@ -312,14 +299,10 @@ class _ChestNode extends StatelessWidget {
         children: [
           if (state == _ChestState.next)
             Positioned(
-              left: (_RewardTrack._chestSize -
-                      _RewardTrack._chestImageSize) /
-                  2,
-              top: (_RewardTrack._chestSize -
-                      _RewardTrack._chestImageSize) /
-                  2,
-              width: _RewardTrack._chestImageSize,
-              height: _RewardTrack._chestImageSize,
+              left: -4,
+              top: -4,
+              width: _RewardTrack._chestImageSize + 8,
+              height: _RewardTrack._chestImageSize + 8,
               child: Container(
                 decoration: BoxDecoration(
                   color: GameColors.accent.withOpacity(0.22),

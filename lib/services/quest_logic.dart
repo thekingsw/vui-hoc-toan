@@ -177,13 +177,38 @@ int? nextMilestone(int current) {
 /// Tổng số ngày của đường mốc thưởng (0 → 30 ngày).
 const int streakTrackDays = 30;
 
-/// Vị trí tỉ lệ (0..1) của một mốc trên đường mốc thưởng.
-double milestoneFraction(int milestone) =>
-    (milestone / streakTrackDays).clamp(0.0, 1.0);
+/// Vị trí tỉ lệ (0..1) của mốc thứ [index] (0-based) khi [count]
+/// mốc được giãn đều trên thanh: mốc i nằm giữa ô thứ i,
+/// tức (i + 0.5) / count. Giãn đều theo thứ tự thay vì theo tỉ lệ
+/// ngày để 2 mốc đầu (3 và 7 ngày) không sát nhau.
+double milestoneSlotFraction(int index, int count) {
+  if (count <= 0) return 0.0;
+  return ((index + 0.5) / count).clamp(0.0, 1.0);
+}
 
-/// Vị trí tỉ lệ (0..1) của chuỗi hiện tại trên đường mốc thưởng.
-double streakFraction(int current) =>
-    (current / streakTrackDays).clamp(0.0, 1.0);
+/// Vị trí tỉ lệ (0..1) của ngọn lửa tiến độ theo số ngày [current]:
+/// nội suy tuyến tính giữa các mốc đã giãn đều — 0 ngày ở đầu thanh,
+/// đạt đúng ngày của mốc nào thì ngọn lửa đứng đúng mốc đó, giữa
+/// 2 mốc thì nội suy theo tỉ lệ ngày, từ mốc cuối (30) trở đi
+/// đứng ở mốc cuối.
+double streakProgressFraction(int current) {
+  if (current <= 0) return 0.0;
+  final count = streakMilestones.length;
+  var prevDay = 0;
+  var prevFraction = 0.0;
+  for (var i = 0; i < count; i++) {
+    final day = streakMilestones[i];
+    final fraction = milestoneSlotFraction(i, count);
+    if (current <= day) {
+      final span = day - prevDay;
+      final t = span <= 0 ? 1.0 : (current - prevDay) / span;
+      return (prevFraction + (fraction - prevFraction) * t).clamp(0.0, 1.0);
+    }
+    prevDay = day;
+    prevFraction = fraction;
+  }
+  return prevFraction;
+}
 
 /// Tên rương của từng mốc (hiển thị cho bé).
 String streakChestName(int milestone) => switch (milestone) {

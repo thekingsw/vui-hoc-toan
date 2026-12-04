@@ -43,6 +43,7 @@ import 'package:toan_lop_5/screens/my_island_screen.dart';
 import 'package:toan_lop_5/widgets/letter_dialog.dart';
 import 'package:toan_lop_5/game/effects/session_progress.dart';
 import 'package:toan_lop_5/services/quest_logic.dart';
+import 'package:toan_lop_5/game/game_image.dart';
 import 'package:toan_lop_5/widgets/streak_progress_sheet.dart';
 
 const _sizes = <String, Size>{
@@ -947,6 +948,44 @@ void main() {
       }
     }
   }
+
+  // Mốc giãn đều: 4 rương không đè nhau ở màn 360dp
+  // (trước đây mốc 3 và 7 theo tỉ lệ ngày bị sát nhau).
+  testWidgets('StreakProgressSheet · 360x640 · 4 rương không đè nhau',
+      (tester) async {
+    tester.view.devicePixelRatio = 3.0;
+    tester.view.physicalSize = const Size(360, 640) * 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          streakProvider.overrideWith(
+            (ref) async =>
+                const StreakState(current: 5, best: 5, month: '2026-12'),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: StreakProgressSheet()),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final chests = find.byType(GameImage);
+    expect(chests, findsNWidgets(4));
+    final rects = [
+      for (var i = 0; i < 4; i++) tester.getRect(chests.at(i)),
+    ]..sort((a, b) => a.left.compareTo(b.left));
+    for (var i = 0; i < rects.length - 1; i++) {
+      expect(
+        rects[i].right <= rects[i + 1].left + 0.5,
+        isTrue,
+        reason: 'rương ${i + 1} và ${i + 2} đè nhau: '
+            '${rects[i]} vs ${rects[i + 1]}',
+      );
+    }
+  });
 }
 
 void _noop() {}

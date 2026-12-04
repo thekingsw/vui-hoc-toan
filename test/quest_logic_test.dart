@@ -284,18 +284,33 @@ void main() {
           'assets/images/streak/chest_diamond_open.webp');
     });
 
-    test('milestoneFraction / streakFraction (đường mốc thưởng)', () {
-      expect(milestoneFraction(0), 0.0);
-      expect(milestoneFraction(3), closeTo(0.1, 1e-9));
-      expect(milestoneFraction(7), closeTo(7 / 30, 1e-9));
-      expect(milestoneFraction(14), closeTo(14 / 30, 1e-9));
-      expect(milestoneFraction(30), 1.0);
-      expect(milestoneFraction(45), 1.0); // kẹp trần.
-      expect(streakFraction(0), 0.0);
-      expect(streakFraction(15), 0.5);
-      expect(streakFraction(30), 1.0);
-      expect(streakFraction(31), 1.0); // kẹp trần.
-      expect(streakFraction(-2), 0.0); // kẹp sàn.
+    test('milestoneSlotFraction / streakProgressFraction (giãn đều mốc)',
+        () {
+      // 4 mốc giãn đều: giữa mỗi ô 1/4.
+      expect(milestoneSlotFraction(0, 4), closeTo(0.125, 1e-9));
+      expect(milestoneSlotFraction(1, 4), closeTo(0.375, 1e-9));
+      expect(milestoneSlotFraction(2, 4), closeTo(0.625, 1e-9));
+      expect(milestoneSlotFraction(3, 4), closeTo(0.875, 1e-9));
+      expect(milestoneSlotFraction(0, 0), 0.0); // count lạ → 0.
+
+      // Ngọn lửa: 0 ngày ở đầu thanh.
+      expect(streakProgressFraction(0), 0.0);
+      expect(streakProgressFraction(-2), 0.0); // kẹp sàn.
+      // Đạt đúng ngày mốc → đứng đúng mốc đó.
+      expect(streakProgressFraction(3), closeTo(0.125, 1e-9));
+      expect(streakProgressFraction(7), closeTo(0.375, 1e-9));
+      expect(streakProgressFraction(14), closeTo(0.625, 1e-9));
+      expect(streakProgressFraction(30), closeTo(0.875, 1e-9));
+      // Giữa 2 mốc: nội suy theo tỉ lệ ngày.
+      // 5 ngày: giữa mốc 3 (0.125) và 7 (0.375), đi 2/4 đoạn.
+      expect(streakProgressFraction(5), closeTo(0.25, 1e-9));
+      // 1 ngày: từ đầu thanh tới mốc 3, đi 1/3 đoạn.
+      expect(streakProgressFraction(1), closeTo(0.125 / 3, 1e-9));
+      // 22 ngày: giữa mốc 14 (0.625) và 30 (0.875), đi 8/16 đoạn.
+      expect(streakProgressFraction(22), closeTo(0.75, 1e-9));
+      // Quá mốc cuối: đứng ở mốc cuối.
+      expect(streakProgressFraction(31), closeTo(0.875, 1e-9));
+      expect(streakProgressFraction(365), closeTo(0.875, 1e-9));
     });
 
     test('monthOf', () {
