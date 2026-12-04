@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/services/quest_logic.dart';
+import 'package:toan_lop_5/services/quest_service.dart';
 
 void main() {
   group('pickDailyQuests', () {
@@ -336,6 +337,42 @@ void main() {
       expect(t.dayChanged(DateTime(2026, 11, 29, 23, 59)), isFalse);
       expect(t.dayChanged(DateTime(2026, 11, 30, 0, 1)), isTrue);
       expect(t.dayChanged(DateTime(2026, 11, 30, 8, 0)), isFalse);
+    });
+  });
+
+  group('unfinishedQuestCount', () {
+    QuestView q({required int progress, required int target, bool claimed = false}) =>
+        QuestView(
+          id: 'practice_one',
+          target: target,
+          progress: progress,
+          extra: null,
+          claimed: claimed,
+        );
+
+    test('đếm nhiệm vụ chưa đạt mục tiêu', () {
+      expect(
+        unfinishedQuestCount([
+          q(progress: 0, target: 1),
+          q(progress: 2, target: 5),
+          q(progress: 5, target: 5),
+        ]),
+        2,
+      );
+    });
+
+    test('xong chờ nhận xu (claimable) không tính là chưa xong', () {
+      expect(
+        unfinishedQuestCount([
+          q(progress: 5, target: 5),
+          q(progress: 5, target: 5, claimed: true),
+        ]),
+        0,
+      );
+    });
+
+    test('danh sách rỗng → 0', () {
+      expect(unfinishedQuestCount(const []), 0);
     });
   });
 }

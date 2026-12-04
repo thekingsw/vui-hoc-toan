@@ -1,6 +1,7 @@
 import 'database_service.dart';
 import 'quest_logic.dart';
 import 'review_logic.dart';
+import 'skill_logic.dart';
 
 /// Một nhiệm vụ ngày đã chốt kèm tiến độ (cho giao diện).
 class QuestView {
@@ -33,12 +34,15 @@ class QuestView {
       };
 }
 
-/// Tên kỹ năng tạm thời từ tag thô (F4 sẽ thay bằng skills.json).
-String prettySkill(String tag) {
-  final s = tag.replaceAll('_', ' ').replaceAll('-', ' ').trim();
-  if (s.isEmpty) return s;
-  return '${s[0].toUpperCase()}${s.substring(1)}';
-}
+/// Tên kỹ năng hiển thị từ mã kỹ năng (13 mã chuẩn ra tiếng Việt
+/// có dấu qua [prettySkillName] — khớp skills.json).
+String prettySkill(String tag) => prettySkillName(tag.replaceAll('-', '_'));
+
+/// Số nhiệm vụ hôm nay chưa hoàn thành (chưa đạt mục tiêu) — để
+/// hiện badge số trên ô Nhiệm vụ ở dock. Nhiệm vụ đã xong chờ
+/// nhận xu (claimable) không tính vào số này.
+int unfinishedQuestCount(List<QuestView> quests) =>
+    quests.where((q) => !q.done).length;
 
 /// Kết quả chốt ngày khi mở app (để linh vật nói đúng câu).
 class DayStartInfo {

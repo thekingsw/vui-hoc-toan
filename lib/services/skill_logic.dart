@@ -88,9 +88,32 @@ String skillForTag(String rawTag) {
   return t;
 }
 
-/// Tên hiển thị rút từ tag khi kỹ năng chưa có trong skills.json:
-/// bỏ gạch dưới, viết hoa chữ đầu.
+/// Tên hiển thị tiếng Việt có dấu của 13 kỹ năng chuẩn — chép đúng
+/// trường "name" trong assets/config/skills.json (hàm thuần không
+/// đọc asset nên giữ bảng cứng ở đây; sửa skills.json thì sửa cả
+/// bảng này).
+const skillDisplayNames = <String, String>{
+  'so_tu_nhien': 'Số tự nhiên',
+  'phan_so': 'Phân số',
+  'so_thap_phan': 'Số thập phân',
+  'cong_tru_thap_phan': 'Cộng trừ số thập phân',
+  'nhan_chia_thap_phan': 'Nhân chia số thập phân',
+  'doi_don_vi': 'Đổi đơn vị đo',
+  'dien_tich_chu_vi': 'Diện tích và chu vi',
+  'hinh_hoc': 'Hình học',
+  'toan_loi_van': 'Toán có lời văn',
+  'ti_so': 'Tỉ số và phần trăm',
+  'the_tich': 'Thể tích',
+  'thoi_gian_van_toc': 'Thời gian và vận tốc',
+  'thong_ke': 'Thống kê',
+};
+
+/// Tên hiển thị của kỹ năng: 13 mã chuẩn tra [skillDisplayNames]
+/// (tiếng Việt có dấu, khớp skills.json); mã lạ ngoài 13 mã thì
+/// rút từ tag như cũ: bỏ gạch dưới, viết hoa chữ đầu.
 String prettySkillName(String skillId) {
+  final known = skillDisplayNames[skillId];
+  if (known != null) return known;
   final s = skillId.replaceAll('_', ' ').trim();
   if (s.isEmpty) return skillId;
   return s[0].toUpperCase() + s.substring(1);

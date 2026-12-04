@@ -155,6 +155,20 @@ void main() {
     ),
   );
 
+  // Dock có badge số nhiệm vụ chưa xong + chấm đỏ cùng lúc (badge
+  // góc phải, chấm đỏ góc trái) — số 2 chữ số là trường hợp xấu nhất.
+  layoutCases(
+    'HomeDock badge số',
+    () => Align(
+      alignment: Alignment.bottomCenter,
+      child: HomeDock(
+        dots: const {DockSlot.quests: true, DockSlot.more: true},
+        badges: const {DockSlot.quests: 12},
+        onSelect: (_) {},
+      ),
+    ),
+  );
+
   // Chai thư (F3) có thư chưa mở.
   layoutCases(
     'BottleWidget',

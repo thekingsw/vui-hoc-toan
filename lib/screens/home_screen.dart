@@ -23,7 +23,9 @@ import '../services/avatar_logic.dart';
 import '../services/database_service.dart';
 import '../services/profile_logic.dart';
 import '../services/quest_logic.dart';
+import '../services/quest_service.dart';
 import '../services/review_logic.dart';
+import '../services/skill_logic.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
 import '../widgets/bottle_widget.dart';
@@ -358,6 +360,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final streak = ref.watch(streakProvider).valueOrNull;
     final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
     final hasClaimable = quests.any((q) => q.claimable);
+    final unfinishedQuests = unfinishedQuestCount(quests);
     final hasUnopenedBottle =
         (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
     final hasUnseenBadge =
@@ -416,6 +419,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               DockSlot.quests: hasClaimable,
               DockSlot.more: hasUnopenedBottle || hasUnseenBadge,
             },
+            badges: {DockSlot.quests: unfinishedQuests},
             visibleSlots: const [
               DockSlot.map,
               DockSlot.quests,
@@ -556,6 +560,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         final streak = ref.watch(streakProvider).valueOrNull;
         final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
         final hasClaimable = quests.any((q) => q.claimable);
+        final unfinishedQuests = unfinishedQuestCount(quests);
         final hasUnopenedBottle =
             (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
         final hasUnseenBadge =
@@ -744,6 +749,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   DockSlot.quests: hasClaimable,
                   DockSlot.more: hasUnopenedBottle || hasUnseenBadge,
                 },
+                badges: {DockSlot.quests: unfinishedQuests},
                 visibleSlots: const [
                   DockSlot.map,
                   DockSlot.quests,
@@ -1125,7 +1131,7 @@ class _TodayCard extends ConsumerWidget {
                       ),
                       Text(
                         weak != null && due == 0
-                            ? '$subtitle Cần luyện thêm: ${weak.skill}.'
+                            ? '$subtitle Cần luyện thêm: ${prettySkillName(weak.skill)}.'
                             : subtitle,
                         style: TextStyle(
                           fontSize: 13,

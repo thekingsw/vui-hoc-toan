@@ -11,11 +11,18 @@ class HomeDock extends StatelessWidget {
     super.key,
     required this.dots,
     required this.onSelect,
+    this.badges = const {},
     this.visibleSlots = DockSlot.values,
     this.selected = DockSlot.map,
   });
 
   final Map<DockSlot, bool> dots;
+
+  /// Số đếm hiện thành badge pill đỏ ở góc trên-phải biểu tượng
+  /// (vd số nhiệm vụ chưa xong). Số ≤ 0 hoặc thiếu ô → không hiện.
+  /// Khi có badge số, chấm đỏ (nếu có) dời sang góc trên-trái để
+  /// hai dấu hiệu không chồng nhau.
+  final Map<DockSlot, int> badges;
   final ValueChanged<DockSlot> onSelect;
   final List<DockSlot> visibleSlots;
   final DockSlot selected;
@@ -72,6 +79,8 @@ class HomeDock extends StatelessWidget {
   Widget _slot(DockSlot slot) {
     final isSelected = slot == selected;
     final hasDot = dots[slot] ?? false;
+    final badgeCount = badges[slot] ?? 0;
+    final hasBadge = badgeCount > 0;
     return InkWell(
       onTap: () => onSelect(slot),
       child: Column(
@@ -95,7 +104,10 @@ class HomeDock extends StatelessWidget {
               ),
               if (hasDot)
                 Positioned(
-                  right: -2,
+                  // Có badge số ở góc phải thì chấm đỏ dời sang góc
+                  // trái để không chồng lên nhau.
+                  left: hasBadge ? -2 : null,
+                  right: hasBadge ? null : -2,
                   top: -2,
                   child: Container(
                     width: 9,
@@ -103,6 +115,33 @@ class HomeDock extends StatelessWidget {
                     decoration: const BoxDecoration(
                       color: Colors.red,
                       shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              if (hasBadge)
+                Positioned(
+                  right: -6,
+                  top: -6,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 16),
+                    height: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      // Đỏ đậm hơn Colors.red để chữ trắng đạt
+                      // tương phản ≥4.5:1 (chuẩn ui_ux_pro_max).
+                      color: const Color(0xFFD32F2F),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '$badgeCount',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),
