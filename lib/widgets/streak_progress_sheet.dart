@@ -55,7 +55,7 @@ class StreakProgressSheet extends ConsumerWidget {
             const SizedBox(height: 12),
             Text(
               next == null
-                  ? 'Đã mở hết rương tháng này!'
+                  ? 'Đã mở hết các rương rồi!'
                   : 'Còn ${next - current} ngày nữa tới ${streakChestName(next)}',
               textAlign: TextAlign.center,
               style: const TextStyle(

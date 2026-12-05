@@ -71,6 +71,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   int _shakeCount = 0;
   bool _checkingData = false;
 
+  /// Container của ProviderScope, lưu lúc còn mounted để dispose
+  /// vẫn đọc được provider (ref không dùng được sau dispose).
+  ProviderContainer? _container;
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +101,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       sound.startMusic();
       _questGreeting();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container ??= ProviderScope.containerOf(context);
   }
 
   /// Linh vật chào theo tình hình chuỗi/nhiệm vụ (DESIGN F2.4) —
@@ -229,10 +239,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   /// Thoát xem thử: xóa trạng thái tạm, về chủ đề/bạn đang dùng
-  /// thật (không đụng DB).
+  /// thật (không đụng DB). Dùng container đã lưu thay cho ref để
+  /// gọi được cả trong dispose.
   void _exitTrial() {
-    ref.read(trialThemeIdProvider.notifier).state = null;
-    ref.read(trialCompanionIdProvider.notifier).state = null;
+    final container = _container;
+    if (container == null) return;
+    container.read(trialThemeIdProvider.notifier).state = null;
+    container.read(trialCompanionIdProvider.notifier).state = null;
   }
 
   void _checkMilestone() {
@@ -246,10 +259,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
-    // Rời màn hình chính là hết xem thử.
-    _exitTrial();
-    ref.read(soundServiceProvider).stopWaves();
-    ref.read(soundServiceProvider).stopMusic();
+    // Rời màn hình chính là hết xem thử. Dùng container đã lưu
+    // (không dùng ref — ref không còn hợp lệ trong dispose).
+    // Riverpod cấm sửa provider ngay trong dispose nên việc xóa
+    // trạng thái xem thử hẹn sang frame kế tiếp; dừng nhạc/sóng
+    // là gọi method trên service (không sửa provider) nên làm ngay.
+    final container = _container;
+    if (container != null) {
+      container.read(soundServiceProvider).stopWaves();
+      container.read(soundServiceProvider).stopMusic();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          container.read(trialThemeIdProvider.notifier).state = null;
+          container.read(trialCompanionIdProvider.notifier).state = null;
+        } on StateError {
+          // Container đã bị dispose cùng lúc (app đang tắt) — bỏ qua.
+        }
+      });
+    }
     _bounce.dispose();
     _sail.dispose();
     _scroll.dispose();

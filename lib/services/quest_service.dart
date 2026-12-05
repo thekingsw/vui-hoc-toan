@@ -88,6 +88,7 @@ class QuestService {
       runStart: row['run_start'] as String?,
       month: row['month'] as String?,
       missedDays: (row['missed_days'] as int?) ?? 0,
+      cycle: (row['cycle'] as int?) ?? 0,
     );
   }
 
@@ -99,27 +100,16 @@ class QuestService {
         runStart: s.runStart,
         month: s.month,
         missedDays: s.missedDays,
+        cycle: s.cycle,
       );
 
-  /// Gọi lần mở app đầu tiên trong ngày: chốt chuỗi (nghỉ 2 ngày
-  /// giữ, 3 ngày lùi mốc, sang tháng reset) và chốt 3 nhiệm vụ
-  /// nếu chưa có. An toàn khi gọi nhiều lần.
+  /// Gọi lần mở app đầu tiên trong ngày: chốt 3 nhiệm vụ nếu chưa
+  /// có. Chuỗi ngày theo cơ chế mới không chốt gì khi mở app (nghỉ
+  /// bao lâu cũng giữ nguyên — chỉ tính khi hoàn thành lượt Luyện
+  /// tập, xem [onPracticeDone]). An toàn khi gọi nhiều lần.
   Future<DayStartInfo> ensureToday() async {
     final today = _today;
-    final before = await streakState();
-    final settled = settleStreak(before, today);
-    var info = const DayStartInfo();
-    if (settled.current != before.current ||
-        settled.missedDays != before.missedDays ||
-        settled.month != before.month ||
-        settled.runStart != before.runStart) {
-      await _saveStreak(settled);
-      info = DayStartInfo(
-        streakBroken: before.current > 0 && settled.current == 0,
-        streakDropped: settled.current > 0 &&
-            settled.current < before.current,
-      );
-    }
+    const info = DayStartInfo();
 
     final existing = await _db.questsForDate(today);
     if (existing.isEmpty) {
@@ -167,23 +157,6 @@ class QuestService {
     final today = _today;
     final answers = await _db.bumpDailyAnswers(today);
 
-    // Ngày «có hoạt động» khi đủ 5 câu → tính chuỗi + mốc thưởng.
-    if (answers == 5) {
-      final before = await streakState();
-      final after = markActive(before, today);
-      if (after.current != before.current) {
-        await _saveStreak(after);
-        final reward = streakRewardFor(after.current);
-        if (reward > 0) {
-          // Khóa theo tháng: mỗi mốc nhận 1 lần/tháng, tháng mới
-          // nhận lại được.
-          final claimed = await _db.claimReward(
-              streakRewardKey(after.current, monthOf(today)), reward);
-          if (claimed) _pendingMilestone = after.current;
-        }
-      }
-    }
-
     final quests = await todayQuests();
     for (final q in quests) {
       if (q.claimed || q.done) continue;
@@ -206,8 +179,41 @@ class QuestService {
     }
   }
 
+  /// Hoàn thành 1 lượt Luyện tập (10 câu): tính 1 ngày chuỗi theo
+  /// cơ chế mới (mỗi ngày tối đa 1), nhận xu khi chạm mốc, đạt mốc
+  /// 30 nhận thưởng xong thì bắt đầu chu kỳ mới.
   Future<void> onPracticeDone() async {
-    await _db.setQuestProgress(_today, 'practice_one', 1);
+    final today = _today;
+    await _db.setQuestProgress(today, 'practice_one', 1);
+
+    final before = await streakState();
+    final after = markPracticeDay(before, today);
+    if (after.current == before.current) return; // hôm nay đã tính.
+    await _saveStreak(after);
+
+    // Mốc vừa chạm (dữ liệu cũ có thể đã vượt 30 — coi như chạm 30).
+    final milestone = after.current >= 30 ? 30 : after.current;
+    final reward = streakRewardFor(milestone);
+    if (reward <= 0) return;
+
+    // Chuyển dữ liệu cũ: mốc đã nhận theo khóa tháng cũ (luật cũ)
+    // coi như đã nhận trong chu kỳ đầu — không nhận trùng.
+    var alreadyClaimed = false;
+    if (after.cycle == 0) {
+      alreadyClaimed =
+          await _db.countRewardsLike(legacyStreakRewardPattern(milestone)) >
+              0;
+    }
+    if (!alreadyClaimed) {
+      final claimed = await _db.claimReward(
+          streakCycleRewardKey(after.cycle, milestone), reward);
+      if (claimed) _pendingMilestone = milestone;
+    }
+
+    // Đạt mốc 30 (dù vừa nhận hay đã nhận từ trước) → chu kỳ mới.
+    if (milestone == 30) {
+      await _saveStreak(resetStreakCycle(after));
+    }
   }
 
   Future<void> onLessonViewed() async {

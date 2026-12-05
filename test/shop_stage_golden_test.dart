@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/game_image.dart';
+import 'test_asset_cache.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/emote_logic.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
@@ -11,6 +13,7 @@ import 'package:toan_lop_5/game/shop/shop_items.dart';
 import 'package:toan_lop_5/game/shop/shop_stage.dart';
 
 void main() {
+  setUpAll(useDiskAssets);
   testWidgets('ShopStage render kiểm chứng', (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(760, 320);
@@ -37,15 +40,13 @@ void main() {
               return FutureBuilder(
                 future: Future.wait([
                   precacheImage(
-                      const AssetImage('assets/images/items/boat_gold.webp'),
+                      gameImageProvider('assets/images/items/boat_gold.webp'),
                       context),
                   precacheImage(
-                      const AssetImage(
-                          'assets/images/items/flag_special.webp'),
+                      gameImageProvider('assets/images/items/flag_special.webp'),
                       context),
                   precacheImage(
-                      const AssetImage(
-                          'assets/images/outfits/outfit_captain_happy.webp'),
+                      gameImageProvider('assets/images/outfits/outfit_captain_happy.webp'),
                       context),
                 ]),
                 builder: (context, snap) => SizedBox(

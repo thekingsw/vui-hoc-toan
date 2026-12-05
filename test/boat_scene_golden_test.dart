@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/game_image.dart';
+import 'test_asset_cache.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/outfits.dart';
 import 'package:toan_lop_5/game/shop/shop_items.dart';
 
 void main() {
+  setUpAll(useDiskAssets);
   testWidgets('BoatScene golden — 3 thuyền', (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(900, 320);
@@ -32,17 +35,16 @@ void main() {
               return FutureBuilder(
                 future: Future.wait([
                   precacheImage(
-                      const AssetImage('assets/images/items/boat_wood.webp'),
+                      gameImageProvider('assets/images/items/boat_wood.webp'),
                       context),
                   precacheImage(
-                      const AssetImage('assets/images/items/boat_star.webp'),
+                      gameImageProvider('assets/images/items/boat_star.webp'),
                       context),
                   precacheImage(
-                      const AssetImage('assets/images/items/boat_gold.webp'),
+                      gameImageProvider('assets/images/items/boat_gold.webp'),
                       context),
                   precacheImage(
-                      const AssetImage(
-                          'assets/images/outfits/outfit_none_neutral.webp'),
+                      gameImageProvider('assets/images/outfits/outfit_none_neutral.webp'),
                       context),
                 ]),
                 builder: (context, snap) => Row(

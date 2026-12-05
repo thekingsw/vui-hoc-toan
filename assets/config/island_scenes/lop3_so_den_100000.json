@@ -2,7 +2,7 @@
   "background": "assets/images/scenes/lop3_so_den_100000_bg.webp",
   "boss": {
     "x": 0.5,
-    "y": 0.05
+    "y": 0.07
   },
   "height_ratio": 2.1667,
   "nodes": [],

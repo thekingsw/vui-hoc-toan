@@ -1,7 +1,7 @@
 name: toan_lop_5
 description: "Đảo toán học — app học Toán lớp 5 offline (SGK Kết nối tri thức)."
 publish_to: "none"
-version: 1.27.3+77
+version: 1.27.4+78
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -35,20 +35,10 @@ flutter:
     - assets/sounds/
     - assets/config/
     - assets/config/island_scenes/
-    - assets/images/mascot/
-    - assets/images/islands/
-    - assets/images/items/
-    - assets/images/nodes/
-    - assets/images/scenes/
-    - assets/images/map/
-    - assets/images/ui/
-    - assets/images/outfits/
-    - assets/images/boss/
-    - assets/images/island_build/
-    - assets/images/companions/
-    - assets/images/avatars/
-    - assets/images/streak/
-    - assets/images/minigame/
+    # Ảnh (assets/images/**) đã gỡ khỏi APK (2026-12-05): toàn bộ
+    # ảnh đi qua gói asset tải về từ máy 92 (GameImage đọc file
+    # tải về trước). File ảnh vẫn còn trên đĩa trong repo để đóng
+    # gói asset + test nạp từ file.
   fonts:
     - family: Nunito
       fonts:

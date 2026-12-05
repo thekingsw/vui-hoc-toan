@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/game_image.dart';
+import 'test_asset_cache.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/emote_logic.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
@@ -33,6 +35,7 @@ Outfit _outfit(String id) => Outfit(
     );
 
 void main() {
+  setUpAll(useDiskAssets);
   testWidgets('ShopStage trong đúng cấu trúc shop_screen (Column)',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
@@ -62,16 +65,13 @@ void main() {
                         return FutureBuilder(
                           future: Future.wait([
                             precacheImage(
-                                const AssetImage(
-                                    'assets/images/items/boat_wood.webp'),
+                                gameImageProvider('assets/images/items/boat_wood.webp'),
                                 context),
                             precacheImage(
-                                const AssetImage(
-                                    'assets/images/outfits/outfit_captain_happy.webp'),
+                                gameImageProvider('assets/images/outfits/outfit_captain_happy.webp'),
                                 context),
                             precacheImage(
-                                const AssetImage(
-                                    'assets/images/outfits/outfit_cool_happy.webp'),
+                                gameImageProvider('assets/images/outfits/outfit_cool_happy.webp'),
                                 context),
                           ]),
                           builder: (context, snap) => ShopStage(

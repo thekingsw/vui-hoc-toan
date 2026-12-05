@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'test_asset_cache.dart';
 import 'package:toan_lop_5/game/boss/boss_arena.dart';
 import 'package:toan_lop_5/game/boss/boss_escape_actions.dart';
 import 'package:toan_lop_5/game/minigame/mini_widgets.dart';
@@ -103,6 +104,7 @@ void layoutCases(String name, Widget Function() build) {
 }
 
 void main() {
+  setUpAll(useDiskAssets);
   // HUD với dữ liệu xấu nhất: số rất lớn, chuỗi dài, có chấm đỏ.
   layoutCases(
     'HomeHud',

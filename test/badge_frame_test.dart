@@ -2,9 +2,11 @@
 // đã xem thì không.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'test_asset_cache.dart';
 import 'package:toan_lop_5/widgets/badge_frame.dart';
 
 void main() {
+  setUpAll(useDiskAssets);
   testWidgets('isNew = true hiện chấm đỏ «Mới»', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
