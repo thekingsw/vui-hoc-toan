@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../game/minigame/cannon_screen.dart';
 import '../game/minigame/fishing_screen.dart';
 import '../game/minigame/mini_widgets.dart';
+import '../game/minigame/noel_logic.dart';
+import '../game/minigame/noel_screen.dart';
 import '../providers/app_providers.dart';
 import '../services/minigame_logic.dart';
 import '../services/quest_logic.dart';
@@ -81,6 +85,22 @@ class PlaygroundScreen extends ConsumerWidget {
                     MaterialPageRoute(builder: (_) => const CannonScreen()),
                   ),
                 ),
+                // Trò mùa vụ: chỉ hiện khi season đang mở (cấu hình
+                // tải từ Soạn bài; chưa tải được thì ẩn).
+                if (data.seasonOpen) ...[
+                  const SizedBox(height: 16),
+                  MiniGameCard(
+                    title: 'Châu rơi Noel',
+                    subtitle: 'Chạm đúng giỏ quà trước khi châu rơi xuống',
+                    recordText: data.noelBest > 0
+                        ? 'Kỷ lục: ${data.noelBest} câu đúng'
+                        : 'Chưa chơi lần nào',
+                    imageAsset: 'assets/images/minigame/ornament_red.webp',
+                    onPlay: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const NoelScreen()),
+                    ),
+                  ),
+                ],
               ],
             ),
           );
@@ -94,10 +114,21 @@ class PlaygroundScreen extends ConsumerWidget {
     final stats = await db.minigameStats();
     final claimedToday =
         await db.countRewards(miniDayPrefix(todayString(DateTime.now())));
+    SeasonConfig? season;
+    final seasonRaw = await db.seasonJson();
+    if (seasonRaw != null) {
+      try {
+        season = parseSeasonConfig(jsonDecode(seasonRaw));
+      } catch (_) {
+        season = null;
+      }
+    }
     return _PlaygroundData(
       fishingBest: stats['fishing']?.bestScore ?? 0,
       cannonBest: stats['cannon']?.bestScore ?? 0,
       claimedToday: claimedToday,
+      seasonOpen: seasonIsOpen(season, todayString(DateTime.now())),
+      noelBest: stats[noelGameId]?.bestScore ?? 0,
     );
   }
 }
@@ -107,9 +138,15 @@ class _PlaygroundData {
     required this.fishingBest,
     required this.cannonBest,
     required this.claimedToday,
+    required this.seasonOpen,
+    required this.noelBest,
   });
 
   final int fishingBest;
   final int cannonBest;
   final int claimedToday;
+
+  /// Season mini game đang mở (hiện thẻ Châu rơi Noel).
+  final bool seasonOpen;
+  final int noelBest;
 }

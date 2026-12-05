@@ -100,7 +100,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 20,
+      version: 21,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -270,6 +270,17 @@ class AppDatabase {
               await db.execute(
                   'ALTER TABLE streak_state ADD COLUMN missed_days INTEGER NOT NULL DEFAULT 0');
             }
+          }
+        }
+        // v21: cấu hình season mini game (Châu rơi Noel) tải từ
+        // Soạn bài, lưu nguyên JSON trong settings.
+        if (oldVersion < 21) {
+          final cols =
+              await db.rawQuery("PRAGMA table_info(settings)");
+          if (cols.isNotEmpty &&
+              !cols.any((c) => c['name'] == 'season_json')) {
+            await db.execute(
+                'ALTER TABLE settings ADD COLUMN season_json TEXT');
           }
         }
       },
@@ -492,7 +503,8 @@ class AppDatabase {
         active_companion_id TEXT,
         daily_limit_minutes INTEGER,
         parent_pin_hash TEXT NOT NULL,
-        active_profile_id INTEGER NOT NULL DEFAULT 1
+        active_profile_id INTEGER NOT NULL DEFAULT 1,
+        season_json TEXT
       )''');
     for (final e in _v17Bodies.entries) {
       await db.execute(_v17TableSql(e.key, e.value));
@@ -1308,6 +1320,24 @@ class AppDatabase {
     );
   }
 
+  /// Cấu hình season mini game (JSON thô tải từ Soạn bài qua /sync/);
+  /// null = chưa tải được lần nào (app ẩn thẻ trò mùa vụ).
+  Future<String?> seasonJson() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['season_json']);
+    if (rows.isEmpty) return null;
+    return rows.first['season_json'] as String?;
+  }
+
+  Future<void> saveSeasonJson(String json) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'season_json': json},
+      where: 'id = 1',
+    );
+  }
+
   /// Giảm hiệu ứng (tắt pháo giấy, parallax, giảm chuyển động) cho máy yếu.
   Future<bool> isReduceEffects() async {
     final d = await db;
@@ -1544,6 +1574,17 @@ class AppDatabase {
     final rows = await d.rawQuery(
       'SELECT COUNT(*) AS c FROM reward_log WHERE profile_id = ? AND key LIKE ?',
       [activeProfileId, '$keyPrefix%'],
+    );
+    return (rows.first['c'] as int?) ?? 0;
+  }
+
+  /// Đếm số lần đã nhận thưởng theo mẫu LIKE đầy đủ
+  /// (vd 'practice:%:2026-12-04:%' — tổng mọi bài trong một ngày).
+  Future<int> countRewardsLike(String pattern) async {
+    final d = await db;
+    final rows = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM reward_log WHERE profile_id = ? AND key LIKE ?',
+      [activeProfileId, pattern],
     );
     return (rows.first['c'] as int?) ?? 0;
   }

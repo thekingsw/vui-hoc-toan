@@ -40,6 +40,32 @@ void main() {
       expect(comboChestKey('abc'), 'combochest:abc');
       expect(comboChestKey('x1'), isNot(comboChestKey('x2')));
     });
+
+    test('khóa theo ngày + tiền tố đếm trong ngày', () {
+      expect(comboChestKeyForDay('abc', '2026-12-04'),
+          'combochest:2026-12-04:abc');
+      expect(comboChestDayPrefix('2026-12-04'), 'combochest:2026-12-04:');
+      // Khóa theo ngày phải bắt đầu bằng tiền tố đếm của chính ngày đó.
+      expect(
+          comboChestKeyForDay('abc', '2026-12-04')
+              .startsWith(comboChestDayPrefix('2026-12-04')),
+          isTrue);
+      // Khóa ngày khác / khóa cũ không ngày không bị đếm nhầm.
+      expect(
+          comboChestKeyForDay('abc', '2026-12-03')
+              .startsWith(comboChestDayPrefix('2026-12-04')),
+          isFalse);
+      expect(comboChestKey('abc').startsWith(comboChestDayPrefix('2026-12-04')),
+          isFalse);
+    });
+
+    test('trần 3 rương có xu mỗi ngày', () {
+      expect(maxComboChestsPerDay, 3);
+      expect(canClaimComboChest(0), isTrue);
+      expect(canClaimComboChest(2), isTrue);
+      expect(canClaimComboChest(3), isFalse);
+      expect(canClaimComboChest(5), isFalse);
+    });
   });
 
   group('sessionProgress (endowed)', () {

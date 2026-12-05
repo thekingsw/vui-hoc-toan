@@ -14,6 +14,7 @@ import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../services/practice_flow_logic.dart';
+import '../services/quest_logic.dart';
 import '../services/scoring.dart';
 import 'result_screen.dart';
 
@@ -56,11 +57,21 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   // (thanh máu đầy, boss nhấp nhô lại).
   int _runId = 0;
 
-  /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt.
+  /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt, tối đa
+  /// [maxComboChestsPerDay] rương có xu mỗi ngày — chạm trần thì
+  /// rương vẫn mở ra lời khen nhưng 0 xu.
   Future<int> _claimComboChest(String sessionId) async {
     final db = ref.read(databaseProvider);
+    final date = todayString(DateTime.now());
+    final claimedToday =
+        await db.countRewards(comboChestDayPrefix(date));
+    if (!canClaimComboChest(claimedToday)) {
+      ref.read(soundServiceProvider).playChest();
+      return 0;
+    }
     final amount = comboChestCoins(Random());
-    final claimed = await db.claimReward(comboChestKey(sessionId), amount);
+    final claimed =
+        await db.claimReward(comboChestKeyForDay(sessionId, date), amount);
     if (!claimed) return 0;
     ref.read(soundServiceProvider).playChest();
     ref.read(soundServiceProvider).playCoin();

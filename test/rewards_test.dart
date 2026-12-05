@@ -106,5 +106,37 @@ void main() {
           canClaimPracticeCoin(correct: 0, total: 0, claimedToday: 0),
           isFalse);
     });
+
+    test('mẫu LIKE đếm tổng mọi bài trong ngày', () {
+      expect(practiceDayPattern('2026-12-04'), 'practice:%:2026-12-04:%');
+    });
+
+    test('trần toàn cục 6 lượt có xu mỗi ngày (mọi bài)', () {
+      expect(maxPracticeCoinsPerDayTotal, 6);
+      // Bài này chưa nhận lượt nào nhưng tổng mọi bài đã chạm trần.
+      expect(
+          canClaimPracticeCoin(
+              correct: 10, total: 10, claimedToday: 0, claimedTotalToday: 5),
+          isTrue);
+      expect(
+          canClaimPracticeCoin(
+              correct: 10, total: 10, claimedToday: 0, claimedTotalToday: 6),
+          isFalse);
+      expect(
+          canClaimPracticeCoin(
+              correct: 10, total: 10, claimedToday: 1, claimedTotalToday: 9),
+          isFalse);
+    });
+
+    test('trần theo bài vẫn áp độc lập với trần toàn cục', () {
+      expect(
+          canClaimPracticeCoin(
+              correct: 10, total: 10, claimedToday: 3, claimedTotalToday: 3),
+          isFalse);
+      expect(
+          canClaimPracticeCoin(
+              correct: 10, total: 10, claimedToday: 2, claimedTotalToday: 5),
+          isTrue);
+    });
   });
 }

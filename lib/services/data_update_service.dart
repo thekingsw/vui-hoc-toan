@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../game/minigame/noel_logic.dart';
 import 'content_store.dart';
 import 'database_service.dart';
 import 'message_logic.dart';
@@ -54,6 +55,16 @@ class MessagesEntry {
   final String sha256;
 }
 
+/// File cấu hình season mini game (Châu rơi Noel, tùy chọn —
+/// bản cũ bỏ qua), cùng dạng với [MessagesEntry].
+class SeasonEntry {
+  const SeasonEntry({required this.file, this.version = 0, this.sha256 = ''});
+
+  final String file;
+  final int version;
+  final String sha256;
+}
+
 class DataManifest {
   const DataManifest({
     required this.version,
@@ -61,6 +72,7 @@ class DataManifest {
     required this.minAppVersion,
     required this.islands,
     this.messages,
+    this.season,
   });
 
   /// Phiên bản chung của bộ dữ liệu (data_version, hiển thị cho phụ huynh).
@@ -77,6 +89,9 @@ class DataManifest {
 
   /// File thư của ba (F3, tùy chọn — bản cũ bỏ qua).
   final MessagesEntry? messages;
+
+  /// File cấu hình season mini game (tùy chọn — bản cũ bỏ qua).
+  final SeasonEntry? season;
 }
 
 /// Đọc manifest JSON (định dạng app Soạn bài); trả về null nếu cấu trúc lạ.
@@ -123,12 +138,27 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
       );
     }
   }
+  SeasonEntry? season;
+  final seasonRaw = json['season'];
+  if (seasonRaw is Map) {
+    final m = Map<String, dynamic>.from(seasonRaw);
+    final file = m['file'] as String?;
+    if (file != null && file.isNotEmpty) {
+      final vRaw = m['version'];
+      season = SeasonEntry(
+        file: file,
+        version: vRaw is num ? vRaw.toInt() : 0,
+        sha256: m['sha256'] as String? ?? '',
+      );
+    }
+  }
   return DataManifest(
     version: version,
     schemaVersion: schemaRaw is num ? schemaRaw.toInt() : 1,
     minAppVersion: json['min_app_version'] as String? ?? '',
     islands: islands,
     messages: messages,
+    season: season,
   );
 }
 
@@ -310,6 +340,9 @@ Future<DataUpdateResult> checkAndUpdateData(
   if (appDb != null && remote.messages != null) {
     newBottles = await _fetchBottleMessages(appDb, remote.messages!, errors);
   }
+  if (appDb != null && remote.season != null) {
+    await _fetchSeasonConfig(appDb, remote.season!, errors);
+  }
 
   return DataUpdateResult(
     updatedIslands: updated,
@@ -317,6 +350,34 @@ Future<DataUpdateResult> checkAndUpdateData(
     currentVersion: currentVersion,
     newBottleMessages: newBottles,
   );
+}
+
+/// Tải season.json, kiểm sha256 + định dạng, lưu nguyên JSON vào
+/// settings để màn Sân chơi đọc khi mở. Lỗi mạng im lặng — app giữ
+/// cấu hình cũ (chưa có thì ẩn thẻ trò mùa vụ).
+Future<void> _fetchSeasonConfig(
+    AppDatabase db, SeasonEntry entry, List<String> errors) async {
+  try {
+    final resp = await http
+        .get(Uri.parse('$contentBaseUrl${entry.file}'),
+            headers: const {'User-Agent': 'toan-lop-5-app'})
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) return;
+    if (entry.sha256.isNotEmpty &&
+        sha256.convert(resp.bodyBytes).toString() != entry.sha256) {
+      errors.add('Season mini game: file tải về bị hỏng (sai mã kiểm tra).');
+      return;
+    }
+    final text = utf8.decode(resp.bodyBytes);
+    final json = jsonDecode(text);
+    if (parseSeasonConfig(json) == null) {
+      errors.add('Season mini game: file không đúng định dạng.');
+      return;
+    }
+    await db.saveSeasonJson(text);
+  } catch (_) {
+    // Mất mạng: giữ cấu hình cũ, không báo lỗi ồn.
+  }
 }
 
 /// Tải messages.json, kiểm sha256, phát thư mới (trần 3/ngày, không

@@ -23,6 +23,25 @@ int comboChestCoins(Random rng) => 3 + rng.nextInt(3);
 /// Khóa nhận xu rương bất ngờ: duy nhất theo lượt chơi.
 String comboChestKey(String sessionId) => 'combochest:$sessionId';
 
+/// Trần rương bất ngờ có xu mỗi ngày cho mỗi hồ sơ (chống cày xu
+/// bằng cách thoát–vào lại lượt chơi). Chạm trần thì rương vẫn mở
+/// ra lời khen nhưng 0 xu.
+const int maxComboChestsPerDay = 3;
+
+/// Khóa nhận xu rương bất ngờ theo ngày:
+/// `combochest:<yyyy-MM-dd>:<sessionId>` — duy nhất theo lượt chơi
+/// và đếm được số rương đã nhận trong ngày theo tiền tố.
+String comboChestKeyForDay(String sessionId, String date) =>
+    'combochest:$date:$sessionId';
+
+/// Tiền tố đếm số rương bất ngờ đã nhận trong [date].
+String comboChestDayPrefix(String date) => 'combochest:$date:';
+
+/// Còn được nhận xu rương bất ngờ hôm nay không
+/// (chưa quá [maxComboChestsPerDay] rương).
+bool canClaimComboChest(int claimedToday) =>
+    claimedToday < maxComboChestsPerDay;
+
 /// Tỉ lệ đầy của thanh tiến trình lượt (endowed progress):
 /// bắt đầu đã đầy sẵn [start] (mặc định 15%) để bé thấy «đã đi
 /// được một phần», tăng dần tới 100% khi xong câu cuối.

@@ -30,6 +30,10 @@ String practiceRewardKey(String lessonId, int runIndex) =>
 /// Số lượt Luyện tập tối đa có xu mỗi ngày cho mỗi bài (chống farm xu).
 const int maxPracticeCoinsPerDay = 3;
 
+/// Trần toàn cục số lượt Luyện tập có xu mỗi ngày cho mỗi hồ sơ
+/// (ngoài trần theo từng bài — chống farm xoay nhiều bài).
+const int maxPracticeCoinsPerDayTotal = 6;
+
 /// Khóa xu Luyện tập theo ngày: `practice:<bài>:<yyyy-MM-dd>:<n>`.
 String practiceRewardKeyForDay(String lessonId, String date, int n) =>
     'practice:$lessonId:$date:$n';
@@ -38,15 +42,23 @@ String practiceRewardKeyForDay(String lessonId, String date, int n) =>
 String practiceDayPrefix(String lessonId, String date) =>
     'practice:$lessonId:$date:';
 
-/// Được nhận xu xong lượt Luyện tập khi đúng ≥ 6/10 câu và chưa quá
-/// [maxPracticeCoinsPerDay] lượt có xu trong ngày cho bài này.
+/// Mẫu LIKE đếm tổng số lượt Luyện tập đã nhận xu trong [date]
+/// (mọi bài): khóa dạng `practice:<bài>:<date>:<n>`.
+String practiceDayPattern(String date) => 'practice:%:$date:%';
+
+/// Được nhận xu xong lượt Luyện tập khi đúng ≥ 6/10 câu, chưa quá
+/// [maxPracticeCoinsPerDay] lượt có xu trong ngày cho bài này và
+/// chưa quá [maxPracticeCoinsPerDayTotal] lượt có xu trong ngày
+/// tính mọi bài.
 bool canClaimPracticeCoin({
   required int correct,
   required int total,
   required int claimedToday,
+  int claimedTotalToday = 0,
 }) {
   if (total <= 0) return false;
   if (claimedToday >= maxPracticeCoinsPerDay) return false;
+  if (claimedTotalToday >= maxPracticeCoinsPerDayTotal) return false;
   return correct * 10 >= total * 6;
 }
 

@@ -10,6 +10,7 @@ import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/haptic_service.dart';
 import '../services/practice_flow_logic.dart';
+import '../services/quest_logic.dart';
 import '../services/scoring.dart';
 import 'result_screen.dart';
 
@@ -92,11 +93,21 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   }
 
   /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt
-  /// (khóa duy nhất theo sessionId của QuestionPlayArea).
+  /// (khóa duy nhất theo sessionId của QuestionPlayArea), tối đa
+  /// [maxComboChestsPerDay] rương có xu mỗi ngày — chạm trần thì
+  /// rương vẫn mở ra lời khen nhưng 0 xu.
   Future<int> _claimComboChest(String sessionId) async {
     final db = ref.read(databaseProvider);
+    final date = todayString(DateTime.now());
+    final claimedToday =
+        await db.countRewards(comboChestDayPrefix(date));
+    if (!canClaimComboChest(claimedToday)) {
+      ref.read(soundServiceProvider).playChest();
+      return 0;
+    }
     final amount = comboChestCoins(Random());
-    final claimed = await db.claimReward(comboChestKey(sessionId), amount);
+    final claimed =
+        await db.claimReward(comboChestKeyForDay(sessionId, date), amount);
     if (!claimed) return 0;
     ref.read(soundServiceProvider).playChest();
     ref.read(soundServiceProvider).playCoin();
@@ -137,17 +148,19 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     await quest.onPracticeDone();
     await db.markPracticeDone(
         widget.island.islandId, widget.lesson.lessonId);
-    // Xu xong 1 lượt Luyện tập: chỉ khi đúng ≥ 6/10 và tối đa 3 lượt
-    // có xu mỗi ngày cho mỗi bài (chống farm xu).
-    final now = DateTime.now();
-    final date =
-        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    // Xu xong 1 lượt Luyện tập: chỉ khi đúng ≥ 6/10, tối đa 3 lượt
+    // có xu mỗi ngày cho mỗi bài và tối đa 6 lượt có xu mỗi ngày
+    // tính mọi bài (chống farm xu).
+    final date = todayString(DateTime.now());
     final claimedToday = await db
         .countRewards(practiceDayPrefix(widget.lesson.lessonId, date));
+    final claimedTotalToday =
+        await db.countRewardsLike(practiceDayPattern(date));
     if (canClaimPracticeCoin(
       correct: correct,
       total: questions.length,
       claimedToday: claimedToday,
+      claimedTotalToday: claimedTotalToday,
     )) {
       final practiceClaimed = await db.claimReward(
         practiceRewardKeyForDay(widget.lesson.lessonId, date, claimedToday),

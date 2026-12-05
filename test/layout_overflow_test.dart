@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/boss/boss_arena.dart';
 import 'package:toan_lop_5/game/boss/boss_escape_actions.dart';
 import 'package:toan_lop_5/game/minigame/mini_widgets.dart';
+import 'package:toan_lop_5/game/minigame/noel_screen.dart';
+import 'package:toan_lop_5/game/minigame/noel_widgets.dart';
 import 'package:toan_lop_5/game/map/boat_scene.dart';
 import 'package:toan_lop_5/game/mascot/emote_effects.dart';
 import 'package:toan_lop_5/game/mascot/mascot_controller.dart';
@@ -424,6 +426,63 @@ void main() {
         onPlay: _noop,
       ),
     ),
+  );
+
+  // Châu rơi Noel: thẻ trò trong Sân chơi (mô tả dài nhất).
+  layoutCases(
+    'MiniGameCard Noel',
+    () => const Padding(
+      padding: EdgeInsets.all(16),
+      child: MiniGameCard(
+        title: 'Châu rơi Noel',
+        subtitle: 'Chạm đúng giỏ quà trước khi châu rơi xuống',
+        recordText: 'Kỷ lục: 25 câu đúng',
+        imageAsset: 'assets/images/minigame/ornament_red.webp',
+        onPlay: _noop,
+      ),
+    ),
+  );
+
+  // Châu rơi Noel: hàng 4 giỏ quà đáp án (số 2 chữ số, có giỏ
+  // đang nháy đúng/sai).
+  layoutCases(
+    'NoelAnswerBasket row',
+    () => const Row(
+      children: [
+        Expanded(child: NoelAnswerBasket(label: '18', onTap: _noop)),
+        SizedBox(width: 8),
+        Expanded(
+            child: NoelAnswerBasket(
+                label: '20',
+                onTap: _noop,
+                state: NoelBasketState.correctFlash)),
+        SizedBox(width: 8),
+        Expanded(
+            child: NoelAnswerBasket(
+                label: '9',
+                onTap: _noop,
+                state: NoelBasketState.wrongFlash)),
+        SizedBox(width: 8),
+        Expanded(child: NoelAnswerBasket(label: '15', onTap: _noop)),
+      ],
+    ),
+  );
+
+  // Châu rơi Noel: quả châu mang phép tính dài nhất.
+  layoutCases(
+    'NoelOrnament',
+    () => const Center(
+      child: NoelOrnament(
+        label: '18 - 9 = ?',
+        assetPath: 'assets/images/minigame/ornament_gold.webp',
+      ),
+    ),
+  );
+
+  // Châu rơi Noel: màn chơi đầy đủ (nền + HUD + vùng rơi + giỏ quà).
+  layoutCases(
+    'NoelScreen',
+    () => const NoelScreen(),
   );
 
   // F6: hàng thùng đáp án Đại bác (4 thùng ở cỡ hẹp nhất 52 dp như
