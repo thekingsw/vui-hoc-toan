@@ -74,6 +74,10 @@ class _NoelScreenState extends ConsumerState<NoelScreen>
   int _combo = 0;
   bool _finished = false;
 
+  /// Bậc khó tăng dần của hồ sơ (0 = dễ nhất): đủ 5 ván liên tục
+  /// đạt ≥ 5 xu thì lên 1 bậc, châu rơi nhanh hơn theo bậc.
+  int _difficultyLevel = 0;
+
   final List<String> _hung = [];
   int? _flashIndex;
   NoelBasketState _flashState = NoelBasketState.normal;
@@ -89,15 +93,30 @@ class _NoelScreenState extends ConsumerState<NoelScreen>
   void initState() {
     super.initState();
     _clock = AnimationController(
-        vsync: this, duration: const Duration(seconds: noelRoundSeconds))
-      ..forward().whenComplete(() {
-        if (mounted && !_finished) _finish();
-      });
+        vsync: this, duration: const Duration(seconds: noelRoundSeconds));
     _fall = AnimationController(vsync: this, duration: const Duration(seconds: 3));
     _hang = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 320));
     _melt = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 260));
+    // Đọc bậc khó của hồ sơ trước khi quả châu đầu tiên rơi; đọc
+    // lỗi thì chơi ở bậc 0 (dễ nhất) như ván đầu.
+    _loadDifficultyThenStart();
+  }
+
+  Future<void> _loadDifficultyThenStart() async {
+    try {
+      final state = await ref
+          .read(databaseProvider)
+          .minigameDifficultyState(noelGameId);
+      _difficultyLevel = state.level;
+    } catch (_) {
+      _difficultyLevel = 0;
+    }
+    if (!mounted || _finished) return;
+    _clock.forward().whenComplete(() {
+      if (mounted && !_finished) _finish();
+    });
     _spawn();
   }
 
@@ -123,8 +142,11 @@ class _NoelScreenState extends ConsumerState<NoelScreen>
       _flashState = NoelBasketState.normal;
       _total++;
     });
-    _fall.duration =
-        Duration(milliseconds: (noelFallSeconds(_elapsed) * 1000).round());
+    _fall.duration = Duration(
+        milliseconds: (noelFallSeconds(_elapsed,
+                    difficultyLevel: _difficultyLevel) *
+                1000)
+            .round());
     _fall.forward(from: 0).whenComplete(() {
       if (mounted && !_finished && _phase == _Phase.falling) {
         _startMelt();

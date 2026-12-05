@@ -40,19 +40,74 @@ class NoelQuestion {
 }
 
 /// Mức khó theo thời gian đã trôi trong lượt (giây):
-/// 0–20s mức 0 (không nhớ, kết quả ≤ 10), 20–40s mức 1 (cộng có nhớ
-/// tới 20), 40–60s mức 2 (trừ có nhớ trong 20).
+/// 0–10s mức 0 (không nhớ, kết quả ≤ 10), 10–35s mức 1 (cộng có nhớ
+/// tới 20), 35–60s mức 2 (trừ có nhớ trong 20). Phép tính có nhớ
+/// chiếm phần lớn lượt để bé luyện thuộc lòng bảng cộng/trừ.
 int noelLevelForElapsed(double elapsedSeconds) {
-  if (elapsedSeconds < 20) return 0;
-  if (elapsedSeconds < 40) return 1;
+  if (elapsedSeconds < 10) return 0;
+  if (elapsedSeconds < 35) return 1;
   return 2;
 }
 
+/// Bậc khó tối đa (tăng dần theo số ván liên tục đạt ≥ 5 xu).
+const int noelMaxDifficultyLevel = 5;
+
+/// Số xu một ván cần đạt để tính vào chuỗi lên bậc.
+const int noelCoinsForStreak = 5;
+
+/// Số ván liên tục đạt ≥ [noelCoinsForStreak] xu thì lên 1 bậc khó.
+const int noelStreakForLevelUp = 5;
+
 /// Thời gian một quả châu rơi từ trên xuống đất (giây): đầu lượt
-/// ~3,2s, cuối lượt ~1,8s — nhanh dần đều theo thời gian.
-double noelFallSeconds(double elapsedSeconds) {
+/// ~3,2s, cuối lượt ~2,1s — nhanh dần đều theo thời gian (gia tốc
+/// chậm hơn bản đầu ~30% để bé kịp nhìn phép tính + đáp án).
+/// Bậc khó [difficultyLevel] (0–5) chia thời gian rơi cho
+/// (1 + 0,1 × bậc): bậc càng cao châu rơi càng nhanh.
+double noelFallSeconds(double elapsedSeconds, {int difficultyLevel = 0}) {
   final t = (elapsedSeconds / noelRoundSeconds).clamp(0.0, 1.0);
-  return 3.2 - 1.4 * t;
+  final base = 3.2 - 1.1 * t;
+  final level = difficultyLevel.clamp(0, noelMaxDifficultyLevel);
+  return base / (1 + 0.1 * level);
+}
+
+/// Trạng thái độ khó tăng dần của một hồ sơ: [streak] = số ván
+/// liên tục gần nhất đạt ≥ 5 xu, [level] = bậc khó hiện tại (0–5).
+class NoelDifficultyState {
+  const NoelDifficultyState({this.streak = 0, this.level = 0});
+
+  final int streak;
+  final int level;
+}
+
+/// Tính trạng thái độ khó sau một ván kiếm được [coinsEarned] xu
+/// (xu đáng được của ván theo số câu đúng, chưa tính trần ngày —
+/// chạm trần ngày không làm gãy chuỗi của bé chơi giỏi).
+/// - Đạt ≥ 5 xu: chuỗi +1; đủ 5 ván liên tục thì lên 1 bậc
+///   (tối đa bậc 5) và chuỗi về 0.
+/// - Không đạt: chuỗi về 0, bậc khó giữ nguyên.
+({NoelDifficultyState state, bool leveledUp}) nextNoelDifficulty(
+    NoelDifficultyState current, int coinsEarned) {
+  final level = current.level.clamp(0, noelMaxDifficultyLevel);
+  if (coinsEarned < noelCoinsForStreak) {
+    return (
+      state: NoelDifficultyState(streak: 0, level: level),
+      leveledUp: false
+    );
+  }
+  final streak = current.streak + 1;
+  if (streak >= noelStreakForLevelUp) {
+    final newLevel = level + 1 > noelMaxDifficultyLevel
+        ? noelMaxDifficultyLevel
+        : level + 1;
+    return (
+      state: NoelDifficultyState(streak: 0, level: newLevel),
+      leveledUp: newLevel > level
+    );
+  }
+  return (
+    state: NoelDifficultyState(streak: streak, level: level),
+    leveledUp: false
+  );
 }
 
 /// Xu nhận được cho [correct] câu đúng trong một lượt (chưa tính trần ngày).

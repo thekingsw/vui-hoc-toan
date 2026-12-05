@@ -448,6 +448,7 @@ class MiniResultView extends StatelessWidget {
     required this.isNewRecord,
     required this.onBack,
     this.timedOutMessage,
+    this.extraMessage,
   });
 
   final int correct;
@@ -459,6 +460,10 @@ class MiniResultView extends StatelessWidget {
 
   /// Dòng «Hết giờ rồi, con làm được X câu!» khi lượt dừng vì hết giờ.
   final String? timedOutMessage;
+
+  /// Dòng nhắn nhẹ thêm dưới lời khen (vd báo lên bậc khó của
+  /// Châu rơi Noel). Null = không hiện.
+  final String? extraMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -505,6 +510,19 @@ class MiniResultView extends StatelessWidget {
               color: GameColors.ink,
             ),
           ),
+          if (extraMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              extraMessage!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Nunito',
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                color: GameColors.seaDeep,
+              ),
+            ),
+          ],
           if (isNewRecord) ...[
             const SizedBox(height: 12),
             Container(

@@ -100,7 +100,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 22,
+      version: 23,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -294,6 +294,25 @@ class AppDatabase {
                 'ALTER TABLE settings ADD COLUMN asset_pack_version INTEGER NOT NULL DEFAULT 0');
           }
         }
+        // v23: cân bằng Châu rơi Noel — chuỗi ván đạt ≥ 5 xu +
+        // bậc khó tăng dần theo hồ sơ, lưu cùng dòng kỷ lục của
+        // trò trong minigame_stats. Kiểm tra cột trước khi thêm vì
+        // đường nâng cấp từ < v17 tạo bảng qua _v17Bodies (đã kèm
+        // 2 cột này).
+        if (oldVersion < 23) {
+          final cols =
+              await db.rawQuery("PRAGMA table_info(minigame_stats)");
+          if (cols.isNotEmpty) {
+            if (!cols.any((c) => c['name'] == 'win_streak')) {
+              await db.execute(
+                  'ALTER TABLE minigame_stats ADD COLUMN win_streak INTEGER NOT NULL DEFAULT 0');
+            }
+            if (!cols.any((c) => c['name'] == 'difficulty_level')) {
+              await db.execute(
+                  'ALTER TABLE minigame_stats ADD COLUMN difficulty_level INTEGER NOT NULL DEFAULT 0');
+            }
+          }
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
@@ -431,6 +450,8 @@ class AppDatabase {
       plays INTEGER NOT NULL DEFAULT 0,
       best_score INTEGER NOT NULL DEFAULT 0,
       last_played TEXT,
+      win_streak INTEGER NOT NULL DEFAULT 0,
+      difficulty_level INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (profile_id, game_id)''',
     'piggy_state': '''
       profile_id INTEGER PRIMARY KEY,
@@ -1493,6 +1514,48 @@ class AppDatabase {
       [activeProfileId, gameId, score, today],
     );
     return score > oldBest;
+  }
+
+  /// Trạng thái độ khó tăng dần của một mini game theo hồ sơ đang
+  /// chọn: (chuỗi ván đạt ngưỡng, bậc khó). Chưa có dòng kỷ lục
+  /// thì (0, 0) — ván đầu luôn ở bậc dễ nhất.
+  Future<({int streak, int level})> minigameDifficultyState(
+      String gameId) async {
+    final d = await db;
+    final rows = await d.query('minigame_stats',
+        columns: ['win_streak', 'difficulty_level'],
+        where: 'profile_id = ? AND game_id = ?',
+        whereArgs: [activeProfileId, gameId],
+        limit: 1);
+    if (rows.isEmpty) return (streak: 0, level: 0);
+    return (
+      streak: (rows.first['win_streak'] as int?) ?? 0,
+      level: (rows.first['difficulty_level'] as int?) ?? 0,
+    );
+  }
+
+  /// Lưu trạng thái độ khó tăng dần của một mini game theo hồ sơ
+  /// đang chọn. Dòng kỷ lục thường đã được tạo bởi
+  /// [recordMinigamePlay] chạy trước; chưa có thì tạo dòng mới.
+  Future<void> saveMinigameDifficultyState(
+      String gameId, int streak, int level) async {
+    final d = await db;
+    final updated = await d.update(
+      'minigame_stats',
+      {'win_streak': streak, 'difficulty_level': level},
+      where: 'profile_id = ? AND game_id = ?',
+      whereArgs: [activeProfileId, gameId],
+    );
+    if (updated == 0) {
+      await d.insert('minigame_stats', {
+        'profile_id': activeProfileId,
+        'game_id': gameId,
+        'plays': 0,
+        'best_score': 0,
+        'win_streak': streak,
+        'difficulty_level': level,
+      });
+    }
   }
 
   /// Câu cá số chạm sai: tăng wrong_count cho tag so sánh số thập phân

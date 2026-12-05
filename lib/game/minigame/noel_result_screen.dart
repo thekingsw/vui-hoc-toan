@@ -31,6 +31,7 @@ class NoelResultScreen extends ConsumerStatefulWidget {
 class _NoelResultScreenState extends ConsumerState<NoelResultScreen> {
   int _coinsEarned = 0;
   bool _isNewRecord = false;
+  bool _leveledUp = false;
   bool _settled = false;
 
   @override
@@ -60,12 +61,23 @@ class _NoelResultScreenState extends ConsumerState<NoelResultScreen> {
           noelRewardKey(date, claimedToday + i + 1), 1);
       if (ok) coins++;
     }
+    // Độ khó tăng dần: đủ 5 ván liên tục đạt ≥ 5 xu thì lên 1 bậc
+    // (châu rơi nhanh hơn). Tính theo xu đáng được của ván (earned)
+    // để chạm trần ngày không làm gãy chuỗi của bé chơi giỏi.
+    final diff = await db.minigameDifficultyState(noelGameId);
+    final next = nextNoelDifficulty(
+      NoelDifficultyState(streak: diff.streak, level: diff.level),
+      earned,
+    );
+    await db.saveMinigameDifficultyState(
+        noelGameId, next.state.streak, next.state.level);
     if (!mounted) return;
     if (newRecord) sound.playStar();
     if (coins > 0) sound.playCoin();
     setState(() {
       _isNewRecord = newRecord;
       _coinsEarned = coins;
+      _leveledUp = next.leveledUp;
     });
     ref.read(progressRefreshProvider.notifier).state++;
   }
@@ -83,6 +95,9 @@ class _NoelResultScreenState extends ConsumerState<NoelResultScreen> {
             praise: miniPraiseFor(ratio),
             coinsEarned: _coinsEarned,
             isNewRecord: _isNewRecord,
+            extraMessage: _leveledUp
+                ? 'Giỏi quá! Ván sau châu rơi nhanh hơn một chút nhé!'
+                : null,
             onBack: () => Navigator.of(context).pop(),
           ),
         ),

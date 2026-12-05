@@ -72,21 +72,90 @@ void main() {
   });
 
   group('nhịp lượt chơi', () {
-    test('mức khó tăng theo thời gian: 0–20s mức 0, 20–40s mức 1, 40–60s mức 2',
+    test('mức khó tăng theo thời gian: 0–10s mức 0, 10–35s mức 1, 35–60s mức 2',
         () {
       expect(noelLevelForElapsed(0), 0);
-      expect(noelLevelForElapsed(19.9), 0);
-      expect(noelLevelForElapsed(20), 1);
-      expect(noelLevelForElapsed(39.9), 1);
-      expect(noelLevelForElapsed(40), 2);
+      expect(noelLevelForElapsed(9.9), 0);
+      expect(noelLevelForElapsed(10), 1);
+      expect(noelLevelForElapsed(34.9), 1);
+      expect(noelLevelForElapsed(35), 2);
       expect(noelLevelForElapsed(60), 2);
     });
 
-    test('thời gian rơi giảm dần từ ~3,2s xuống ~1,8s', () {
+    test('thời gian rơi giảm dần từ ~3,2s xuống ~2,1s ở bậc 0', () {
       expect(noelFallSeconds(0), closeTo(3.2, 0.01));
-      expect(noelFallSeconds(60), closeTo(1.8, 0.01));
-      expect(noelFallSeconds(30), closeTo(2.5, 0.01));
-      expect(noelFallSeconds(120), closeTo(1.8, 0.01)); // kẹp trần
+      expect(noelFallSeconds(60), closeTo(2.1, 0.01));
+      expect(noelFallSeconds(30), closeTo(2.65, 0.01));
+      expect(noelFallSeconds(120), closeTo(2.1, 0.01)); // kẹp trần
+    });
+
+    test('bậc khó chia thời gian rơi cho (1 + 0,1 × bậc)', () {
+      // Bậc 1: nhanh hơn ~9% (chia 1,1).
+      expect(noelFallSeconds(0, difficultyLevel: 1), closeTo(3.2 / 1.1, 0.01));
+      expect(noelFallSeconds(60, difficultyLevel: 1), closeTo(2.1 / 1.1, 0.01));
+      // Bậc 5 (tối đa): chia 1,5.
+      expect(noelFallSeconds(0, difficultyLevel: 5), closeTo(3.2 / 1.5, 0.01));
+      expect(noelFallSeconds(60, difficultyLevel: 5), closeTo(2.1 / 1.5, 0.01));
+      // Bậc ngoài khoảng bị kẹp về 0..5.
+      expect(noelFallSeconds(0, difficultyLevel: 99), closeTo(3.2 / 1.5, 0.01));
+      expect(noelFallSeconds(0, difficultyLevel: -2), closeTo(3.2, 0.01));
+    });
+  });
+
+  group('độ khó tăng dần theo ván', () {
+    test('ván đạt ≥ 5 xu: chuỗi +1, bậc giữ nguyên', () {
+      final r = nextNoelDifficulty(
+          const NoelDifficultyState(streak: 2, level: 1), 5);
+      expect(r.state.streak, 3);
+      expect(r.state.level, 1);
+      expect(r.leveledUp, isFalse);
+    });
+
+    test('đủ 5 ván liên tục đạt: lên 1 bậc, chuỗi về 0', () {
+      final r = nextNoelDifficulty(
+          const NoelDifficultyState(streak: 4, level: 1), 7);
+      expect(r.state.streak, 0);
+      expect(r.state.level, 2);
+      expect(r.leveledUp, isTrue);
+    });
+
+    test('ván không đạt 5 xu: chuỗi về 0, bậc giữ nguyên', () {
+      final r = nextNoelDifficulty(
+          const NoelDifficultyState(streak: 3, level: 2), 4);
+      expect(r.state.streak, 0);
+      expect(r.state.level, 2);
+      expect(r.leveledUp, isFalse);
+    });
+
+    test('bậc không vượt 5: ở bậc 5 đủ chuỗi thì chuỗi về 0, không báo lên bậc',
+        () {
+      final r = nextNoelDifficulty(
+          const NoelDifficultyState(streak: 4, level: 5), 9);
+      expect(r.state.streak, 0);
+      expect(r.state.level, 5);
+      expect(r.leveledUp, isFalse);
+    });
+
+    test('5 ván liên tục đạt từ bậc 0: lên bậc 1 đúng ở ván thứ 5', () {
+      var s = const NoelDifficultyState();
+      for (var i = 1; i <= 4; i++) {
+        final r = nextNoelDifficulty(s, 5);
+        s = r.state;
+        expect(s.streak, i);
+        expect(s.level, 0);
+        expect(r.leveledUp, isFalse);
+      }
+      final r5 = nextNoelDifficulty(s, 6);
+      expect(r5.state.streak, 0);
+      expect(r5.state.level, 1);
+      expect(r5.leveledUp, isTrue);
+    });
+
+    test('xu âm hoặc 0 coi như không đạt', () {
+      final r = nextNoelDifficulty(
+          const NoelDifficultyState(streak: 1, level: 0), 0);
+      expect(r.state.streak, 0);
+      expect(r.state.level, 0);
     });
   });
 
