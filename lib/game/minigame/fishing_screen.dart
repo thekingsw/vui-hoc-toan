@@ -272,16 +272,22 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Nền theo event (phase event): event mở + có nền riêng thì
+    // dùng nền đó, còn lại gradient biển thường.
+    final eventBg = ref.watch(eventThemeProvider).valueOrNull?.fishingBg;
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [GameColors.seaLight, GameColors.seaDeep],
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: eventBg == null
+                ? const SeaGradientBackground()
+                : GameImage(
+                    assetPath: eventBg,
+                    fit: BoxFit.cover,
+                    fallback: const SeaGradientBackground(),
+                  ),
           ),
-        ),
-        child: SafeArea(
+          SafeArea(
           child: Column(
             children: [
               if (_timerOn && _timer != null)
@@ -295,7 +301,8 @@ class _FishingScreenState extends ConsumerState<FishingScreen>
               Expanded(child: _playArea()),
             ],
           ),
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -100,7 +100,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 21,
+      version: 22,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -281,6 +281,17 @@ class AppDatabase {
               !cols.any((c) => c['name'] == 'season_json')) {
             await db.execute(
                 'ALTER TABLE settings ADD COLUMN season_json TEXT');
+          }
+        }
+        // v22: phase event — version gói asset đã tải về máy
+        // (0 = chưa tải lần nào, app hiện màn tải asset).
+        if (oldVersion < 22) {
+          final cols =
+              await db.rawQuery("PRAGMA table_info(settings)");
+          if (cols.isNotEmpty &&
+              !cols.any((c) => c['name'] == 'asset_pack_version')) {
+            await db.execute(
+                'ALTER TABLE settings ADD COLUMN asset_pack_version INTEGER NOT NULL DEFAULT 0');
           }
         }
       },
@@ -504,7 +515,8 @@ class AppDatabase {
         daily_limit_minutes INTEGER,
         parent_pin_hash TEXT NOT NULL,
         active_profile_id INTEGER NOT NULL DEFAULT 1,
-        season_json TEXT
+        season_json TEXT,
+        asset_pack_version INTEGER NOT NULL DEFAULT 0
       )''');
     for (final e in _v17Bodies.entries) {
       await db.execute(_v17TableSql(e.key, e.value));
@@ -1334,6 +1346,23 @@ class AppDatabase {
     await d.update(
       'settings',
       {'season_json': json},
+      where: 'id = 1',
+    );
+  }
+
+  /// Version gói asset đã tải về máy (phase event); 0 = chưa tải.
+  Future<int> assetPackVersion() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['asset_pack_version']);
+    if (rows.isEmpty) return 0;
+    return (rows.first['asset_pack_version'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> saveAssetPackVersion(int version) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'asset_pack_version': version},
       where: 'id = 1',
     );
   }

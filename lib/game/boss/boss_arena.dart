@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/game_theme.dart';
+import '../game_image.dart';
 import 'boss_logic.dart';
 
 /// Trạng thái kết thúc lượt Thử thách cho BossArena (F5).
@@ -581,8 +582,9 @@ class _BossArenaState extends State<BossArena>
         painter: _FallbackBossPainter(),
       );
     } else {
-      sprite = Image.asset(
-        'assets/images/boss/boss_${widget.bossId}.webp',
+      sprite = Image(
+        image: gameImageProvider(
+            'assets/images/boss/boss_${widget.bossId}.webp'),
         width: size,
         height: size,
         fit: BoxFit.contain,

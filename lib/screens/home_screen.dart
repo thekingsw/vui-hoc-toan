@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
+import '../game/game_image.dart';
 import '../game/map/boat_scene.dart';
 import '../game/map/companion_logic.dart';
 import '../game/map/companion_sprite.dart';
@@ -36,6 +37,7 @@ import '../widgets/map_trial_bar.dart';
 import '../widgets/more_menu.dart';
 import '../widgets/profile_switch_sheet.dart';
 import '../widgets/quest_sheet.dart';
+import '../widgets/snowfall.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
 import '../widgets/streak_milestone_dialog.dart';
@@ -82,13 +84,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     loadMapLayout().then((layout) {
       if (mounted) setState(() => _layout = layout);
     });
-    // Sóng biển + nhạc nền ở bản đồ (F1).
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(soundServiceProvider).startWaves();
-        ref.read(soundServiceProvider).startMusic();
-        _questGreeting();
-      }
+    // Sóng biển + nhạc nền ở bản đồ (F1). Event đang mở + có nhạc
+    // event thì phát nhạc event thay nhạc thường (phase event).
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final sound = ref.read(soundServiceProvider);
+      sound.startWaves();
+      final theme = await ref.read(eventThemeProvider.future);
+      if (!mounted) return;
+      sound.setEventMusic(theme.music);
+      sound.startMusic();
+      _questGreeting();
     });
   }
 
@@ -778,6 +784,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   text: _speech!,
                 ),
               ),
+            // Tuyết rơi theo event (phase event) — phủ bản đồ,
+            // không chặn chạm; giảm hiệu ứng thì tắt.
+            if (!reduceEffects &&
+                (ref.watch(eventThemeProvider).valueOrNull?.snowfall ??
+                    false))
+              const Positioned.fill(child: Snowfall()),
             // Thanh xem thử: chạm để thoát, về món đang dùng thật.
             if (trialLabel != null)
               Positioned(
@@ -1078,6 +1090,14 @@ class _TodayCard extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
+    // Trang trí theo event (phase event): viền màu event + ảnh
+    // trang trí góc thẻ; event đóng thì thẻ như thường.
+    final theme = ref.watch(eventThemeProvider).valueOrNull;
+    final borderColor = theme?.cardBorderColor != null
+        ? Color(theme!.cardBorderColor!)
+        : GameColors.accent;
+    final cardDecor = theme?.cardDecor;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1091,7 +1111,7 @@ class _TodayCard extends ConsumerWidget {
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: GameColors.accent, width: 3),
+            border: Border.all(color: borderColor, width: 3),
             boxShadow: [
               BoxShadow(
                 color: GameColors.seaDeep.withOpacity(0.25),
@@ -1100,9 +1120,13 @@ class _TodayCard extends ConsumerWidget {
               ),
             ],
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
               children: [
                 Container(
                   width: 46,
@@ -1141,18 +1165,33 @@ class _TodayCard extends ConsumerWidget {
                     ],
                   ),
                 ),
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: const BoxDecoration(
-                    color: GameColors.accent,
-                    shape: BoxShape.circle,
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(
+                      color: GameColors.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.arrow_forward,
+                        size: 18, color: Colors.white),
                   ),
-                  child: const Icon(Icons.arrow_forward,
-                      size: 18, color: Colors.white),
+                ],
                 ),
-              ],
-            ),
+              ),
+              if (cardDecor != null)
+                Positioned(
+                  top: -14,
+                  right: 10,
+                  child: IgnorePointer(
+                    child: GameImage(
+                      assetPath: cardDecor,
+                      width: 52,
+                      height: 52,
+                      fallback: const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

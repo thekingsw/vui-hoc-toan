@@ -10,6 +10,7 @@ import '../../services/haptic_service.dart';
 import '../../services/scoring.dart';
 import '../../theme/game_theme.dart';
 import '../../widgets/figure_view.dart';
+import '../game_image.dart';
 import '../../widgets/fraction_view.dart';
 import 'mini_result_screen.dart';
 import 'mini_widgets.dart';
@@ -245,16 +246,22 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Nền theo event (phase event): event mở + có nền riêng thì
+    // dùng nền đó, còn lại gradient biển thường.
+    final eventBg = ref.watch(eventThemeProvider).valueOrNull?.cannonBg;
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [GameColors.seaLight, GameColors.seaDeep],
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: eventBg == null
+                ? const SeaGradientBackground()
+                : GameImage(
+                    assetPath: eventBg,
+                    fit: BoxFit.cover,
+                    fallback: const SeaGradientBackground(),
+                  ),
           ),
-        ),
-        child: SafeArea(
+          SafeArea(
           child: Column(
             children: [
               if (_timerOn && _timer != null)
@@ -267,7 +274,8 @@ class _CannonScreenState extends ConsumerState<CannonScreen>
               Expanded(child: _body()),
             ],
           ),
-        ),
+          ),
+        ],
       ),
     );
   }

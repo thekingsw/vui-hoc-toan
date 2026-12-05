@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/widgets.dart';
 
+import 'asset_pack_service.dart';
+
 /// Âm thanh game «Đảo nhạc cụ» (DESIGN F1): bộ file tổng hợp bằng
 /// `tools/gen_sounds.py` — marimba/kalimba/chuông trên thang ngũ cung C.
 /// Độ to tương đối đã nằm trong file, SFX phát ở volume 1.0.
@@ -267,7 +269,30 @@ class SoundService with WidgetsBindingObserver {
     }
   }
 
+  /// Nhạc nền event (phase event): đường dẫn trong gói asset, vd
+  /// `assets/sounds/music_jingle_bells.ogg`; null = nhạc thường.
+  /// Chỉ dùng khi file đã tải về máy — chưa có thì nhạc thường.
+  /// Công tắc nhạc ở góc phụ huynh tắt cả nhạc event như nhạc thường.
+  String? _eventMusicPath;
+
+  void setEventMusic(String? assetPath) {
+    _eventMusicPath = assetPath;
+    if (_musicWanted && _enabled && _musicEnabled) {
+      startMusic();
+    }
+  }
+
+  Source _musicSource() {
+    final path = _eventMusicPath;
+    if (path != null) {
+      final file = AssetPackCache.fileFor(path);
+      if (file != null) return DeviceFileSource(file.path);
+    }
+    return AssetSource('sounds/music_sea.ogg');
+  }
+
   /// Nhạc nền nhẹ ở bản đồ/màn đảo (âm lượng thấp, lặp vòng).
+  /// Event đang mở + có nhạc event đã tải về thì phát nhạc event.
   Future<void> startMusic() async {
     _musicWanted = true;
     if (!_enabled || !_musicEnabled) return;
@@ -275,7 +300,7 @@ class SoundService with WidgetsBindingObserver {
       await _music.setReleaseMode(ReleaseMode.loop);
       _musicVolume = musicBaseVolume;
       await _music.setVolume(_musicVolume);
-      await _music.play(AssetSource('sounds/music_sea.ogg'));
+      await _music.play(_musicSource());
     } catch (_) {
       // Bỏ qua lỗi âm thanh.
     }

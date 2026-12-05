@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../game/game_image.dart';
 import '../theme/game_theme.dart';
 
 /// Map tên icon trong skills.json/badges.json → Material Icon.
@@ -93,8 +94,9 @@ class BadgeFrame extends StatelessWidget {
             colorFilter: ColorFilter.mode(frameColor, BlendMode.modulate),
             child: Opacity(
               opacity: earned ? 1 : 0.4,
-              child: Image.asset(
-                'assets/images/ui/badge_frame.webp',
+              child: Image(
+                image:
+                    gameImageProvider('assets/images/ui/badge_frame.webp'),
                 width: size,
                 height: size,
                 fit: BoxFit.contain,

@@ -12,6 +12,7 @@ import '../providers/app_providers.dart';
 import '../services/minigame_logic.dart';
 import '../services/quest_logic.dart';
 import '../theme/game_theme.dart';
+import '../widgets/snowfall.dart';
 
 /// Màn «Sân chơi» (F6.2): danh sách 2 mini game + lượt xu còn lại hôm nay.
 class PlaygroundScreen extends ConsumerWidget {
@@ -20,6 +21,10 @@ class PlaygroundScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(progressRefreshProvider);
+    // Tuyết rơi theo event (phase event), tắt khi giảm hiệu ứng.
+    final snowfall =
+        !ref.watch(reduceEffectsProvider) &&
+            (ref.watch(eventThemeProvider).valueOrNull?.snowfall ?? false);
     return Scaffold(
       backgroundColor: const Color(0xFFB3E5FC),
       appBar: AppBar(
@@ -34,7 +39,9 @@ class PlaygroundScreen extends ConsumerWidget {
           ),
         ),
       ),
-      body: FutureBuilder<_PlaygroundData>(
+      body: Stack(
+        children: [
+          FutureBuilder<_PlaygroundData>(
         future: _load(ref),
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
@@ -105,6 +112,9 @@ class PlaygroundScreen extends ConsumerWidget {
             ),
           );
         },
+          ),
+          if (snowfall) const Positioned.fill(child: Snowfall()),
+        ],
       ),
     );
   }

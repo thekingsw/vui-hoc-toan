@@ -65,6 +65,16 @@ class SeasonEntry {
   final String sha256;
 }
 
+/// Manifest gói asset (phase event, tùy chọn — bản cũ bỏ qua):
+/// trỏ tới assets_manifest.json, cùng dạng với [MessagesEntry].
+class AssetsEntry {
+  const AssetsEntry({required this.file, this.version = 0, this.sha256 = ''});
+
+  final String file;
+  final int version;
+  final String sha256;
+}
+
 class DataManifest {
   const DataManifest({
     required this.version,
@@ -73,6 +83,7 @@ class DataManifest {
     required this.islands,
     this.messages,
     this.season,
+    this.assets,
   });
 
   /// Phiên bản chung của bộ dữ liệu (data_version, hiển thị cho phụ huynh).
@@ -92,6 +103,9 @@ class DataManifest {
 
   /// File cấu hình season mini game (tùy chọn — bản cũ bỏ qua).
   final SeasonEntry? season;
+
+  /// Manifest gói asset (phase event, tùy chọn — bản cũ bỏ qua).
+  final AssetsEntry? assets;
 }
 
 /// Đọc manifest JSON (định dạng app Soạn bài); trả về null nếu cấu trúc lạ.
@@ -152,6 +166,20 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
       );
     }
   }
+  AssetsEntry? assets;
+  final assetsRaw = json['assets'];
+  if (assetsRaw is Map) {
+    final m = Map<String, dynamic>.from(assetsRaw);
+    final file = m['file'] as String?;
+    if (file != null && file.isNotEmpty) {
+      final vRaw = m['version'];
+      assets = AssetsEntry(
+        file: file,
+        version: vRaw is num ? vRaw.toInt() : 0,
+        sha256: m['sha256'] as String? ?? '',
+      );
+    }
+  }
   return DataManifest(
     version: version,
     schemaVersion: schemaRaw is num ? schemaRaw.toInt() : 1,
@@ -159,6 +187,7 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
     islands: islands,
     messages: messages,
     season: season,
+    assets: assets,
   );
 }
 

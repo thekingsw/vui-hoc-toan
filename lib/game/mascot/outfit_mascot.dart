@@ -9,6 +9,7 @@ import '../../services/haptic_service.dart';
 import '../../theme/game_theme.dart';
 import '../../widgets/mascot.dart';
 import '../effects/confetti_burst.dart';
+import '../game_image.dart';
 import 'emote_effects.dart';
 import 'emote_logic.dart';
 import 'mascot_controller.dart';
@@ -376,8 +377,8 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
         },
         child: KeyedSubtree(
           key: ValueKey(asset),
-          child: Image.asset(
-            asset,
+          child: Image(
+            image: gameImageProvider(asset),
             width: size * 1.3,
             height: size * 1.3,
             fit: BoxFit.contain,

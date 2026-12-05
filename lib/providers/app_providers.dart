@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/data_loader.dart';
 import '../data/island_catalog.dart';
@@ -5,6 +7,7 @@ import '../game/mascot/mascot_controller.dart';
 import '../game/mascot/outfits.dart';
 import '../game/island/island_build_logic.dart';
 import '../game/map/companion_logic.dart';
+import '../game/minigame/event_logic.dart';
 import '../game/map/map_theme_logic.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
@@ -92,6 +95,20 @@ final soundServiceProvider = Provider<SoundService>((ref) {
   final service = SoundService();
   ref.onDispose(service.dispose);
   return service;
+});
+
+/// Theme giao diện event đang áp dụng (phase event): đọc season_json
+/// đã tải từ Soạn bài, event đóng/thiếu cấu hình → theme rỗng.
+final eventThemeProvider = FutureProvider<EventTheme>((ref) async {
+  final db = ref.read(databaseProvider);
+  final raw = await db.seasonJson();
+  if (raw == null) return const EventTheme();
+  try {
+    final config = parseEventConfig(jsonDecode(raw));
+    return activeEventTheme(config, todayString(DateTime.now()));
+  } catch (_) {
+    return const EventTheme();
+  }
 });
 
 /// Bật/tắt âm thanh (đồng bộ với bảng settings).

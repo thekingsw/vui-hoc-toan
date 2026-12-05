@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/app_providers.dart';
+import '../services/asset_logic.dart';
+import '../services/asset_pack_service.dart';
 import '../services/data_update_service.dart';
 import '../services/profile_logic.dart';
+import '../widgets/asset_download_view.dart';
 import '../widgets/mascot.dart';
 import 'create_profile_screen.dart';
 import 'home_screen.dart';
@@ -18,6 +21,11 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
   String? _error;
+
+  /// Đang ở màn tải gói asset (phase event).
+  bool _downloadingAssets = false;
+  AssetDownloadProgress? _assetProgress;
+  String? _assetError;
 
   @override
   void initState() {
@@ -59,6 +67,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         ref.read(dayStartInfoProvider.notifier).state =
             await ref.read(questServiceProvider).ensureToday();
       }
+      // Phase event: gói asset (ảnh + nhạc) tải về máy trước khi
+      // vào bản đồ. Đã có gói dùng được + server không có bản mới
+      // thì qua thẳng; chưa có gói mà tải lỗi thì ở lại màn tải.
+      final assetService = AssetPackService(db);
+      final localReady = await assetService.localReady();
+      final localVersion = await db.assetPackVersion();
+      final remote = await assetService.fetchRemoteManifest();
+      if (assetDownloadNeeded(
+        localReady: localReady,
+        localVersion: localVersion,
+        remoteVersion: remote?.version,
+      )) {
+        final ok = await _downloadAssets(assetService);
+        if (!ok) return; // ở lại màn tải, chờ bấm Thử lại
+      } else {
+        await AssetPackCache.refresh(await assetService.packRoot());
+      }
       await ref.read(islandsProvider.future);
       // Kiểm tra bài học mới ở nền, không chặn vào app. Có bản mới thì
       // nạp lại dữ liệu và báo ở màn hình chính. Chỉ tải đảo thuộc
@@ -93,8 +118,48 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     }
   }
 
+  /// Chạy tải gói asset, cập nhật tiến trình lên màn hình. Trả true
+  /// khi gói dùng được (mới tải xong hoặc gói cũ vẫn tốt).
+  Future<bool> _downloadAssets(AssetPackService service) async {
+    setState(() {
+      _downloadingAssets = true;
+      _assetProgress = null;
+      _assetError = null;
+    });
+    final result = await service.ensureAssets(onProgress: (p) {
+      if (mounted) setState(() => _assetProgress = p);
+    });
+    if (!mounted) return result.ready;
+    if (result.ready) {
+      setState(() => _downloadingAssets = false);
+      return true;
+    }
+    setState(() {
+      _assetError = result.errors.isEmpty
+          ? 'Chưa tải xong hình ảnh. Kiểm tra mạng rồi thử lại nhé!'
+          : result.errors.first;
+    });
+    return false;
+  }
+
+  Future<void> _retryAssets() async {
+    final db = ref.read(databaseProvider);
+    final ok = await _downloadAssets(AssetPackService(db));
+    if (ok && mounted) _init();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_downloadingAssets) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFFFF8E1),
+        body: AssetDownloadView(
+          progress: _assetProgress,
+          errorText: _assetError,
+          onRetry: _assetError == null ? null : _retryAssets,
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: const Color(0xFFFFF8E1),
       body: Center(

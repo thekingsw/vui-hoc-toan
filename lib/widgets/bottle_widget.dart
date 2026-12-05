@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../game/game_image.dart';
 import '../theme/game_theme.dart';
 
 /// Chai thư trên bản đồ (DESIGN F3.2). Thuần hiển thị:
@@ -88,8 +89,9 @@ class _BottleWidgetState extends State<BottleWidget>
                       ),
                     Opacity(
                       opacity: widget.hasUnopened ? 1 : 0.5,
-                      child: Image.asset(
-                        'assets/images/ui/bottle.webp',
+                      child: Image(
+                        image: gameImageProvider(
+                            'assets/images/ui/bottle.webp'),
                         width: 64,
                         fit: BoxFit.contain,
                       ),

@@ -46,6 +46,9 @@ import 'package:toan_lop_5/widgets/letter_dialog.dart';
 import 'package:toan_lop_5/game/effects/session_progress.dart';
 import 'package:toan_lop_5/services/quest_logic.dart';
 import 'package:toan_lop_5/game/game_image.dart';
+import 'package:toan_lop_5/services/asset_pack_service.dart';
+import 'package:toan_lop_5/widgets/asset_download_view.dart';
+import 'package:toan_lop_5/widgets/snowfall.dart';
 import 'package:toan_lop_5/widgets/streak_progress_sheet.dart';
 
 const _sizes = <String, Size>{
@@ -1059,6 +1062,37 @@ void main() {
       );
     }
   });
+
+  // Phase event: màn tải gói asset (đang tải + có lỗi/thử lại).
+  layoutCases(
+    'AssetDownloadView đang tải',
+    () => const AssetDownloadView(
+      progress: AssetDownloadProgress(
+        downloadedBytes: 5242880,
+        totalBytes: 12912189,
+        doneFiles: 90,
+        totalFiles: 222,
+      ),
+    ),
+  );
+  layoutCases(
+    'AssetDownloadView lỗi',
+    () => AssetDownloadView(
+      progress: const AssetDownloadProgress(
+        downloadedBytes: 0,
+        totalBytes: 12912189,
+        doneFiles: 0,
+        totalFiles: 222,
+      ),
+      errorText: 'Chưa tải xong hình ảnh. Kiểm tra mạng rồi thử lại nhé!',
+      onRetry: _noop,
+    ),
+  );
+  // Tuyết rơi phủ toàn màn (không chặn chạm, không tràn).
+  layoutCases(
+    'Snowfall',
+    () => const Stack(children: [Positioned.fill(child: Snowfall())]),
+  );
 }
 
 void _noop() {}

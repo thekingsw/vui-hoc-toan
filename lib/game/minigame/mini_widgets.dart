@@ -12,6 +12,25 @@ import '../mascot/emote_effects.dart';
 /// Widget thuần cho F6 mini game (Sân chơi, Câu cá số, Đại bác, kết quả).
 /// Tách riêng để test tràn layout ở nhiều cỡ màn (luật F0).
 
+/// Nền gradient biển thường của Câu cá/Đại bác (khi không có nền
+/// event, hoặc ảnh nền event chưa tải về).
+class SeaGradientBackground extends StatelessWidget {
+  const SeaGradientBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [GameColors.seaLight, GameColors.seaDeep],
+        ),
+      ),
+    );
+  }
+}
+
 /// Thanh thời gian mảnh 6 dp (DESIGN F6.4): chạy từ seaLight sang accent
 /// khi tính giờ bật. [fraction] = phần thời gian CÒN LẠI (1 -> 0).
 class MiniTimerBar extends StatelessWidget {
