@@ -109,6 +109,76 @@ void main() {
       }
     });
 
+    test('withVariant (Luyện tập): câu có calc đổi số liệu, giữ id gốc', () {
+      final q = _q(
+        type: QuestionType.fillNumber,
+        prompt: 'Một sợi dây dài 4 m, cắt đi 150 cm. Phần còn lại dài bao nhiêu cm?',
+        answer: '250',
+        calc: '4*100-150',
+      );
+      Question? v;
+      for (var seed = 1; seed <= 20; seed++) {
+        final r = withVariant(q, random: Random(seed));
+        if (!identical(r, q)) {
+          v = r;
+          break;
+        }
+      }
+      expect(v, isNotNull, reason: 'phải sinh được biến thể với ít nhất 1 seed');
+      expect(v!.id, q.id);
+      expect(v.prompt, isNot(q.prompt));
+      expect(v.answerText, isNot(q.answerText));
+      final got = evalCalc(v.calc!)!;
+      expect(numbersEqual(v.answerText!, '${got.num}'), isTrue);
+    });
+
+    test('withVariant: câu không có calc giữ nguyên câu gốc', () {
+      final q = Question(
+        id: 'x_003',
+        lessonId: 'x',
+        type: QuestionType.trueFalse,
+        difficulty: 1,
+        prompt: 'Số 5 là số lẻ. Đúng hay sai?',
+        answerRaw: 'Đúng',
+      );
+      final r = withVariant(q, random: Random(7));
+      expect(identical(r, q), isTrue);
+    });
+
+    test('withVariants: giữ thứ tự + id, câu không calc không đổi', () {
+      final withCalc = _q(
+        type: QuestionType.mcq,
+        prompt: '3 km² bằng bao nhiêu m²?',
+        answer: '3000000',
+        calc: '3*1000000',
+        options: ['300000', '3000000', '30000', '30000000'],
+      );
+      final noCalc = Question(
+        id: 'x_004',
+        lessonId: 'x',
+        type: QuestionType.fillNumber,
+        difficulty: 1,
+        prompt: '2 + 3 bằng bao nhiêu?',
+        answerRaw: '5',
+      );
+      List<Question>? out;
+      for (var seed = 1; seed <= 20; seed++) {
+        final r = withVariants([withCalc, noCalc], random: Random(seed));
+        if (!identical(r[0], withCalc)) {
+          out = r;
+          break;
+        }
+      }
+      expect(out, isNotNull);
+      expect(out!.length, 2);
+      expect(out[0].id, withCalc.id);
+      expect(out[0].prompt, isNot(withCalc.prompt));
+      expect(out[0].options, contains(out[0].answerText));
+      expect(checkAnswer(out[0], out[0].answerText!), isTrue);
+      expect(identical(out[1], noCalc), isTrue);
+      expect(out[1].id, 'x_004');
+    });
+
     test('số thập phân: giữ số chữ số thập phân', () {
       final q = _q(
         type: QuestionType.fillNumber,

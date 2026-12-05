@@ -12,6 +12,7 @@ import '../services/haptic_service.dart';
 import '../services/practice_flow_logic.dart';
 import '../services/quest_logic.dart';
 import '../services/scoring.dart';
+import '../services/variant_generator.dart';
 import 'result_screen.dart';
 
 /// Luyện tập theo bài học: 10 câu từ kho 20 câu của bài
@@ -83,10 +84,15 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     setState(() {
       // Chọn câu như cũ, chỉ sắp xếp lại theo nhịp: 2 câu đầu dễ
       // nhất, giữa khó dần, câu cuối vừa sức (đợt A+B).
-      _questions = arrangePracticeOrder(
-        selectPracticeQuestions(pool, answered, wrong),
-        answeredIds: answered,
-        wrongIds: wrong,
+      // Sau đó áp biến thể số liệu: mỗi lần luyện, câu có calc được
+      // đổi số + tính lại đáp án để tránh thuộc đề; câu biến thể giữ
+      // nguyên id gốc nên log/tiến độ vẫn ghi theo câu gốc.
+      _questions = withVariants(
+        arrangePracticeOrder(
+          selectPracticeQuestions(pool, answered, wrong),
+          answeredIds: answered,
+          wrongIds: wrong,
+        ),
       );
       _loading = false;
     });

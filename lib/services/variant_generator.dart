@@ -412,6 +412,26 @@ Question? makeVariant(Question q, {Random? random}) {
   return variant;
 }
 
+/// Thử tối đa [tries] lần sinh biến thể cho [q]; không sinh được thì
+/// trả nguyên câu gốc. Dùng cho Luyện tập và Hộp ôn để mỗi lần làm
+/// bài số liệu thay đổi, tránh thuộc đề. Câu biến thể giữ nguyên id
+/// của câu gốc (makeVariant đã đảm bảo) nên logAnswer / skill_stats /
+/// hộp ôn vẫn ghi theo id gốc.
+Question withVariant(Question q, {Random? random, int tries = 3}) {
+  final rnd = random ?? Random();
+  for (var i = 0; i < tries; i++) {
+    final v = makeVariant(q, random: rnd);
+    if (v != null) return v;
+  }
+  return q;
+}
+
+/// Áp biến thể cho cả danh sách câu (giữ nguyên thứ tự và id).
+List<Question> withVariants(List<Question> questions, {Random? random}) {
+  final rnd = random ?? Random();
+  return [for (final q in questions) withVariant(q, random: rnd)];
+}
+
 String _typeName(QuestionType t) {
   switch (t) {
     case QuestionType.mcq:
