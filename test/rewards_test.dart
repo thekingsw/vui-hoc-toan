@@ -1,31 +1,37 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toan_lop_5/game/boss/boss_logic.dart';
 import 'package:toan_lop_5/game/shop/rewards.dart';
 import 'package:toan_lop_5/game/shop/shop_items.dart';
 
 void main() {
-  group('xu theo sao Thử thách', () {
-    test('tích lũy 30/60/100', () {
-      expect(cumulativeStarCoins(0), 0);
-      expect(cumulativeStarCoins(1), 30);
-      expect(cumulativeStarCoins(2), 60);
-      expect(cumulativeStarCoins(3), 100);
+  group('xu boss theo máu đã đánh', () {
+    test('chưa đánh được 5 máu thì không có khoản nào', () {
+      expect(bossHpClaims('dao1', 0, 10), isEmpty);
+      expect(bossHpClaims('dao1', 4, 10), isEmpty);
     });
 
-    test('chỉ trả phần chênh khi lên mức', () {
-      expect(starCoinReward(1, 0), 30);
-      expect(starCoinReward(2, 1), 30);
-      expect(starCoinReward(3, 2), 40);
-      expect(starCoinReward(3, 0), 100);
-      expect(starCoinReward(1, 2), 0);
-      expect(starCoinReward(0, 0), 0);
-    });
-
-    test('khóa nhận theo từng mức, tổng bằng phần chênh', () {
-      final claims = bossStarClaims('dao1', 3);
+    test('khóa giữ nguyên định dạng cũ, xu từng mốc 30/30/40', () {
+      final claims = bossHpClaims('dao1', 10, 10);
       expect(claims.map((c) => c.$1),
           ['boss:dao1:star1', 'boss:dao1:star2', 'boss:dao1:star3']);
+      expect(claims.map((c) => c.$2), [30, 30, 40]);
       expect(claims.fold(0, (sum, c) => sum + c.$2), 100);
-      expect(bossStarClaims('dao1', 0), isEmpty);
+    });
+
+    test('tổng khoản khớp bossRewardFor ở mọi biên', () {
+      for (final hits in [0, 4, 5, 6, 7, 9, 10]) {
+        final claims = bossHpClaims('dao1', hits, 10);
+        expect(claims.fold(0, (sum, c) => sum + c.$2),
+            bossRewardFor(hits, 10),
+            reason: 'hits=$hits');
+      }
+    });
+
+    test('đánh được 5 máu chỉ có mốc 1, 7 máu có mốc 1+2', () {
+      expect(bossHpClaims('dao1', 5, 10).map((c) => c.$1),
+          ['boss:dao1:star1']);
+      expect(bossHpClaims('dao1', 7, 10).map((c) => c.$1),
+          ['boss:dao1:star1', 'boss:dao1:star2']);
     });
   });
 

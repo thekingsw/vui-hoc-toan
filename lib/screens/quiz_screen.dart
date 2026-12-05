@@ -179,8 +179,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final prevBest = progressBefore[widget.island.islandId]?.bestStars ?? 0;
     final firstCompletion = prevBest == 0 && stars >= 1;
     await db.saveBestStars(widget.island.islandId, stars);
-    // Xu theo mức sao (mỗi mức nhận 1 lần, trả phần chênh).
-    for (final (key, amount) in bossStarClaims(widget.island.islandId, stars)) {
+    // Xu theo máu đã đánh (mỗi mốc máu nhận 1 lần, trả phần chênh).
+    for (final (key, amount)
+        in bossHpClaims(widget.island.islandId, correct, questions.length)) {
       if (await db.claimReward(key, amount)) _coinsEarned += amount;
     }
     if (firstCompletion) {

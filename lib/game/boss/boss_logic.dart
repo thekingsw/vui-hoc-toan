@@ -37,6 +37,50 @@ List<int> starMarkers(int total) {
 /// vạch sao trên thanh máu. Khớp `starsFor`.
 int starsReached(int hits, int total) => starsFor(hits, total: total);
 
+/// Các mốc máu còn lại có rương thưởng trên thanh máu: còn nửa máu,
+/// còn 3/10 máu, hạ gục (0). Với total = 10 → [5, 3, 0].
+/// total không hợp lệ trả danh sách rỗng.
+List<int> bossRewardRemainingMarks(int total) {
+  if (total <= 0) return const [];
+  return [total ~/ 2, (total * 3) ~/ 10, 0];
+}
+
+/// Tổng xu tích lũy của từng mốc rương (theo thứ tự
+/// [bossRewardRemainingMarks]): mốc 1 = 30, mốc 2 = 60, mốc 3 = 100.
+/// Đánh lại boss chỉ nhận phần chênh — tổng trọn đời mỗi đảo ≤ 100.
+const List<int> bossRewardTierCoins = [30, 60, 100];
+
+/// Trạng thái đạt của từng mốc rương ứng với [hits] cú trúng:
+/// mốc đạt khi máu còn lại đã xuống tới (≤) mốc đó.
+List<bool> bossRewardReached(int hits, int total) {
+  final marks = bossRewardRemainingMarks(total);
+  if (marks.isEmpty) return const [];
+  final remaining = hpSegmentsLeft(hits, total);
+  return [for (final mark in marks) remaining <= mark];
+}
+
+/// Tổng xu boss tích lũy theo máu đã đánh ([hits] câu đúng):
+/// chạm mốc còn nửa máu → 30, còn 3/10 → 60, hạ gục → 100,
+/// chưa chạm mốc nào → 0. Với total = 10: 5 trúng → 30, 7 → 60,
+/// 10 → 100.
+int bossRewardFor(int hits, int total) {
+  final reached = bossRewardReached(hits, total);
+  var coins = 0;
+  for (var i = 0; i < reached.length; i++) {
+    if (reached[i]) coins = bossRewardTierCoins[i];
+  }
+  return coins;
+}
+
+/// Chỉ số khúc máu (0 = trái nhất) mà rương của mốc [remainingMark]
+/// đứng phía trên: khúc phải nhất còn máu khi vừa chạm mốc;
+/// mốc hạ gục (0) đứng trên khúc trái nhất.
+int bossChestSegmentIndex(int remainingMark, int total) {
+  if (total <= 0) return 0;
+  final idx = remainingMark > 0 ? remainingMark - 1 : 0;
+  return idx.clamp(0, total - 1);
+}
+
 /// Boss vào pha 2 khi máu còn ≤ một nửa (với total = 10: còn ≤ 5
 /// khúc). Chưa trúng đòn nào thì chưa phải pha 2.
 bool isPhase2(int hits, int total) {

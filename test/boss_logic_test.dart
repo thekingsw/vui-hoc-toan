@@ -58,6 +58,63 @@ void main() {
     });
   });
 
+  group('rương mốc máu boss', () {
+    test('mốc máu còn lại total 10 là [5, 3, 0]', () {
+      expect(bossRewardRemainingMarks(10), [5, 3, 0]);
+      expect(bossRewardRemainingMarks(0), isEmpty);
+      expect(bossRewardRemainingMarks(-1), isEmpty);
+    });
+
+    test('xu tích lũy theo máu đã đánh: 5→30, 7→60, 10→100', () {
+      expect(bossRewardFor(0, 10), 0);
+      expect(bossRewardFor(4, 10), 0); // còn 6 máu, chưa chạm mốc
+      expect(bossRewardFor(5, 10), 30); // còn 5 máu
+      expect(bossRewardFor(6, 10), 30);
+      expect(bossRewardFor(7, 10), 60); // còn 3 máu
+      expect(bossRewardFor(9, 10), 60);
+      expect(bossRewardFor(10, 10), 100); // hạ gục
+      expect(bossRewardFor(15, 10), 100); // kẹp dữ liệu lạ
+      expect(bossRewardFor(5, 0), 0);
+    });
+
+    test('trạng thái đạt từng mốc', () {
+      expect(bossRewardReached(0, 10), [false, false, false]);
+      expect(bossRewardReached(4, 10), [false, false, false]);
+      expect(bossRewardReached(5, 10), [true, false, false]);
+      expect(bossRewardReached(6, 10), [true, false, false]);
+      expect(bossRewardReached(7, 10), [true, true, false]);
+      expect(bossRewardReached(9, 10), [true, true, false]);
+      expect(bossRewardReached(10, 10), [true, true, true]);
+      expect(bossRewardReached(5, 0), isEmpty);
+    });
+
+    test('xu từng mốc tích lũy 30/60/100 khớp bossRewardFor', () {
+      expect(bossRewardTierCoins, [30, 60, 100]);
+      // Phần chênh từng mốc: 30 + 30 + 40 = 100.
+      expect(bossRewardTierCoins[0], 30);
+      expect(bossRewardTierCoins[1] - bossRewardTierCoins[0], 30);
+      expect(bossRewardTierCoins[2] - bossRewardTierCoins[1], 40);
+    });
+
+    test('rương đứng trên khúc phải nhất còn máu của mốc', () {
+      // Mốc còn 5 → khúc 4, còn 3 → khúc 2, hạ gục → khúc 0.
+      expect(bossChestSegmentIndex(5, 10), 4);
+      expect(bossChestSegmentIndex(3, 10), 2);
+      expect(bossChestSegmentIndex(0, 10), 0);
+      expect(bossChestSegmentIndex(99, 10), 9); // kẹp trong thanh
+      expect(bossChestSegmentIndex(5, 0), 0);
+    });
+
+    test('mốc theo tỉ lệ với total khác', () {
+      // total 20: còn [10, 6, 0] → 10 trúng = 30, 14 = 60, 20 = 100.
+      expect(bossRewardRemainingMarks(20), [10, 6, 0]);
+      expect(bossRewardFor(9, 20), 0);
+      expect(bossRewardFor(10, 20), 30);
+      expect(bossRewardFor(14, 20), 60);
+      expect(bossRewardFor(20, 20), 100);
+    });
+  });
+
   group('bossPraiseFor', () {
     test('lời linh vật theo DESIGN F5.4', () {
       expect(bossPraiseFor(6), 'Con hạ được nó rồi!');

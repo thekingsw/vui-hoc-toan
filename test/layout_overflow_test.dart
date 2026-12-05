@@ -337,6 +337,25 @@ void main() {
     ),
   );
 
+  // Sân boss có hàng rương mốc máu: 7 trúng = 2 rương mở + 1 rương
+  // đóng, kèm chữ «Boss nổi giận!» của pha 2.
+  layoutCases(
+    'BossArena rương mốc máu',
+    () => const Align(
+      alignment: Alignment.topCenter,
+      child: BossArena(
+        hits: 7,
+        total: 10,
+        bossId: 'octopus',
+        bossName: 'Bạch Tuộc Tám Chiêu',
+        hue: 40,
+        combo: 2,
+        lastCorrect: true,
+        answerSeq: 7,
+      ),
+    ),
+  );
+
   // Sân boss dạng mini 56 dp khi bàn phím mở (F5).
   layoutCases(
     'BossArena mini',

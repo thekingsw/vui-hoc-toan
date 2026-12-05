@@ -1,26 +1,13 @@
 // Luật nhận xu (SPEC giao diện mục 8) — cố định, không ngẫu nhiên.
 // Mọi khoản đều nhận qua reward_log theo khóa để chống nhận lặp.
 
+import '../boss/boss_logic.dart';
+
 /// Trả lời đúng một câu lần đầu tiên (mỗi câu chỉ nhận một lần).
 const int coinFirstCorrect = 3;
 
 /// Xong một lượt Luyện tập.
 const int coinPracticeDone = 10;
-
-/// Tổng xu tích lũy theo mức sao Thử thách: 1 sao = 30, 2 sao = 60,
-/// 3 sao = 100. Đạt mức mới chỉ trả phần chênh.
-int cumulativeStarCoins(int stars) => switch (stars) {
-      >= 3 => 100,
-      2 => 60,
-      1 => 30,
-      _ => 0,
-    };
-
-/// Xu nhận thêm khi đi từ [prevBest] lên [newStars] sao.
-int starCoinReward(int newStars, int prevBest) {
-  final diff = cumulativeStarCoins(newStars) - cumulativeStarCoins(prevBest);
-  return diff < 0 ? 0 : diff;
-}
 
 String questionRewardKey(String questionId) => 'q:$questionId';
 
@@ -62,19 +49,27 @@ bool canClaimPracticeCoin({
   return correct * 10 >= total * 6;
 }
 
-String bossStarRewardKey(String islandId, int starLevel) =>
-    'boss:$islandId:star$starLevel';
+/// Khóa nhận xu boss theo mốc máu (tier 1..3 ứng với các mốc còn
+/// nửa máu / còn 3/10 / hạ gục — xem boss_logic). Giữ nguyên định
+/// dạng khóa cũ `boss:<đảo>:star<tier>` của cơ chế xu theo sao để
+/// hồ sơ đã nhận xu boss trước đây không nhận trùng: tổng trọn đời
+/// mỗi đảo vẫn tối đa 100 xu.
+String bossHpRewardKey(String islandId, int tier) =>
+    'boss:$islandId:star$tier';
 
-/// Các khoản (khóa, xu) cần nhận khi Thử thách đạt [newStars] sao:
-/// mỗi mức sao là một khóa riêng, xu của mức đó = phần chênh tích lũy
-/// (star1: 30, star2: 30, star3: 40). Nhận qua reward_log nên mức đã
-/// nhận rồi sẽ tự bỏ qua — tổng nhận đúng bằng phần chênh.
-List<(String, int)> bossStarClaims(String islandId, int newStars) {
+/// Các khoản (khóa, xu) cần nhận khi Thử thách đánh được [hits] máu
+/// trên tổng [total]: mỗi mốc máu là một khóa riêng, xu của mốc =
+/// phần chênh tích lũy (mốc 1: 30, mốc 2: 30, mốc 3: 40). Nhận qua
+/// reward_log nên mốc đã nhận rồi sẽ tự bỏ qua — tổng nhận đúng
+/// bằng phần chênh so với lần đánh tốt nhất trước đó.
+List<(String, int)> bossHpClaims(String islandId, int hits, int total) {
   final claims = <(String, int)>[];
-  for (var level = 1; level <= newStars && level <= 3; level++) {
-    final amount =
-        cumulativeStarCoins(level) - cumulativeStarCoins(level - 1);
-    claims.add((bossStarRewardKey(islandId, level), amount));
+  final reached = bossRewardReached(hits, total);
+  for (var tier = 1; tier <= reached.length; tier++) {
+    if (!reached[tier - 1]) break;
+    final amount = bossRewardTierCoins[tier - 1] -
+        (tier > 1 ? bossRewardTierCoins[tier - 2] : 0);
+    claims.add((bossHpRewardKey(islandId, tier), amount));
   }
   return claims;
 }

@@ -11,7 +11,9 @@ enum BossFinish { none, defeated, escaped }
 
 /// Sân boss ở đầu màn Thử thách (F5 — SPEC + DESIGN mục F5):
 /// boss nhấp nhô, trúng đòn nháy trắng + shake + «-1» bay lên,
-/// thanh máu 10 khúc với vạch sao ở mốc 6/8/9 trúng.
+/// thanh máu 10 khúc với vạch sao ở mốc 6/8/9 trúng và 3 rương
+/// thưởng phía trên thanh máu ở các mốc còn nửa máu / còn 3/10 /
+/// hạ gục (xu boss tính theo máu đã đánh — xem boss_logic).
 /// Màn cha truyền [hits] (số câu đúng), [combo], [lastCorrect] và
 /// [answerSeq] (tăng sau mỗi câu trả lời) để chạy hoạt hình;
 /// [finished] để chạy cảnh gục / chạy thoát cuối lượt.
@@ -156,8 +158,9 @@ class _BossArenaState extends State<BossArena>
   Widget build(BuildContext context) {
     if (widget.mini) return _buildMini(context);
     final screenH = MediaQuery.of(context).size.height;
-    final arenaH = (screenH * 0.22).clamp(124.0, 168.0);
-    final bossSize = math.min(112.0, arenaH - 58);
+    // Chiều cao sân gồm hàng rương mốc máu phía trên thanh máu.
+    final arenaH = (screenH * 0.26).clamp(148.0, 196.0);
+    final bossSize = math.min(112.0, arenaH - 96);
     return Container(
       height: arenaH,
       decoration: BoxDecoration(
@@ -224,7 +227,7 @@ class _BossArenaState extends State<BossArena>
             const Positioned(
               left: 12,
               right: 12,
-              bottom: 34,
+              bottom: 72,
               child: Text(
                 'Boss nổi giận!',
                 textAlign: TextAlign.center,
@@ -246,7 +249,7 @@ class _BossArenaState extends State<BossArena>
             Positioned(
               left: 12,
               right: 12,
-              bottom: 34,
+              bottom: 72,
               child: Text(
                 '${widget.bossName} chạy mất rồi! Mình luyện thêm rồi bắt nó nhé!',
                 textAlign: TextAlign.center,
@@ -269,7 +272,7 @@ class _BossArenaState extends State<BossArena>
             Positioned(
               left: 12,
               right: 12,
-              bottom: 34,
+              bottom: 72,
               child: Text(
                 bossPraiseFor(widget.hits)!,
                 textAlign: TextAlign.center,
@@ -325,7 +328,8 @@ class _BossArenaState extends State<BossArena>
   }
 
   /// Thanh máu: [total] khúc bo 6 dp cao 14 dp màu accent; khúc đã
-  /// trúng là khoảng rỗng viền mờ. Dưới mốc sao có icon sao 16 dp.
+  /// trúng là khoảng rỗng viền mờ. Phía trên thanh máu là hàng rương
+  /// mốc máu (dạng đầy đủ), dưới mốc sao có icon sao 16 dp.
   Widget _hpBar({bool mini = false}) {
     final total = widget.total <= 0 ? 1 : widget.total;
     final markers = starMarkers(widget.total);
@@ -336,6 +340,7 @@ class _BossArenaState extends State<BossArena>
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (!mini) _chestRow(total),
             Row(
               children: [
                 for (var i = 0; i < total; i++) ...[
@@ -363,6 +368,62 @@ class _BossArenaState extends State<BossArena>
           ],
         );
       },
+    );
+  }
+
+  /// Hàng rương thưởng phía trên thanh máu, căn theo đúng lưới khúc
+  /// máu (Expanded + khe 3 dp) để rương luôn đứng trên khúc của mốc:
+  /// còn nửa máu, còn 3/10, hạ gục. Chưa đạt: rương đóng mờ; đạt:
+  /// rương mở sáng. Dạng mini (bàn phím mở) không hiện hàng này.
+  Widget _chestRow(int total) {
+    final marks = bossRewardRemainingMarks(widget.total);
+    final reached = bossRewardReached(widget.hits, widget.total);
+    final chestAt = <int, bool>{};
+    for (var i = 0; i < marks.length; i++) {
+      chestAt[bossChestSegmentIndex(marks[i], total)] = reached[i];
+    }
+    return Row(
+      children: [
+        for (var i = 0; i < total; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          Expanded(
+            child: SizedBox(
+              height: 30,
+              child: chestAt.containsKey(i)
+                  ? Center(child: _chestMark(i, chestAt[i]!))
+                  : null,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _chestMark(int segmentIndex, bool reached) {
+    return AnimatedScale(
+      // Nảy 120 ms khi vừa đạt mốc (đổi key theo trạng thái đạt);
+      // giảm hiệu ứng thì đổi trạng thái tức thì, không nảy.
+      key: ValueKey('boss-chest-$segmentIndex-$reached'),
+      scale: reached ? 1.0 : 0.85,
+      duration: widget.reduceEffects
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
+      curve: Curves.easeOutBack,
+      child: Opacity(
+        opacity: reached ? 1.0 : 0.55,
+        child: GameImage(
+          assetPath: reached
+              ? 'assets/images/ui/chest_open.webp'
+              : 'assets/images/ui/chest_closed.webp',
+          width: 27,
+          height: 27,
+          fallback: Icon(
+            reached ? Icons.card_giftcard : Icons.card_giftcard_outlined,
+            size: 24,
+            color: GameColors.sand,
+          ),
+        ),
+      ),
     );
   }
 
