@@ -11,6 +11,7 @@ import '../game/map/map_theme_painter.dart';
 import '../game/mascot/outfit_mascot.dart';
 import '../game/scene/island_layout_logic.dart';
 import '../game/scene/mascot_walk_logic.dart';
+import '../game/scene/node_done_badge.dart';
 import '../game/scene/node_state.dart';
 import '../game/scene/scene_config.dart';
 import '../models/question.dart';
@@ -323,6 +324,8 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                           viewedIds: viewed,
                           suggestedIndex: suggested,
                         ),
+                        practiced: done.contains(lessons[i].lessonId),
+                        viewed: viewed.contains(lessons[i].lessonId),
                         mascotHere:
                             mascotLessonId == lessons[i].lessonId,
                         mascotPoint: mascotPoint,
@@ -430,6 +433,8 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     required Offset point,
     required SceneNodeSpot spot,
     required NodeDisplayState state,
+    required bool practiced,
+    required bool viewed,
     required bool mascotHere,
     required Offset mascotPoint,
     required Size sceneSize,
@@ -444,6 +449,22 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
       height: nodeSize,
       fallback: _NodeBadge(number: index + 1, state: state),
     );
+    // Dấu hiệu đã học ở góc node: sao vàng khi đã xong ít nhất 1
+    // lượt Luyện tập; tick xanh khi đã xem thẻ học mà chưa luyện.
+    // Bài chưa học không có dấu hiệu.
+    if (practiced || viewed) {
+      badge = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          badge,
+          Positioned(
+            right: -4,
+            top: -4,
+            child: NodeDoneBadge(practiced: practiced),
+          ),
+        ],
+      );
+    }
     if (state == NodeDisplayState.suggested && !reduceEffects) {
       badge = AnimatedBuilder(
         animation: _pulse,

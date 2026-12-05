@@ -15,6 +15,7 @@ class EventTheme {
     this.cannonBg,
     this.cardDecor,
     this.cardBorderColor,
+    this.reindeer,
   });
 
   /// Tên file nhạc nền event trong gói asset, vd
@@ -37,13 +38,17 @@ class EventTheme {
   /// màu viền thường.
   final int? cardBorderColor;
 
+  /// Ảnh xe tuần lộc bay qua bản đồ theo chu kỳ; null = không bay.
+  final String? reindeer;
+
   bool get isEmpty =>
       music == null &&
       !snowfall &&
       fishingBg == null &&
       cannonBg == null &&
       cardDecor == null &&
-      cardBorderColor == null;
+      cardBorderColor == null &&
+      reindeer == null;
 }
 
 /// Cấu hình event = season + theme giao diện.
@@ -85,6 +90,7 @@ EventTheme parseEventTheme(dynamic json) {
     cannonBg: _strOrNull(m['cannon_bg']),
     cardDecor: _strOrNull(m['card_decor']),
     cardBorderColor: _colorOrNull(m['card_border_color']),
+    reindeer: _strOrNull(m['reindeer']),
   );
 }
 

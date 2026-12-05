@@ -37,6 +37,7 @@ import '../widgets/map_trial_bar.dart';
 import '../widgets/more_menu.dart';
 import '../widgets/profile_switch_sheet.dart';
 import '../widgets/quest_sheet.dart';
+import '../widgets/reindeer_flyby.dart';
 import '../widgets/snowfall.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/star_row.dart';
@@ -790,6 +791,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 (ref.watch(eventThemeProvider).valueOrNull?.snowfall ??
                     false))
               const Positioned.fill(child: Snowfall()),
+            // Xe tuần lộc bay qua đảo theo event: chu kỳ 25–35 giây,
+            // không chặn chạm; giảm hiệu ứng thì tắt.
+            if (!reduceEffects &&
+                ref.watch(eventThemeProvider).valueOrNull?.reindeer !=
+                    null)
+              Positioned.fill(
+                child: ReindeerFlyby(
+                  assetPath:
+                      ref.watch(eventThemeProvider).valueOrNull!.reindeer!,
+                ),
+              ),
             // Thanh xem thử: chạm để thoát, về món đang dùng thật.
             if (trialLabel != null)
               Positioned(

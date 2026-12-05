@@ -4,11 +4,15 @@ import '../data/island_catalog.dart';
 import '../providers/app_providers.dart';
 import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
+import '../services/database_service.dart';
+import '../services/quest_logic.dart';
+import '../services/quest_service.dart';
 import '../services/profile_logic.dart';
 import '../services/review_logic.dart';
 import '../services/skill_logic.dart';
 import '../theme/game_theme.dart';
 import '../widgets/profile_form.dart';
+import '../widgets/profile_picker.dart';
 import 'create_profile_screen.dart';
 import 'emote_test_screen.dart';
 import 'sound_test_screen.dart';
@@ -32,7 +36,13 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
   String? _error;
   int? _dataVersion;
   bool _checkingData = false;
-  int? _coins;
+
+  /// Bé đang được chọn để xem thống kê trong góc phụ huynh.
+  /// null = bé đang chơi. Chọn bé ở đây KHÔNG đổi hồ sơ đang
+  /// chơi của app; setting toàn cục (âm thanh, nhạc, rung, giảm
+  /// hiệu ứng, bỏ qua câu hỏi, tính giờ mini game, PIN) dùng
+  /// chung cho mọi bé.
+  int? _viewProfileId;
 
   @override
   void initState() {
@@ -40,20 +50,19 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
     currentDataVersion().then((v) {
       if (mounted) setState(() => _dataVersion = v);
     });
-    ref.read(databaseProvider).coins().then((c) {
-      if (mounted) setState(() => _coins = c);
-    });
   }
 
-  Future<void> _grantCoins(int amount) async {
+  Future<void> _grantCoins(int amount, int profileId, String name) async {
     final db = ref.read(databaseProvider);
-    await db.addCoins(amount);
+    await db.addCoins(amount, profileId: profileId);
     ref.invalidate(coinsProvider);
-    final total = await db.coins();
+    final total = await db.coins(profileId: profileId);
     if (!mounted) return;
-    setState(() => _coins = total);
+    setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Đã cộng $amount xu. Tổng hiện tại: $total xu.')),
+      SnackBar(
+          content:
+              Text('Đã cộng $amount xu cho $name. Tổng hiện tại: $total xu.')),
     );
   }
 
@@ -152,36 +161,44 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
       );
     }
 
-    final progressAsync = ref.watch(islandProgressProvider);
     final soundOn = ref.watch(soundOnProvider);
-    // Danh sách đảo theo lớp của hồ sơ đang chọn (Đợt 4).
-    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
-
-    // Giữ danh sách cũ khi tải lại (vd sau khi gạt công tắc mở đảo):
-    // nếu thay bằng vòng xoay loading, ListView bị dựng lại và mất
-    // vị trí cuộn — người dùng đang ở cuối danh sách bị nhảy lên đầu.
-    final progress = progressAsync.valueOrNull;
-    if (progress == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Góc phụ huynh')),
-        body: progressAsync.hasError
-            ? Center(child: Text('Lỗi: ${progressAsync.error}'))
-            : const Center(child: CircularProgressIndicator()),
-      );
-    }
+    // Bé được chọn để xem thống kê (mặc định là bé đang chơi).
+    final profiles = ref.watch(profilesProvider).valueOrNull ?? const [];
+    final activeId = ref.watch(activeProfileIdProvider);
+    final viewProfile = profiles.isEmpty
+        ? null
+        : profiles.firstWhere(
+            (p) => p.id == (_viewProfileId ?? activeId),
+            orElse: () => profiles.first,
+          );
+    final viewId = viewProfile?.id ?? activeId;
+    final viewGrade = viewProfile?.grade ?? 5;
+    final viewName = viewProfile?.name ?? 'bé';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Góc phụ huynh')),
       body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              ProfilePicker(
+                profiles: profiles,
+                activeId: activeId,
+                viewId: viewId,
+                onPick: (id) => setState(() => _viewProfileId = id),
+              ),
+              const SizedBox(height: 16),
               const _ProfileManager(),
               const SizedBox(height: 16),
-              const _LearningOverview(),
+              _LearningOverview(
+                  key: ValueKey('learn-$viewId'),
+                  profileId: viewId,
+                  grade: viewGrade),
               const SizedBox(height: 16),
-              const _QuestOverview(),
+              _QuestOverview(
+                  key: ValueKey('quest-$viewId'), profileId: viewId),
               const SizedBox(height: 16),
-              const _SkillAccuracyTable(),
+              _SkillAccuracyTable(
+                  key: ValueKey('skill-$viewId'), profileId: viewId),
               const Divider(),
               SwitchListTile(
                 title: const Text('Âm thanh',
@@ -280,13 +297,17 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                       builder: (_) => const EmoteTestScreen()),
                 ),
               ),
-              ListTile(
-                title: const Text('Cộng xu thử nghiệm',
-                    style: TextStyle(fontSize: 18)),
-                subtitle: Text(
-                    'Xu hiện tại: ${_coins ?? '...'}. Cộng xu để phụ huynh '
-                    'test mua đồ trong cửa hàng, không ảnh hưởng luật '
-                    'kiếm xu của bé.'),
+              FutureBuilder<int>(
+                key: ValueKey('coins-$viewId'),
+                future: ref.read(databaseProvider).coins(profileId: viewId),
+                builder: (context, snap) => ListTile(
+                  title: const Text('Cộng xu thử nghiệm',
+                      style: TextStyle(fontSize: 18)),
+                  subtitle: Text(
+                      'Xu hiện tại của $viewName: ${snap.data ?? '...'}. '
+                      'Cộng xu để phụ huynh test mua đồ trong cửa hàng, '
+                      'không ảnh hưởng luật kiếm xu của bé.'),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -297,7 +318,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: OutlinedButton(
-                            onPressed: () => _grantCoins(amount),
+                            onPressed: () =>
+                                _grantCoins(amount, viewId, viewName),
                             child: Text('+$amount xu'),
                           ),
                         ),
@@ -411,21 +433,34 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
                 ),
               ),
-              ...catalogForGrade(grade).map((meta) {
-                final p = progress[meta.id];
-                final unlocked = p?.unlocked ?? meta.order == 1;
-                return SwitchListTile(
-                  title: Text(meta.title),
-                  subtitle: Text(
-                      'Sao tốt nhất: ${p?.bestStars ?? 0} / 3'),
-                  value: unlocked,
-                  onChanged: (value) async {
-                    final db = ref.read(databaseProvider);
-                    await db.setParentUnlock(meta.id, value);
-                    ref.read(progressRefreshProvider.notifier).state++;
-                  },
-                );
-              }),
+              FutureBuilder<Map<String, IslandProgress>>(
+                key: ValueKey('unlock-$viewId'),
+                future: ref
+                    .read(databaseProvider)
+                    .allIslandProgress(profileId: viewId),
+                builder: (context, snap) {
+                  final progress = snap.data ?? const {};
+                  return Column(
+                    children: [
+                      for (final meta in catalogForGrade(viewGrade))
+                        SwitchListTile(
+                          title: Text(meta.title),
+                          subtitle: Text(
+                              'Sao tốt nhất: ${progress[meta.id]?.bestStars ?? 0} / 3'),
+                          value: progress[meta.id]?.unlocked ??
+                              meta.order == 1,
+                          onChanged: (value) async {
+                            final db = ref.read(databaseProvider);
+                            await db.setParentUnlock(meta.id, value,
+                                profileId: viewId);
+                            ref.read(progressRefreshProvider.notifier).state++;
+                            setState(() {});
+                          },
+                        ),
+                    ],
+                  );
+                },
+              ),
               const Divider(),
               const SizedBox(height: 8),
               SizedBox(
@@ -440,9 +475,9 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                     final confirm = await showDialog<bool>(
                       context: context,
                       builder: (ctx) => AlertDialog(
-                        title: const Text('Reset tiến độ?'),
-                        content: const Text(
-                            'Toàn bộ tiến độ, sao và nhật ký trả lời sẽ bị xóa. Đảo đầu tiên sẽ mở lại từ đầu.'),
+                        title: Text('Reset tiến độ của $viewName?'),
+                        content: Text(
+                            'Toàn bộ tiến độ, sao và nhật ký trả lời của $viewName sẽ bị xóa. Đảo đầu tiên sẽ mở lại từ đầu. Bé khác không bị ảnh hưởng.'),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.of(ctx).pop(false),
@@ -457,10 +492,13 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                     );
                     if (confirm == true) {
                       final db = ref.read(databaseProvider);
-                      await db.resetProgress();
+                      await db.resetProgress(profileId: viewId);
                       ref.read(progressRefreshProvider.notifier).state++;
+                      setState(() {});
                       messenger.showSnackBar(
-                        const SnackBar(content: Text('Đã reset tiến độ.')),
+                        SnackBar(
+                            content:
+                                Text('Đã reset tiến độ của $viewName.')),
                       );
                     }
                   },
@@ -658,7 +696,9 @@ class _ProfileManager extends ConsumerWidget {
 /// Bảng độ chính xác theo kỹ năng (DESIGN F4.6): cửa sổ 20 câu gần
 /// nhất, kỹ năng yếu nhất gắn nhãn «Cần ôn thêm».
 class _SkillAccuracyTable extends ConsumerWidget {
-  const _SkillAccuracyTable();
+  const _SkillAccuracyTable({super.key, required this.profileId});
+
+  final int profileId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -666,7 +706,7 @@ class _SkillAccuracyTable extends ConsumerWidget {
     return FutureBuilder(
       future: Future.wait([
         ref.read(badgeServiceProvider).skills(),
-        db.skillWindows(),
+        db.skillWindows(profileId: profileId),
       ]),
       builder: (context, snap) {
         if (!snap.hasData) return const SizedBox.shrink();
@@ -748,13 +788,23 @@ class _SkillAccuracyTable extends ConsumerWidget {
 }
 
 class _QuestOverview extends ConsumerWidget {
-  const _QuestOverview();
+  const _QuestOverview({super.key, required this.profileId});
+
+  final int profileId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final streak = ref.watch(streakProvider).valueOrNull;
-    final quests = ref.watch(todayQuestsProvider).valueOrNull ?? const [];
-    return Container(
+    final questService = ref.watch(questServiceProvider);
+    return FutureBuilder(
+      future: Future.wait([
+        questService.streakStateFor(profileId),
+        questService.todayQuestsFor(profileId),
+      ]),
+      builder: (context, snap) {
+        final streak = snap.hasData ? snap.data![0] as StreakState : null;
+        final quests =
+            snap.hasData ? snap.data![1] as List<QuestView> : const [];
+        return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -816,38 +866,45 @@ class _QuestOverview extends ConsumerWidget {
               ),
         ],
       ),
+        );
+      },
     );
   }
 }
 
 class _LearningOverview extends ConsumerWidget {
-  const _LearningOverview();
+  const _LearningOverview(
+      {super.key, required this.profileId, required this.grade});
+
+  final int profileId;
+  final int grade;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activity = ref.watch(recentActivityProvider).maybeWhen(
-          data: (a) => a,
-          orElse: () => (total: 0, correct: 0),
-        );
-    final due = ref.watch(dueReviewCountProvider).maybeWhen(
-          data: (c) => c,
-          orElse: () => 0,
-        );
-    final skills = List<SkillStat>.of(ref.watch(skillStatsProvider).maybeWhen(
-          data: (s) => s,
-          orElse: () => const <SkillStat>[],
-        ))
-      ..sort((a, b) => a.accuracy.compareTo(b.accuracy));
-    final progress = ref.watch(islandProgressProvider).maybeWhen(
-          data: (p) => p,
-          orElse: () => const {},
-        );
-    final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
-    final accuracyText = activity.total == 0
-        ? 'chưa có dữ liệu'
-        : '${(activity.correct * 100 / activity.total).round()}% đúng';
+    final db = ref.watch(databaseProvider);
+    return FutureBuilder(
+      future: Future.wait([
+        db.recentActivity(profileId: profileId),
+        db.dueReviewCount(profileId: profileId),
+        db.skillStats(profileId: profileId),
+        db.allIslandProgress(profileId: profileId),
+      ]),
+      builder: (context, snap) {
+        final activity = snap.hasData
+            ? snap.data![0] as ({int total, int correct})
+            : (total: 0, correct: 0);
+        final due = snap.hasData ? snap.data![1] as int : 0;
+        final skills = List<SkillStat>.of(
+            snap.hasData ? snap.data![2] as List<SkillStat> : const [])
+          ..sort((a, b) => a.accuracy.compareTo(b.accuracy));
+        final progress = snap.hasData
+            ? snap.data![3] as Map<String, IslandProgress>
+            : const <String, IslandProgress>{};
+        final accuracyText = activity.total == 0
+            ? 'chưa có dữ liệu'
+            : '${(activity.correct * 100 / activity.total).round()}% đúng';
 
-    return Container(
+        return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -965,6 +1022,8 @@ class _LearningOverview extends ConsumerWidget {
             ),
         ],
       ),
+        );
+      },
     );
   }
 

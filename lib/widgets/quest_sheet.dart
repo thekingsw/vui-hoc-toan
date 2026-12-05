@@ -72,9 +72,10 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
     final streakAsync = ref.watch(streakProvider);
     final streak = streakAsync.valueOrNull;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -91,21 +92,28 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Text(
-                  'Nhiệm vụ hôm nay',
-                  style: TextStyle(
-                    fontFamily: 'Baloo2',
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: GameColors.ink,
+                const Expanded(
+                  child: Text(
+                    'Nhiệm vụ hôm nay',
+                    style: TextStyle(
+                      fontFamily: 'Baloo2',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: GameColors.ink,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (streak != null)
-                  Text(
-                    '🔥 ${streak.current} · kỷ lục: ${streak.best}',
-                    style: const TextStyle(
-                        fontSize: 15, color: GameColors.ink),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '🔥 ${streak.current} · kỷ lục: ${streak.best}',
+                        style: const TextStyle(
+                            fontSize: 15, color: GameColors.ink),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -159,7 +167,8 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, color: GameColors.ink),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -215,7 +224,10 @@ class _QuestCardState extends State<_QuestCard>
       builder: (context, child) {
         final glow = claimable ? 0.25 + 0.35 * _glow.value : 0.0;
         return Container(
-          height: 72,
+          // Thẻ co giãn theo nội dung: tiêu đề dài 2 dòng vẫn chứa
+          // gọn thanh tiến trình trong thẻ (trước đây height: 72 cố
+          // định làm thanh tràn đè viền dưới).
+          constraints: const BoxConstraints(minHeight: 72),
           decoration: BoxDecoration(
             color: q.claimed
                 ? GameColors.fog.withOpacity(0.6)
@@ -242,7 +254,7 @@ class _QuestCardState extends State<_QuestCard>
         borderRadius: BorderRadius.circular(16),
         onTap: claimable ? widget.onClaim : null,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
               Icon(questIcon(q.id),

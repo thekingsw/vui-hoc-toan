@@ -73,8 +73,12 @@ class QuestService {
 
   String get _today => todayString(DateTime.now());
 
-  Future<StreakState> streakState() async {
-    final row = await _db.streakRow();
+  Future<StreakState> streakState() => streakStateFor(null);
+
+  /// Đọc chuỗi ngày của một hồ sơ (góc phụ huynh xem bé khác —
+  /// chỉ đọc, không chốt lại chuỗi).
+  Future<StreakState> streakStateFor(int? profileId) async {
+    final row = await _db.streakRow(profileId: profileId);
     if (row == null) return const StreakState();
     return StreakState(
       current: (row['current'] as int?) ?? 0,
@@ -136,8 +140,12 @@ class QuestService {
     return info;
   }
 
-  Future<List<QuestView>> todayQuests() async {
-    final rows = await _db.questsForDate(_today);
+  Future<List<QuestView>> todayQuests() => todayQuestsFor(null);
+
+  /// Đọc nhiệm vụ hôm nay của một hồ sơ (góc phụ huynh xem bé
+  /// khác — chỉ đọc, không chốt nhiệm vụ mới).
+  Future<List<QuestView>> todayQuestsFor(int? profileId) async {
+    final rows = await _db.questsForDate(_today, profileId: profileId);
     return rows
         .map((r) => QuestView(
               id: r['quest_id'] as String,

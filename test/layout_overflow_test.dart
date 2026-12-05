@@ -50,6 +50,10 @@ import 'package:toan_lop_5/services/asset_pack_service.dart';
 import 'package:toan_lop_5/widgets/asset_download_view.dart';
 import 'package:toan_lop_5/widgets/snowfall.dart';
 import 'package:toan_lop_5/widgets/streak_progress_sheet.dart';
+import 'package:toan_lop_5/widgets/quest_sheet.dart';
+import 'package:toan_lop_5/services/quest_service.dart';
+import 'package:toan_lop_5/game/scene/node_done_badge.dart';
+import 'package:toan_lop_5/widgets/profile_picker.dart';
 
 const _sizes = <String, Size>{
   'nhỏ 320x568': Size(320, 568),
@@ -1092,6 +1096,128 @@ void main() {
   layoutCases(
     'Snowfall',
     () => const Stack(children: [Positioned.fill(child: Snowfall())]),
+  );
+
+  // Thẻ nhiệm vụ: tiêu đề dài 2 dòng + tiến trình 0/5 vẫn nằm gọn
+  // trong thẻ (trước đây height cố định 72 làm thanh đè viền dưới).
+  for (final s in _sizes.entries) {
+    for (final k in _textScales) {
+      testWidgets(
+          'QuestSheet tiêu đề dài · ${s.key} · chữ x$k không tràn',
+          (tester) async {
+        tester.view.devicePixelRatio = 3.0;
+        tester.view.physicalSize = s.value * 3.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              todayQuestsProvider.overrideWith((ref) async => const [
+                    QuestView(
+                        id: 'review_due',
+                        target: 10,
+                        progress: 10,
+                        extra: null,
+                        claimed: true),
+                    QuestView(
+                        id: 'new_lesson',
+                        target: 1,
+                        progress: 1,
+                        extra: null,
+                        claimed: true),
+                    QuestView(
+                        id: 'weak_skill',
+                        target: 5,
+                        progress: 0,
+                        extra: 'so_sanh_so_thap_phan',
+                        claimed: false),
+                  ]),
+              streakProvider.overrideWith((ref) async =>
+                  const StreakState(current: 2, best: 3, month: '2026-12')),
+            ],
+            child: MaterialApp(
+              builder: (context, c) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(k)),
+                child: c!,
+              ),
+              home: const Scaffold(
+                body: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: QuestSheet(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        // Thanh tiến trình của thẻ thứ 3 phải nằm trong thẻ của nó.
+        final bars = find.byType(LinearProgressIndicator);
+        expect(bars, findsNWidgets(3));
+        final barRect = tester.getRect(bars.at(2));
+        final cardRect = tester.getRect(
+          find.ancestor(of: bars.at(2), matching: find.byType(Container)).first,
+        );
+        expect(barRect.bottom <= cardRect.bottom + 0.5, isTrue,
+            reason: 'thanh tiến trình đè viền dưới thẻ');
+        expect(barRect.top >= cardRect.top - 0.5, isTrue);
+      });
+    }
+  }
+
+  // Dấu hiệu đã học chồng góc node (sao vàng / tick xanh).
+  layoutCases(
+    'NodeDoneBadge sao vàng',
+    () => const Center(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          SizedBox(width: 72, height: 72),
+          Positioned(
+              right: -4, top: -4, child: NodeDoneBadge(practiced: true)),
+        ],
+      ),
+    ),
+  );
+  layoutCases(
+    'NodeDoneBadge tick xanh',
+    () => const Center(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          SizedBox(width: 72, height: 72),
+          Positioned(
+              right: -4, top: -4, child: NodeDoneBadge(practiced: false)),
+        ],
+      ),
+    ),
+  );
+
+  // Bộ chọn bé trong góc phụ huynh: nhiều bé, tên dài.
+  layoutCases(
+    'ProfilePicker',
+    () => Padding(
+      padding: const EdgeInsets.all(16),
+      child: ProfilePicker(
+        profiles: const [
+          ChildProfile(
+              id: 1, name: 'Pi', grade: 5, gender: 'boy', createdAt: 0),
+          ChildProfile(
+              id: 2,
+              name: 'Quýt Nguyễn Thị',
+              grade: 3,
+              gender: 'girl',
+              createdAt: 0),
+          ChildProfile(
+              id: 3, name: 'Bé Ba', grade: 4, gender: 'girl', createdAt: 0),
+        ],
+        activeId: 1,
+        viewId: 2,
+        onPick: (_) {},
+      ),
+    ),
   );
 }
 

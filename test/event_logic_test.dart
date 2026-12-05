@@ -14,6 +14,7 @@ const _noelJson = {
     'cannon_bg': 'assets/images/scenes/noel_cannon_bg.webp',
     'card_decor': 'assets/images/minigame/noel_card_decor.webp',
     'card_border_color': '#C62828',
+    'reindeer': 'assets/images/minigame/noel_reindeer.webp',
   },
 };
 
@@ -29,6 +30,16 @@ void main() {
       expect(c.theme.cannonBg, 'assets/images/scenes/noel_cannon_bg.webp');
       expect(c.theme.cardDecor, 'assets/images/minigame/noel_card_decor.webp');
       expect(c.theme.cardBorderColor, 0xFFC62828);
+      expect(c.theme.reindeer, 'assets/images/minigame/noel_reindeer.webp');
+      expect(c.theme.isEmpty, isFalse);
+    });
+
+    test('theme thiếu reindeer → null (không bay), tương thích ngược', () {
+      final t = parseEventTheme({'snowfall': true});
+      expect(t.reindeer, isNull);
+      expect(t.snowfall, isTrue);
+      expect(parseEventTheme({'reindeer': ''}).reindeer, isNull);
+      expect(parseEventTheme({'reindeer': 42}).reindeer, isNull);
     });
 
     test('season cũ không có theme → theme rỗng, vẫn đọc được', () {

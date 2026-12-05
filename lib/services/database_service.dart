@@ -912,12 +912,13 @@ class AppDatabase {
     return rows.first[column] as String?;
   }
 
-  Future<void> _setProfileSetting(String column, String? value) async {
+  Future<void> _setProfileSetting(String column, String? value,
+      {int? profileId}) async {
     final d = await db;
     await d.rawInsert(
       'INSERT INTO profile_settings(profile_id, $column) VALUES(?, ?) '
       'ON CONFLICT(profile_id) DO UPDATE SET $column = excluded.$column',
-      [activeProfileId, value],
+      [profileId ?? activeProfileId, value],
     );
   }
 
@@ -993,12 +994,13 @@ class AppDatabase {
   }
 
   // --- Tiến độ đảo (sao / mở khóa) ---
-  Future<Map<String, IslandProgress>> allIslandProgress() async {
+  Future<Map<String, IslandProgress>> allIslandProgress(
+      {int? profileId}) async {
     final d = await db;
     final rows = await d.query(
       'island_progress',
       where: 'profile_id = ?',
-      whereArgs: [activeProfileId],
+      whereArgs: [profileId ?? activeProfileId],
     );
     final map = <String, IslandProgress>{};
     for (final r in rows) {
@@ -1069,12 +1071,14 @@ class AppDatabase {
     );
   }
 
-  Future<void> setParentUnlock(String islandId, bool unlocked) async {
+  Future<void> setParentUnlock(String islandId, bool unlocked,
+      {int? profileId}) async {
+    final pid = profileId ?? activeProfileId;
     final d = await db;
     final current = await d.query(
       'island_progress',
       where: 'profile_id = ? AND island_id = ?',
-      whereArgs: [activeProfileId, islandId],
+      whereArgs: [pid, islandId],
     );
     final best =
         current.isEmpty ? 0 : (current.first['best_stars'] as int? ?? 0);
@@ -1086,7 +1090,7 @@ class AppDatabase {
       'unlocked_by_parent = excluded.unlocked_by_parent, '
       'last_played = excluded.last_played',
       [
-        activeProfileId,
+        pid,
         islandId,
         best,
         unlocked ? 1 : 0,
@@ -1206,12 +1210,12 @@ class AppDatabase {
   }
 
   /// Các mục trong hộp ôn đã đến hạn (thuần dữ liệu, logic chọn ở review_logic).
-  Future<List<ReviewEntry>> reviewEntries() async {
+  Future<List<ReviewEntry>> reviewEntries({int? profileId}) async {
     final d = await db;
     final rows = await d.query(
       'review_box',
       where: 'profile_id = ?',
-      whereArgs: [activeProfileId],
+      whereArgs: [profileId ?? activeProfileId],
     );
     return rows
         .map((r) => ReviewEntry(
@@ -1223,9 +1227,9 @@ class AppDatabase {
         .toList();
   }
 
-  Future<int> dueReviewCount() async {
+  Future<int> dueReviewCount({int? profileId}) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final entries = await reviewEntries();
+    final entries = await reviewEntries(profileId: profileId);
     return entries
         .where((e) => e.nextReviewAtMs == null || e.nextReviewAtMs! <= now)
         .length;
@@ -1240,12 +1244,13 @@ class AppDatabase {
   /// weak_skill và bảng phụ huynh. Không xóa dữ liệu, chỉ lọc khi
   /// đọc. Chưa tải nội dung lớp này (tập kỹ năng hợp lệ rỗng) thì
   /// trả nguyên như cũ — chưa có căn cứ để lọc.
-  Future<List<SkillStat>> skillStats() async {
+  Future<List<SkillStat>> skillStats({int? profileId}) async {
+    final pid = profileId ?? activeProfileId;
     final d = await db;
     final rows = await d.query(
       'skill_stats',
       where: 'profile_id = ?',
-      whereArgs: [activeProfileId],
+      whereArgs: [pid],
     );
     final stats = rows
         .map((r) => SkillStat(
@@ -1255,17 +1260,19 @@ class AppDatabase {
             ))
         .toList();
     if (stats.isEmpty) return stats;
-    final allowed = await _skillsForActiveGrade();
+    final grade = pid == activeProfileId
+        ? await activeProfileGrade()
+        : normalizeGrade((await profileById(pid))?.grade);
+    final allowed = await _skillsForGrade(grade);
     if (allowed.isEmpty) return stats;
     return stats.where((s) => allowed.contains(s.skill)).toList();
   }
 
   /// Tập tag đầu (kỹ năng chính) của mọi câu thuộc đảo có grade =
-  /// lớp của hồ sơ đang chọn. Rỗng khi chưa tải nội dung lớp này
-  /// hoặc bảng nội dung chưa sẵn sàng.
-  Future<Set<String>> _skillsForActiveGrade() async {
+  /// [grade]. Rỗng khi chưa tải nội dung lớp này hoặc bảng nội
+  /// dung chưa sẵn sàng.
+  Future<Set<String>> _skillsForGrade(int grade) async {
     final d = await db;
-    final grade = await activeProfileGrade();
     try {
       final rows = await d.rawQuery(
         'SELECT q.tags_json AS tags_json '
@@ -1297,7 +1304,8 @@ class AppDatabase {
 
   /// Hoạt động gần đây cho bảng phụ huynh: (tổng câu đã làm, số câu đúng)
   /// trong [days] ngày qua.
-  Future<({int total, int correct})> recentActivity({int days = 7}) async {
+  Future<({int total, int correct})> recentActivity(
+      {int days = 7, int? profileId}) async {
     final d = await db;
     final since =
         DateTime.now().millisecondsSinceEpoch - days * 24 * 60 * 60 * 1000;
@@ -1305,7 +1313,7 @@ class AppDatabase {
       'SELECT COUNT(*) AS total, '
       'COALESCE(SUM(correct), 0) AS correct '
       'FROM answer_log WHERE profile_id = ? AND answered_at >= ?',
-      [activeProfileId, since],
+      [profileId ?? activeProfileId, since],
     );
     final r = rows.first;
     return (
@@ -1631,19 +1639,21 @@ class AppDatabase {
   }
 
   // --- Xu + cửa hàng (SPEC giao diện mục 8, 10) ---
-  Future<int> coins() async {
+  Future<int> coins({int? profileId}) async {
     final d = await db;
     final rows = await d.query('profile',
-        columns: ['coins'], where: 'id = ?', whereArgs: [activeProfileId]);
+        columns: ['coins'],
+        where: 'id = ?',
+        whereArgs: [profileId ?? activeProfileId]);
     if (rows.isEmpty) return 0;
     return (rows.first['coins'] as int?) ?? 0;
   }
 
-  Future<void> addCoins(int amount) async {
+  Future<void> addCoins(int amount, {int? profileId}) async {
     final d = await db;
     await d.rawUpdate(
       'UPDATE profile SET coins = coins + ? WHERE id = ?',
-      [amount, activeProfileId],
+      [amount, profileId ?? activeProfileId],
     );
   }
 
@@ -2011,11 +2021,12 @@ class AppDatabase {
     return dailyAnswers(date);
   }
 
-  Future<List<Map<String, Object?>>> questsForDate(String date) async {
+  Future<List<Map<String, Object?>>> questsForDate(String date,
+      {int? profileId}) async {
     final d = await db;
     return d.query('daily_quest',
         where: 'profile_id = ? AND date = ?',
-        whereArgs: [activeProfileId, date],
+        whereArgs: [profileId ?? activeProfileId, date],
         orderBy: 'rowid');
   }
 
@@ -2050,10 +2061,12 @@ class AppDatabase {
     );
   }
 
-  Future<Map<String, Object?>?> streakRow() async {
+  Future<Map<String, Object?>?> streakRow({int? profileId}) async {
     final d = await db;
     final rows = await d.query('streak_state',
-        where: 'profile_id = ?', whereArgs: [activeProfileId], limit: 1);
+        where: 'profile_id = ?',
+        whereArgs: [profileId ?? activeProfileId],
+        limit: 1);
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -2174,12 +2187,13 @@ class AppDatabase {
   // --- Huy hiệu (F4) ---
 
   /// Cửa sổ 20 câu gần nhất theo kỹ năng: skill -> [(atMs, ok)] cũ→mới.
-  Future<Map<String, List<(int, bool)>>> skillWindows() async {
+  Future<Map<String, List<(int, bool)>>> skillWindows(
+      {int? profileId}) async {
     final d = await db;
     final rows = await d.query(
       'skill_window',
       where: 'profile_id = ?',
-      whereArgs: [activeProfileId],
+      whereArgs: [profileId ?? activeProfileId],
       orderBy: 'at ASC, rowid ASC',
     );
     final out = <String, List<(int, bool)>>{};
@@ -2273,11 +2287,12 @@ class AppDatabase {
   }
 
   // --- Reset ---
-  /// Reset tiến độ của hồ sơ đang chọn — hồ sơ khác giữ nguyên.
+  /// Reset tiến độ của một hồ sơ (mặc định hồ sơ đang chọn) —
+  /// hồ sơ khác giữ nguyên.
   /// Thư (bottle_messages) không bị xóa như hành vi cũ.
-  Future<void> resetProgress() async {
+  Future<void> resetProgress({int? profileId}) async {
     final d = await db;
-    final pid = activeProfileId;
+    final pid = profileId ?? activeProfileId;
     const resetTables = [
       'progress',
       'island_progress',
@@ -2313,12 +2328,12 @@ class AppDatabase {
       'WHERE profile_id = ?',
       [pid],
     );
-    await _setProfileSetting('wish_item_id', null);
-    await _setProfileSetting('map_theme_id', null);
-    await _setProfileSetting('active_companion_id', null);
+    await _setProfileSetting('wish_item_id', null, profileId: pid);
+    await _setProfileSetting('map_theme_id', null, profileId: pid);
+    await _setProfileSetting('active_companion_id', null, profileId: pid);
     // owned_items bị xóa ở trên nên avatar đã mua cũng mất —
     // về avatar mặc định theo giới tính.
-    await _setProfileSetting('avatar_id', null);
+    await _setProfileSetting('avatar_id', null, profileId: pid);
     await d.update('profile', {'coins': 0}, where: 'id = ?', whereArgs: [pid]);
     await d.insert('island_progress', {
       'profile_id': pid,
