@@ -321,7 +321,8 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                             ChestWidget(
                                 size: 96, locked: !bossUnlocked),
                             _namePlate(
-                                boss?.title ?? 'Thử thách đảo'),
+                                boss?.title ?? 'Thử thách đảo',
+                                onSnow: eventTheme.sceneSuffix != null),
                           ],
                         ),
                       ),
@@ -348,6 +349,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                         mascotPoint: mascotPoint,
                         sceneSize: Size(width, sceneHeight),
                         reduceEffects: reduceEffects,
+                        onSnow: eventTheme.sceneSuffix != null,
                       ),
                     // Linh vật đi bộ tới điểm được chọn: hoạt hình theo
                     // khoảng cách, nhấp nhô + nghiêng nhẹ theo nhịp bước,
@@ -424,20 +426,25 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     );
   }
 
-  Widget _namePlate(String text) {
+  /// Bảng tên dưới node/rương. Trên nền tuyết của event mùa đông
+  /// ([onSnow]) nền trắng chữ tối bị chìm vào tuyết trắng nên đổi
+  /// sang nền xanh đậm chữ trắng cho nổi; hết event quay lại trắng.
+  Widget _namePlate(String text, {bool onSnow = false}) {
     return Container(
       margin: const EdgeInsets.only(top: 2),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.92),
+        color: onSnow
+            ? const Color(0xFF006064)
+            : Colors.white.withOpacity(0.92),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.bold,
-          color: GameColors.ink,
+          color: onSnow ? Colors.white : GameColors.ink,
         ),
       ),
     );
@@ -456,6 +463,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     required Offset mascotPoint,
     required Size sceneSize,
     required bool reduceEffects,
+    required bool onSnow,
   }) {
     const nodeSize = islandNodeSize;
     Widget badge = GameImage(
@@ -477,7 +485,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
           Positioned(
             right: -4,
             top: -4,
-            child: NodeDoneBadge(practiced: practiced),
+            child: NodeDoneBadge(practiced: practiced, onSnow: onSnow),
           ),
         ],
       );
@@ -532,7 +540,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                   color: GameColors.accent,
                   size: islandSuggestedArrowHeight),
             badge,
-            _namePlate('Bài ${index + 1}'),
+            _namePlate('Bài ${index + 1}', onSnow: onSnow),
           ],
         ),
       ),

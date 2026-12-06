@@ -5,7 +5,38 @@
     "y": 0.07
   },
   "height_ratio": 2.1667,
-  "nodes": [],
+  "nodes": [
+    {
+      "icon": "node_palm",
+      "lesson_id": "lop3_diem_o_giua_trung_diem",
+      "x": 0.36,
+      "y": 0.93
+    },
+    {
+      "icon": "node_rock",
+      "lesson_id": "lop3_hinh_tron_tam_ban_kinh_duong_kinh",
+      "x": 0.64,
+      "y": 0.733
+    },
+    {
+      "icon": "node_arch",
+      "lesson_id": "lop3_goc_goc_vuong_goc_khong_vuong",
+      "x": 0.36,
+      "y": 0.535
+    },
+    {
+      "icon": "node_tent",
+      "lesson_id": "lop3_hinh_tam_giac_hinh_tu_giac_hinh_chu_nhat_hinh_vuong",
+      "x": 0.64,
+      "y": 0.338
+    },
+    {
+      "icon": "node_barrels",
+      "lesson_id": "lop3_khoi_lap_phuong_khoi_hop_chu_nhat",
+      "x": 0.36,
+      "y": 0.14
+    }
+  ],
   "boss_sprite": "ghostship",
   "boss_name": "Tàu Ma Hình Học",
   "boss_hue": 80

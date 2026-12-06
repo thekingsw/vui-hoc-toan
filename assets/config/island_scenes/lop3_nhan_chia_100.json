@@ -5,7 +5,44 @@
     "y": 0.07
   },
   "height_ratio": 2.1667,
-  "nodes": [],
+  "nodes": [
+    {
+      "icon": "node_palm",
+      "lesson_id": "lop3_nhan_so_co_hai_chu_so_voi_so_co_mot_chu_so",
+      "x": 0.36,
+      "y": 0.93
+    },
+    {
+      "icon": "node_rock",
+      "lesson_id": "lop3_gap_mot_so_len_mot_so_lan",
+      "x": 0.64,
+      "y": 0.772
+    },
+    {
+      "icon": "node_arch",
+      "lesson_id": "lop3_phep_chia_het_phep_chia_co_du",
+      "x": 0.36,
+      "y": 0.614
+    },
+    {
+      "icon": "node_tent",
+      "lesson_id": "lop3_chia_so_co_hai_chu_so_cho_so_co_mot_chu_so",
+      "x": 0.64,
+      "y": 0.456
+    },
+    {
+      "icon": "node_barrels",
+      "lesson_id": "lop3_giam_mot_so_di_mot_so_lan",
+      "x": 0.36,
+      "y": 0.298
+    },
+    {
+      "icon": "node_anchor",
+      "lesson_id": "lop3_bai_toan_giai_bang_hai_buoc_tinh",
+      "x": 0.64,
+      "y": 0.14
+    }
+  ],
   "boss_sprite": "crab",
   "boss_name": "Cua Kẹp Số",
   "boss_hue": 120
