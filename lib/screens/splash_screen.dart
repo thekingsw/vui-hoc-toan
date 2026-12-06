@@ -89,10 +89,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       // nạp lại dữ liệu và báo ở màn hình chính. Chỉ tải đảo thuộc
       // lớp của hồ sơ đang chọn (Đợt 4 bước 2).
       var activeGrade = 5;
+      var activeName = '';
       for (final p in profiles) {
-        if (p.id == activeId) activeGrade = p.grade;
+        if (p.id == activeId) {
+          activeGrade = p.grade;
+          activeName = p.name;
+        }
       }
-      checkAndUpdateData(null, ref.read(databaseProvider), activeGrade)
+      checkAndUpdateData(
+              null, ref.read(databaseProvider), activeGrade, activeName)
           .then((result) {
         if (result.newBottleMessages > 0) {
           ref.read(progressRefreshProvider.notifier).state++;

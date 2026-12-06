@@ -260,7 +260,10 @@ Future<int> currentDataVersion([ContentStore? store]) async {
 /// Nếu có [appDb] thì tải luôn thư của ba (F3) trong cùng lần kiểm tra.
 /// Chỉ tải đảo thuộc lớp [grade] của hồ sơ đang chọn (Đợt 4 bước 2).
 Future<DataUpdateResult> checkAndUpdateData(
-    [ContentStore? store, AppDatabase? appDb, int grade = 5]) async {
+    [ContentStore? store,
+    AppDatabase? appDb,
+    int grade = 5,
+    String profileName = '']) async {
   final contentStore = store ?? ContentStore();
   final errors = <String>[];
   final updated = <String>[];
@@ -367,11 +370,17 @@ Future<DataUpdateResult> checkAndUpdateData(
 
   var newBottles = 0;
   if (appDb != null && remote.messages != null) {
-    newBottles =
-        await _fetchBottleMessages(appDb, remote.messages!, errors, grade: grade);
+    newBottles = await _fetchBottleMessages(
+        appDb, remote.messages!, errors,
+        profileName: profileName);
   }
   if (appDb != null && remote.season != null) {
     await _fetchSeasonConfig(appDb, remote.season!, errors);
+  }
+  // Đẩy danh sách hồ sơ lên máy 92 để web Soạn bài hiện combobox
+  // chọn người nhận thư đúng các bé đang có trên máy này.
+  if (appDb != null) {
+    await syncProfilesToServer(appDb);
   }
 
   return DataUpdateResult(
@@ -414,7 +423,7 @@ Future<void> _fetchSeasonConfig(
 /// phát lại thư cũ). Lỗi mạng im lặng — trả về số thư mới nhận.
 Future<int> _fetchBottleMessages(
     AppDatabase db, MessagesEntry entry, List<String> errors,
-    {required int grade}) async {
+    {required String profileName}) async {
   try {
     final resp = await http
         .get(Uri.parse('$contentBaseUrl${entry.file}'),
@@ -440,7 +449,7 @@ Future<int> _fetchBottleMessages(
       existingIds: await db.bottleIds(),
       receivedToday: receivedToday,
       today: todayString(now),
-      grade: grade,
+      profileName: profileName,
     );
     for (final m in fresh) {
       await db.insertBottleMessage(
@@ -449,5 +458,32 @@ Future<int> _fetchBottleMessages(
     return fresh.length;
   } catch (_) {
     return 0;
+  }
+}
+
+/// Đẩy danh sách hồ sơ bé (tên + lớp + giới tính) lên máy 92 để
+/// web Soạn bài hiện combobox chọn người nhận thư. Máy chủ thay
+/// toàn bộ danh sách mỗi lần nhận. Lỗi mạng im lặng — lần mở app
+/// hoặc lần kiểm tra dữ liệu kế tiếp sẽ đẩy lại.
+Future<void> syncProfilesToServer(AppDatabase db) async {
+  try {
+    final profiles = await db.profiles();
+    await http
+        .post(
+          Uri.parse('${contentBaseUrl}profiles'),
+          headers: const {
+            'User-Agent': 'toan-lop-5-app',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({
+            'profiles': [
+              for (final p in profiles)
+                {'name': p.name, 'grade': p.grade, 'gender': p.gender},
+            ],
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+  } catch (_) {
+    // Mất mạng: bỏ qua, không báo lỗi ồn.
   }
 }

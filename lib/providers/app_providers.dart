@@ -63,7 +63,8 @@ Future<void> switchProfile(WidgetRef ref, int id) async {
   await ref.read(questServiceProvider).ensureToday();
   ref.read(progressRefreshProvider.notifier).state++;
   final profile = await db.profileById(id);
-  checkAndUpdateData(null, db, profile?.grade ?? 5).then((result) {
+  checkAndUpdateData(null, db, profile?.grade ?? 5, profile?.name ?? '')
+      .then((result) {
     if (result.newBottleMessages > 0) {
       ref.read(progressRefreshProvider.notifier).state++;
     }
@@ -80,7 +81,8 @@ Future<void> switchProfile(WidgetRef ref, int id) async {
 Future<DataUpdateResult> syncDataForActiveProfile(WidgetRef ref) async {
   final profile = await ref.read(activeProfileProvider.future);
   final result = await checkAndUpdateData(
-      null, ref.read(databaseProvider), profile?.grade ?? 5);
+      null, ref.read(databaseProvider), profile?.grade ?? 5,
+      profile?.name ?? '');
   if (result.newBottleMessages > 0) {
     ref.read(progressRefreshProvider.notifier).state++;
   }

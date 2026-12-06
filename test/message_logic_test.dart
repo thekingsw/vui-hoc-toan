@@ -55,19 +55,19 @@ void main() {
       expect(msgs[1].notBefore, isNull);
     });
 
-    test('đọc người nhận to_grade, giá trị lạ thì coi như gửi cả hai', () {
+    test('đọc người nhận to_name, trống hoặc quá dài thì gửi cả hai', () {
       final msgs = parseMessages({
         'messages': [
-          {'id': 'a', 'text': 't', 'to_grade': 3},
-          {'id': 'b', 'text': 't', 'to_grade': 5},
-          {'id': 'c', 'text': 't', 'to_grade': 4},
+          {'id': 'a', 'text': 't', 'to_name': '  Quyên  '},
+          {'id': 'b', 'text': 't', 'to_name': '   '},
+          {'id': 'c', 'text': 't', 'to_name': 'x' * 41},
           {'id': 'd', 'text': 't'},
         ],
       });
-      expect(msgs[0].toGrade, 3);
-      expect(msgs[1].toGrade, 5);
-      expect(msgs[2].toGrade, isNull);
-      expect(msgs[3].toGrade, isNull);
+      expect(msgs[0].toName, 'Quyên');
+      expect(msgs[1].toName, isNull);
+      expect(msgs[2].toName, isNull);
+      expect(msgs[3].toName, isNull);
     });
 
     test('json lạ trả về rỗng', () {
@@ -87,7 +87,7 @@ void main() {
         existingIds: {'a'},
         receivedToday: 0,
         today: '2026-11-29',
-        grade: 5,
+        profileName: 'Bé',
       );
       expect(out.map((e) => e.id), ['b']);
     });
@@ -98,7 +98,7 @@ void main() {
         existingIds: {},
         receivedToday: 0,
         today: '2026-11-29',
-        grade: 5,
+        profileName: 'Bé',
       );
       expect(out.map((e) => e.id), ['b', 'c']);
     });
@@ -109,7 +109,7 @@ void main() {
         existingIds: {},
         receivedToday: 1,
         today: '2026-11-29',
-        grade: 5,
+        profileName: 'Bé',
       );
       expect(out.length, 2);
       final none = pickNewMessages(
@@ -117,31 +117,31 @@ void main() {
         existingIds: {},
         receivedToday: 3,
         today: '2026-11-29',
-        grade: 5,
+        profileName: 'Bé',
       );
       expect(none, isEmpty);
     });
 
-    test('thư gửi riêng chỉ tới đúng lớp của bé', () {
-      BottleMessage g(String id, int? tg) =>
-          BottleMessage(id: id, text: 't', coins: 0, toGrade: tg);
-      final parsed = [g('chung', null), g('lop3', 3), g('lop5', 5)];
-      final forGrade3 = pickNewMessages(
+    test('thư gửi riêng chỉ tới đúng tên hồ sơ của bé', () {
+      BottleMessage g(String id, String? tn) =>
+          BottleMessage(id: id, text: 't', coins: 0, toName: tn);
+      final parsed = [g('chung', null), g('quyen', 'Quyên'), g('phuc', 'Phúc')];
+      final forQuyen = pickNewMessages(
         parsed: parsed,
         existingIds: {},
         receivedToday: 0,
         today: '2026-11-29',
-        grade: 3,
+        profileName: 'quyên',
       );
-      expect(forGrade3.map((e) => e.id), ['chung', 'lop3']);
-      final forGrade5 = pickNewMessages(
+      expect(forQuyen.map((e) => e.id), ['chung', 'quyen']);
+      final forPhuc = pickNewMessages(
         parsed: parsed,
         existingIds: {},
         receivedToday: 0,
         today: '2026-11-29',
-        grade: 5,
+        profileName: 'Phúc',
       );
-      expect(forGrade5.map((e) => e.id), ['chung', 'lop5']);
+      expect(forPhuc.map((e) => e.id), ['chung', 'phuc']);
     });
   });
 }

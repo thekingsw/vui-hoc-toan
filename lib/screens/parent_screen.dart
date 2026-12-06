@@ -72,7 +72,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
     // Chỉ tải đảo thuộc lớp của hồ sơ đang chọn (Đợt 4 bước 2).
     final profile = await ref.read(activeProfileProvider.future);
     final result = await checkAndUpdateData(
-        null, ref.read(databaseProvider), profile?.grade ?? 5);
+        null, ref.read(databaseProvider), profile?.grade ?? 5,
+        profile?.name ?? '');
     if (!mounted) return;
     setState(() {
       _checkingData = false;
@@ -538,6 +539,9 @@ class _ProfileManager extends ConsumerWidget {
                     grade: grade,
                     gender: gender,
                   );
+              // Tên/lớp vừa đổi: đẩy lại danh sách hồ sơ lên web
+              // Soạn bài để combobox người nhận thư cập nhật theo.
+              await syncProfilesToServer(ref.read(databaseProvider));
               ref.read(progressRefreshProvider.notifier).state++;
               if (ctx.mounted) Navigator.of(ctx).pop();
             },
@@ -589,6 +593,9 @@ class _ProfileManager extends ConsumerWidget {
       );
       return;
     }
+    // Hồ sơ vừa xóa: đẩy lại danh sách lên web Soạn bài để
+    // combobox người nhận thư không còn tên bé này.
+    await syncProfilesToServer(db);
     final nextActive = activeProfileAfterDelete(
       profiles: profiles,
       deletedId: profile.id,
