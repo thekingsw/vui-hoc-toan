@@ -71,6 +71,7 @@ const List<String> _profileDataTables = [
   'piggy_state',
   'island_build',
   'companions',
+  'shop_seen',
 ];
 
 class AppDatabase {
@@ -100,7 +101,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 24,
+      version: 25,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -328,6 +329,17 @@ class AppDatabase {
                 'ALTER TABLE streak_state ADD COLUMN cycle INTEGER NOT NULL DEFAULT 0');
           }
         }
+        // v25: dấu «mới» ở cửa hàng — tập vật phẩm bé đã xem qua
+        // (vào cửa hàng là đánh dấu đã xem toàn bộ danh mục lúc
+        // đó; đợt cập nhật sau có món mới thì hiện chấm đỏ).
+        if (oldVersion < 25) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS shop_seen(
+              profile_id INTEGER NOT NULL,
+              item_id TEXT NOT NULL,
+              PRIMARY KEY(profile_id, item_id)
+            )''');
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
@@ -524,6 +536,12 @@ class AppDatabase {
         map_theme_id TEXT,
         active_companion_id TEXT,
         avatar_id TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE shop_seen(
+        profile_id INTEGER NOT NULL,
+        item_id TEXT NOT NULL,
+        PRIMARY KEY(profile_id, item_id)
       )''');
     // Ví xu theo bé: id = profile_id.
     await db.execute('''
@@ -2271,6 +2289,34 @@ class AppDatabase {
       where: 'profile_id = ?',
       whereArgs: [activeProfileId],
     );
+  }
+
+  /// Tập vật phẩm cửa hàng bé đã xem qua (bảng shop_seen, v25).
+  /// Rỗng = bé chưa vào cửa hàng lần nào (chưa gieo tập đã xem).
+  Future<Set<String>> seenShopItemIds() async {
+    final d = await db;
+    final rows = await d.query(
+      'shop_seen',
+      columns: ['item_id'],
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
+    return {for (final r in rows) r['item_id'] as String};
+  }
+
+  /// Đánh dấu đã xem các vật phẩm cửa hàng (vào cửa hàng là đánh
+  /// dấu toàn bộ danh mục lúc đó để chấm đỏ «mới» tắt).
+  Future<void> markShopItemsSeen(Iterable<String> itemIds) async {
+    final d = await db;
+    final batch = d.batch();
+    for (final id in itemIds) {
+      batch.insert(
+        'shop_seen',
+        {'profile_id': activeProfileId, 'item_id': id},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<int> unseenBadgeCount() async {

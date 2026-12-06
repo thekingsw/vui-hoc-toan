@@ -9,6 +9,7 @@ import '../game_image.dart';
 import '../map/companion_logic.dart';
 import '../map/map_theme_logic.dart';
 import '../map/map_theme_painter.dart';
+import 'new_item_chip.dart';
 
 /// Thẻ một chủ đề bản đồ: ảnh xem trước gradient, tên, giá/đã có/
 /// đang dùng. Chưa sở hữu thì có nút «Xem thử» ở góc thẻ.
@@ -22,6 +23,7 @@ class MapThemeCard extends StatelessWidget {
     required this.coins,
     required this.onTap,
     this.onTrialTap,
+    this.isNew = false,
   });
 
   final MapTheme theme;
@@ -33,6 +35,9 @@ class MapThemeCard extends StatelessWidget {
 
   /// Xem thử trên bản đồ thật (chỉ khi chưa sở hữu).
   final VoidCallback? onTrialTap;
+
+  /// Vật phẩm đợt cập nhật mới thêm (bé chưa xem qua).
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +123,12 @@ class MapThemeCard extends StatelessWidget {
                   tooltip: 'Xem thử',
                 ),
               ),
+            if (isNew)
+              const Positioned(
+                left: -4,
+                bottom: -4,
+                child: NewItemChip(),
+              ),
           ],
         ),
       ),
@@ -137,6 +148,7 @@ class CompanionCard extends StatelessWidget {
     required this.coins,
     required this.onTap,
     this.onTrialTap,
+    this.isNew = false,
   });
 
   final Companion companion;
@@ -148,6 +160,9 @@ class CompanionCard extends StatelessWidget {
 
   /// Xem thử trên bản đồ thật (chỉ khi chưa có bạn, cấp 0).
   final VoidCallback? onTrialTap;
+
+  /// Vật phẩm đợt cập nhật mới thêm (bé chưa xem qua).
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
@@ -242,6 +257,12 @@ class CompanionCard extends StatelessWidget {
                   ),
                   tooltip: 'Xem thử',
                 ),
+              ),
+            if (isNew)
+              const Positioned(
+                left: -4,
+                bottom: -4,
+                child: NewItemChip(),
               ),
           ],
         ),

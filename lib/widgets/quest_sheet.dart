@@ -3,9 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/island_catalog.dart';
+import '../game/map/island_state.dart';
 import '../providers/app_providers.dart';
+import '../screens/lesson_screen.dart';
+import '../screens/practice_screen.dart';
+import '../screens/review_screen.dart';
 import '../services/haptic_service.dart';
+import '../services/quest_nav_logic.dart';
 import '../services/quest_service.dart';
+import '../services/scoring.dart';
 import '../theme/game_theme.dart';
 import '../game/game_image.dart';
 import '../game/mascot/mascot_controller.dart';
@@ -38,6 +45,82 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
   void dispose() {
     _chestTimer?.cancel();
     super.dispose();
+  }
+
+  /// Bấm thẻ nhiệm vụ chưa xong: đưa bé tới đúng chỗ làm nhiệm vụ
+  /// (Ôn lại / bài Học / Luyện tập của bài liên quan).
+  Future<void> _goToQuest(QuestView q) async {
+    final nav = Navigator.of(context);
+    final db = ref.read(databaseProvider);
+    final profile = await ref.read(activeProfileProvider.future);
+    final grade = profile?.grade ?? 5;
+    final islands = await ref.read(islandsProvider.future);
+    final progress = await ref.read(islandProgressProvider.future);
+    if (!mounted) return;
+
+    final order = islandOrderIdsForGrade(grade);
+    final bestStars = <String, int>{
+      for (final id in order) id: progress[id]?.bestStars ?? 0,
+    };
+    final parentUnlocked = <String>{
+      for (final id in order)
+        if (progress[id]?.unlockedByParent ?? false) id,
+    };
+    final states = <String, IslandDisplayState>{
+      for (var i = 0; i < order.length; i++)
+        order[i]: islandDisplayState(
+          hasData: islands.containsKey(order[i]),
+          unlocked: isIslandUnlocked(i, bestStars, parentUnlocked, order),
+          bestStars: bestStars[order[i]] ?? 0,
+        ),
+    };
+    final unlockedIds = <String>{
+      for (var i = 0; i < order.length; i++)
+        if (isIslandUnlocked(i, bestStars, parentUnlocked, order) &&
+            islands.containsKey(order[i]))
+          order[i],
+    };
+    final doneByIsland = <String, Set<String>>{};
+    final viewedByIsland = <String, Set<String>>{};
+    for (final id in unlockedIds) {
+      doneByIsland[id] = await db.doneLessonIds(id);
+      viewedByIsland[id] = await db.viewedLessonIds(id);
+    }
+    if (!mounted) return;
+
+    final target = questTargetFor(
+      questId: q.id,
+      extra: q.extra,
+      islandOrder: order,
+      islands: islands,
+      unlockedIds: unlockedIds,
+      doneByIsland: doneByIsland,
+      viewedByIsland: viewedByIsland,
+      currentIsland: currentIslandId(order, states),
+    );
+    if (target == null) return;
+
+    nav.pop(); // đóng bảng nhiệm vụ trước khi mở màn hình đích.
+    switch (target.kind) {
+      case QuestTargetKind.review:
+        nav.push(
+            MaterialPageRoute(builder: (_) => const ReviewScreen()));
+      case QuestTargetKind.lesson:
+      case QuestTargetKind.practice:
+        final data = islands[target.islandId];
+        if (data == null) return;
+        final lesson = data.lessonsOnly
+            .where((l) => l.lessonId == target.lessonId)
+            .firstOrNull;
+        if (lesson == null) return;
+        final meta =
+            islandCatalog.firstWhere((m) => m.id == target.islandId);
+        nav.push(MaterialPageRoute(
+          builder: (_) => target.kind == QuestTargetKind.lesson
+              ? LessonScreen(island: data, lesson: lesson, meta: meta)
+              : PracticeScreen(island: data, lesson: lesson, meta: meta),
+        ));
+    }
   }
 
   Future<void> _claim(QuestView q) async {
@@ -155,7 +238,11 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
               data: (quests) => Column(
                 children: [
                   for (final q in quests) ...[
-                    _QuestCard(quest: q, onClaim: () => _claim(q)),
+                    _QuestCard(
+                      quest: q,
+                      onClaim: () => _claim(q),
+                      onGo: () => _goToQuest(q),
+                    ),
                     const SizedBox(height: 10),
                   ],
                 ],
@@ -176,10 +263,17 @@ class _QuestSheetState extends ConsumerState<QuestSheet> {
 }
 
 class _QuestCard extends StatefulWidget {
-  const _QuestCard({required this.quest, required this.onClaim});
+  const _QuestCard({
+    required this.quest,
+    required this.onClaim,
+    required this.onGo,
+  });
 
   final QuestView quest;
   final VoidCallback onClaim;
+
+  /// Bấm thẻ khi nhiệm vụ chưa xong: tới chỗ làm nhiệm vụ.
+  final VoidCallback onGo;
 
   @override
   State<_QuestCard> createState() => _QuestCardState();
@@ -252,7 +346,11 @@ class _QuestCardState extends State<_QuestCard>
       },
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: claimable ? widget.onClaim : null,
+        // Đã xong chờ nhận → nhận xu; chưa xong → tới chỗ làm
+        // nhiệm vụ; đã nhận rồi → không bấm được nữa.
+        onTap: claimable
+            ? widget.onClaim
+            : (q.done ? null : widget.onGo),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
@@ -330,6 +428,9 @@ class _QuestCardState extends State<_QuestCard>
                       ),
                   ],
                 ),
+              if (!q.done)
+                const Icon(Icons.chevron_right,
+                    color: GameColors.seaDeep, size: 26),
             ],
           ),
         ),

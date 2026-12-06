@@ -399,6 +399,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
     final hasUnseenBadge =
         (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+    final hasNewShopItems =
+        (ref.watch(newShopItemsProvider).value ?? const <String>{})
+            .isNotEmpty;
     final hudAvatar = _hudAvatar();
 
     return Stack(
@@ -451,6 +454,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           child: HomeDock(
             dots: {
               DockSlot.quests: hasClaimable,
+              DockSlot.shop: hasNewShopItems,
               DockSlot.more: hasUnopenedBottle || hasUnseenBadge,
             },
             badges: {DockSlot.quests: unfinishedQuests},
@@ -599,6 +603,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
         final hasUnseenBadge =
             (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+        final hasNewShopItems =
+            (ref.watch(newShopItemsProvider).value ?? const <String>{})
+                .isNotEmpty;
         final hudAvatar = _hudAvatar();
 
         return Stack(
@@ -781,6 +788,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               child: HomeDock(
                 dots: {
                   DockSlot.quests: hasClaimable,
+                  DockSlot.shop: hasNewShopItems,
                   DockSlot.more: hasUnopenedBottle || hasUnseenBadge,
                 },
                 badges: {DockSlot.quests: unfinishedQuests},

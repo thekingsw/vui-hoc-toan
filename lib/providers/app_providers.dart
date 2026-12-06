@@ -21,6 +21,7 @@ import '../services/profile_logic.dart';
 import '../services/quest_logic.dart';
 import '../services/quest_service.dart';
 import '../services/review_logic.dart';
+import '../services/shop_new_logic.dart';
 import '../services/sound_service.dart';
 
 /// Riverpod state — đã chốt dùng Riverpod (không dùng Provider).
@@ -275,6 +276,33 @@ void fireMascotReaction(WidgetRef ref, MascotState state,
 /// Danh mục cửa hàng (assets/config/shop_items.json).
 final shopItemsProvider = FutureProvider<List<ShopItem>>((ref) async {
   return loadShopItems();
+});
+
+/// Toàn bộ id vật phẩm trong cửa hàng (món lẻ + trang phục + chủ
+/// đề bản đồ + bạn đồng hành + ảnh đại diện) — để tính món «mới».
+final shopCatalogIdsProvider = FutureProvider<Set<String>>((ref) async {
+  final items = await ref.watch(shopItemsProvider.future);
+  final outfits = await loadOutfits();
+  final themes = await ref.watch(mapThemesProvider.future);
+  final companions = await ref.watch(companionDefsProvider.future);
+  final avatars = await ref.watch(avatarDefsProvider.future);
+  return {
+    for (final i in items) i.id,
+    for (final o in outfits) o.ownedId,
+    for (final t in themes) t.id,
+    for (final c in companions) c.id,
+    for (final a in avatars) a.ownedId,
+  };
+});
+
+/// Vật phẩm cửa hàng bé chưa xem (đợt cập nhật mới thêm) — hiện
+/// chấm đỏ ở ô Cửa hàng trên dock + dấu «Mới» trên thẻ món.
+final newShopItemsProvider = FutureProvider<Set<String>>((ref) async {
+  ref.watch(progressRefreshProvider);
+  final catalog = await ref.watch(shopCatalogIdsProvider.future);
+  final db = ref.watch(databaseProvider);
+  final seen = await db.seenShopItemIds();
+  return newShopItemIds(catalog, seen);
 });
 
 /// Số xu hiện có của bé.

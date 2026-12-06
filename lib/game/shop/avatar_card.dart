@@ -8,6 +8,7 @@ import '../../services/avatar_logic.dart';
 import '../../theme/game_theme.dart';
 import '../../widgets/profile_avatar.dart';
 import '../effects/coin_fly.dart';
+import 'new_item_chip.dart';
 
 /// Thẻ một ảnh đại diện: ảnh tròn (viền màu của bé đang chọn),
 /// tên, giá/đã có/đang dùng. Avatar mặc định (giá 0) hiện
@@ -22,6 +23,7 @@ class AvatarCard extends StatelessWidget {
     required this.coins,
     required this.color,
     required this.onTap,
+    this.isNew = false,
   });
 
   final AvatarDef def;
@@ -42,6 +44,9 @@ class AvatarCard extends StatelessWidget {
 
   final VoidCallback onTap;
 
+  /// Vật phẩm đợt cập nhật mới thêm (bé chưa xem qua).
+  final bool isNew;
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -56,7 +61,10 @@ class AvatarCard extends StatelessWidget {
           ),
         ),
         padding: const EdgeInsets.all(8),
-        child: FittedBox(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            FittedBox(
           fit: BoxFit.scaleDown,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -111,6 +119,14 @@ class AvatarCard extends StatelessWidget {
                 ),
             ],
           ),
+            ),
+            if (isNew)
+              const Positioned(
+                left: -4,
+                bottom: -4,
+                child: NewItemChip(),
+              ),
+          ],
         ),
       ),
     );

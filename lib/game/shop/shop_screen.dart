@@ -7,6 +7,7 @@ import '../../providers/app_providers.dart';
 import '../../services/avatar_logic.dart';
 import '../../services/database_service.dart';
 import '../../services/profile_logic.dart';
+import '../../services/shop_new_logic.dart';
 import '../../theme/game_theme.dart';
 import '../effects/coin_fly.dart';
 import '../game_image.dart';
@@ -18,6 +19,7 @@ import '../map/map_theme_logic.dart';
 import 'avatar_card.dart';
 import 'loadout.dart';
 import 'market_logic.dart';
+import 'new_item_chip.dart';
 import 'piggy_logic.dart';
 import 'shop_7c_widgets.dart';
 import 'shop_decor_widgets.dart';
@@ -41,6 +43,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   _Group _group = _Group.outfits;
   Loadout? _preview;
   String? _selectedId;
+
+  /// Vật phẩm mới của lần mở này (gắn dấu «Mới» trong lần mở này,
+  /// sau đó đã đánh dấu đã xem để chấm đỏ trên dock tắt).
+  Set<String> _newItemIds = const {};
   final _controller = MascotController();
   late final AnimationController _coinShake;
   bool _converted = false;
@@ -53,6 +59,20 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       duration: const Duration(milliseconds: 400),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _convertOldData());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _markShopSeen());
+  }
+
+  /// Đọc vật phẩm mới TRƯỚC (để gắn dấu «Mới» trong lần mở này),
+  /// rồi đánh dấu đã xem toàn bộ danh mục + làm mới chấm đỏ dock.
+  Future<void> _markShopSeen() async {
+    final catalog = await ref.read(shopCatalogIdsProvider.future);
+    final db = ref.read(databaseProvider);
+    final seen = await db.seenShopItemIds();
+    final fresh = newShopItemIds(catalog, seen);
+    await db.markShopItemsSeen(catalog);
+    if (!mounted) return;
+    setState(() => _newItemIds = fresh);
+    ref.read(progressRefreshProvider.notifier).state++;
   }
 
   @override
@@ -679,6 +699,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         price: price,
         coins: coins,
         deal: dealById[o.ownedId],
+        isNew: _newItemIds.contains(o.ownedId),
         isWish: wishId == o.ownedId,
         onWishTap: owned.contains(o.ownedId)
             ? null
@@ -712,6 +733,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         coins: coins,
         locked: !owned.contains(i.id) && _isLocked(i, islandProgress),
         deal: dealById[i.id],
+        isNew: _newItemIds.contains(i.id),
         isWish: wishId == i.id,
         onWishTap:
             (owned.contains(i.id) || i.price == 0) ? null : () => _toggleWish(i.id),
@@ -748,6 +770,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     for (final t in themes.where(showTheme)) {
       cells.add(MapThemeCard(
         theme: t,
+        isNew: _newItemIds.contains(t.id),
         owned: ownsMapTheme(t, owned),
         active: (activeThemeId ?? defaultMapThemeId) == t.id,
         selected: _selectedId == t.id,
@@ -766,6 +789,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     for (final c in companions.where(showCompanion)) {
       cells.add(CompanionCard(
         companion: c,
+        isNew: _newItemIds.contains(c.id),
         level: companionLevels[c.id] ?? 0,
         active: activeCompanionId == c.id,
         selected: _selectedId == c.id,
@@ -788,6 +812,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     for (final a in avatarDefs.where(showAvatar)) {
       cells.add(AvatarCard(
         def: a,
+        isNew: _newItemIds.contains(a.ownedId),
         owned: ownsAvatar(a, owned),
         active: currentAvatarId == a.id,
         selected: _selectedId == a.ownedId,
@@ -827,6 +852,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     MarketDeal? deal,
     bool isWish = false,
     VoidCallback? onWishTap,
+    bool isNew = false,
   }) {
     final bg = switch (rarity) {
       'rare' => GameColors.seaLight.withOpacity(0.25),
@@ -971,6 +997,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                   ),
                   tooltip: isWish ? 'Bỏ ước mơ' : 'Ước mơ',
                 ),
+              ),
+            if (isNew)
+              const Positioned(
+                left: -4,
+                bottom: -4,
+                child: NewItemChip(),
               ),
           ],
         ),
