@@ -8,6 +8,7 @@ class BottleMessage {
     required this.text,
     required this.coins,
     this.notBefore,
+    this.toGrade,
   });
 
   final String id;
@@ -16,6 +17,10 @@ class BottleMessage {
 
   /// YYYY-MM-DD; null = đã đến hạn.
   final String? notBefore;
+
+  /// Lớp của bé được nhận thư (3 hoặc 5); null = gửi cả hai bé
+  /// (thư cũ không có trường này vẫn tới cả hai như trước).
+  final int? toGrade;
 }
 
 /// Đọc file messages.json. Mục lỗi bị bỏ riêng lẻ, không bỏ cả file.
@@ -44,11 +49,16 @@ List<BottleMessage> parseMessages(Object? json) {
     final nb = e['not_before'];
     final notBefore =
         (nb is String && _isValidDate(nb)) ? nb : null;
+    final tg = e['to_grade'];
+    final toGrade = (tg is num && (tg.toInt() == 3 || tg.toInt() == 5))
+        ? tg.toInt()
+        : null;
     result.add(BottleMessage(
       id: id,
       text: text,
       coins: coins,
       notBefore: notBefore,
+      toGrade: toGrade,
     ));
   }
   return result;
@@ -63,13 +73,15 @@ bool _isValidDate(String s) {
 }
 
 /// Chọn thư phát được hôm nay: chưa từng có trong DB, đã đến
-/// not_before, và không vượt trần 3 thư mới/ngày (đã nhận
+/// not_before, đúng người nhận (thư gửi riêng lớp [grade] hoặc thư
+/// gửi cả hai), và không vượt trần 3 thư mới/ngày (đã nhận
 /// [receivedToday] thư hôm nay thì còn phát được 3 − receivedToday).
 List<BottleMessage> pickNewMessages({
   required List<BottleMessage> parsed,
   required Set<String> existingIds,
   required int receivedToday,
   required String today,
+  required int grade,
 }) {
   final quota = 3 - receivedToday;
   if (quota <= 0) return const [];
@@ -77,6 +89,7 @@ List<BottleMessage> pickNewMessages({
   for (final m in parsed) {
     if (result.length >= quota) break;
     if (existingIds.contains(m.id)) continue;
+    if (m.toGrade != null && m.toGrade != grade) continue;
     if (m.notBefore != null && m.notBefore!.compareTo(today) > 0) continue;
     result.add(m);
   }

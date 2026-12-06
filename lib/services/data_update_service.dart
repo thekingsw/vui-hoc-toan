@@ -367,7 +367,8 @@ Future<DataUpdateResult> checkAndUpdateData(
 
   var newBottles = 0;
   if (appDb != null && remote.messages != null) {
-    newBottles = await _fetchBottleMessages(appDb, remote.messages!, errors);
+    newBottles =
+        await _fetchBottleMessages(appDb, remote.messages!, errors, grade: grade);
   }
   if (appDb != null && remote.season != null) {
     await _fetchSeasonConfig(appDb, remote.season!, errors);
@@ -412,7 +413,8 @@ Future<void> _fetchSeasonConfig(
 /// Tải messages.json, kiểm sha256, phát thư mới (trần 3/ngày, không
 /// phát lại thư cũ). Lỗi mạng im lặng — trả về số thư mới nhận.
 Future<int> _fetchBottleMessages(
-    AppDatabase db, MessagesEntry entry, List<String> errors) async {
+    AppDatabase db, MessagesEntry entry, List<String> errors,
+    {required int grade}) async {
   try {
     final resp = await http
         .get(Uri.parse('$contentBaseUrl${entry.file}'),
@@ -438,6 +440,7 @@ Future<int> _fetchBottleMessages(
       existingIds: await db.bottleIds(),
       receivedToday: receivedToday,
       today: todayString(now),
+      grade: grade,
     );
     for (final m in fresh) {
       await db.insertBottleMessage(
