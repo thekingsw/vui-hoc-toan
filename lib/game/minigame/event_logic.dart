@@ -16,6 +16,7 @@ class EventTheme {
     this.cardDecor,
     this.cardBorderColor,
     this.reindeer,
+    this.sceneSuffix,
   });
 
   /// Tên file nhạc nền event trong gói asset, vd
@@ -41,6 +42,11 @@ class EventTheme {
   /// Ảnh xe tuần lộc bay qua bản đồ theo chu kỳ; null = không bay.
   final String? reindeer;
 
+  /// Hậu tố nền cảnh đảo theo event (vd `_winter`): nền thường
+  /// `..._bg.webp` → nền event `..._bg_winter.webp`. Null/rỗng =
+  /// nền thường.
+  final String? sceneSuffix;
+
   bool get isEmpty =>
       music == null &&
       !snowfall &&
@@ -48,7 +54,8 @@ class EventTheme {
       cannonBg == null &&
       cardDecor == null &&
       cardBorderColor == null &&
-      reindeer == null;
+      reindeer == null &&
+      sceneSuffix == null;
 }
 
 /// Cấu hình event = season + theme giao diện.
@@ -91,6 +98,7 @@ EventTheme parseEventTheme(dynamic json) {
     cardDecor: _strOrNull(m['card_decor']),
     cardBorderColor: _colorOrNull(m['card_border_color']),
     reindeer: _strOrNull(m['reindeer']),
+    sceneSuffix: _strOrNull(m['scene_suffix']),
   );
 }
 
@@ -123,3 +131,15 @@ String? eventBackgroundFor(EventTheme theme, {required bool fishing}) =>
 /// Chọn nhạc nền: event mở + có nhạc event thì trả đường dẫn nhạc
 /// event trong gói asset, còn lại null (nhạc thường trong APK).
 String? eventMusicFor(EventTheme theme) => theme.music;
+
+/// Đường dẫn nền cảnh đảo theo event: theme có [EventTheme.sceneSuffix]
+/// và đường dẫn thường kết thúc bằng `_bg.webp` thì chèn hậu tố
+/// trước `.webp` (`..._bg.webp` → `..._bg_winter.webp`). Không có
+/// hậu tố hoặc đường dẫn lạ → trả nguyên đường dẫn thường.
+String eventSceneBackground(String backgroundPath, EventTheme theme) {
+  final suffix = theme.sceneSuffix;
+  if (suffix == null || suffix.isEmpty) return backgroundPath;
+  const tail = '_bg.webp';
+  if (!backgroundPath.endsWith(tail)) return backgroundPath;
+  return '${backgroundPath.substring(0, backgroundPath.length - '.webp'.length)}$suffix.webp';
+}

@@ -123,4 +123,39 @@ void main() {
       expect(eventMusicFor(theme), 'assets/sounds/music_jingle_bells.ogg');
     });
   });
+
+  group('scene_suffix / eventSceneBackground', () {
+    test('parse scene_suffix; thiếu/rỗng/sai kiểu → null', () {
+      expect(parseEventTheme({'scene_suffix': '_winter'}).sceneSuffix,
+          '_winter');
+      expect(parseEventTheme({'scene_suffix': ''}).sceneSuffix, isNull);
+      expect(parseEventTheme({'scene_suffix': 42}).sceneSuffix, isNull);
+      expect(parseEventTheme({}).sceneSuffix, isNull);
+    });
+
+    test('có hậu tố: chèn trước .webp của nền _bg.webp', () {
+      const theme = EventTheme(sceneSuffix: '_winter');
+      expect(
+        eventSceneBackground(
+            'assets/images/scenes/lop3_on_tap_bo_sung_bg.webp', theme),
+        'assets/images/scenes/lop3_on_tap_bo_sung_bg_winter.webp',
+      );
+      expect(theme.isEmpty, isFalse);
+    });
+
+    test('không hậu tố → nguyên đường dẫn thường', () {
+      const empty = EventTheme();
+      expect(
+        eventSceneBackground('assets/images/scenes/hinh_phang_bg.webp', empty),
+        'assets/images/scenes/hinh_phang_bg.webp',
+      );
+    });
+
+    test('đường dẫn lạ (không kết thúc _bg.webp) → nguyên đường dẫn', () {
+      const theme = EventTheme(sceneSuffix: '_winter');
+      expect(eventSceneBackground('assets/images/scenes/la.webp', theme),
+          'assets/images/scenes/la.webp');
+      expect(eventSceneBackground('', theme), '');
+    });
+  });
 }

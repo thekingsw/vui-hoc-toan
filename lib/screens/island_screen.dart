@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../game/chest_widget.dart';
 import '../game/game_image.dart';
+import '../game/minigame/event_logic.dart';
 import '../game/map/map_theme_logic.dart';
 import '../game/map/map_theme_painter.dart';
 import '../game/mascot/outfit_mascot.dart';
@@ -16,6 +17,7 @@ import '../game/scene/node_state.dart';
 import '../game/scene/scene_config.dart';
 import '../models/question.dart';
 import '../providers/app_providers.dart';
+import '../services/asset_pack_service.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
 import '../widgets/speech_bubble.dart';
@@ -84,6 +86,17 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     });
   }
 
+  /// Đường dẫn nền cảnh đảo: event mở + theme có `scene_suffix`
+  /// thì dùng nền theo event, nhưng chỉ khi file đó thật sự có
+  /// trong gói asset đã tải về — thiếu file mùa đông thì quay về
+  /// nền thường (không trắng nền, không rơi xuống tranh vẽ code).
+  String _sceneBackground(EventTheme theme) {
+    final normal = _config?.background ?? '';
+    final themed = eventSceneBackground(normal, theme);
+    if (themed == normal) return normal;
+    return AssetPackCache.fileFor(themed) != null ? themed : normal;
+  }
+
   /// Vị trí điểm dừng: từ file cấu hình; thiếu thì tự xếp zig-zag
   /// giãn theo tranh dài (bài đầu 0,93 → bài cuối 0,14).
   SceneNodeSpot _spotFor(Lesson lesson, int index, int count) {
@@ -134,6 +147,8 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
         ref.watch(viewedLessonsProvider(widget.data.islandId));
     final progressAsync = ref.watch(islandProgressProvider);
     final reduceEffects = ref.watch(reduceEffectsProvider);
+    final eventTheme =
+        ref.watch(eventThemeProvider).valueOrNull ?? const EventTheme();
     final lessons = widget.data.lessonsOnly;
     final boss = widget.data.bossLesson;
     final stars = progressAsync.maybeWhen(
@@ -169,6 +184,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                   done: done,
                   viewed: viewed,
                   reduceEffects: reduceEffects,
+                  eventTheme: eventTheme,
                 ),
               ),
             ),
@@ -182,6 +198,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
     required Set<String> done,
     required Set<String> viewed,
     required bool reduceEffects,
+    required EventTheme eventTheme,
   }) {
     final bossUnlocked = isBossUnlocked(done, widget.data);
     final remaining = lessons.where((l) => !done.contains(l.lessonId)).length;
@@ -265,7 +282,7 @@ class _IslandScreenState extends ConsumerState<IslandScreen>
                       right: 0,
                       height: sceneHeight,
                       child: GameImage(
-                        assetPath: _config?.background ?? '',
+                        assetPath: _sceneBackground(eventTheme),
                         fit: BoxFit.cover,
                         fallback: CustomPaint(
                           painter: _SceneBackgroundPainter(
