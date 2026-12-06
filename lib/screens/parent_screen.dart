@@ -963,41 +963,62 @@ class _LearningOverview extends ConsumerWidget {
             ],
           ),
           if (skills.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const Text('Kỹ năng (yếu → mạnh)',
+            const SizedBox(height: 16),
+            const Text('Kỹ năng',
                 style: TextStyle(
                     fontFamily: 'Baloo2',
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: GameColors.ink)),
+            const SizedBox(height: 2),
+            Text('Yếu nhất ở trên — ưu tiên luyện trước',
+                style: TextStyle(
+                    fontSize: 13,
+                    color: GameColors.ink.withOpacity(0.65))),
             const SizedBox(height: 8),
             for (final s in skills)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 3, child: Text(s.skill)),
-                    Expanded(
-                      flex: 4,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: s.accuracy,
-                          minHeight: 10,
-                          backgroundColor:
-                              GameColors.seaLight.withOpacity(0.25),
-                          valueColor: AlwaysStoppedAnimation(
-                            s.accuracy < 0.5
-                                ? GameColors.wrongSoft
-                                : s.accuracy < 0.8
-                                    ? GameColors.accent
-                                    : GameColors.correct,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            prettySkillName(s.skill),
+                            style: const TextStyle(
+                                fontFamily: 'Baloo2',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: GameColors.ink),
                           ),
+                        ),
+                        Text(
+                          '${(s.accuracy * 100).round()}% · ${s.correct}/${s.total} câu',
+                          style: TextStyle(
+                              fontSize: 13,
+                              color: GameColors.ink.withOpacity(0.65)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: s.accuracy,
+                        minHeight: 10,
+                        backgroundColor:
+                            GameColors.seaLight.withOpacity(0.25),
+                        valueColor: AlwaysStoppedAnimation(
+                          s.accuracy < 0.5
+                              ? GameColors.wrongSoft
+                              : s.accuracy < 0.8
+                                  ? GameColors.accent
+                                  : GameColors.correct,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text('${s.correct}/${s.total}'),
                   ],
                 ),
               ),

@@ -5,6 +5,8 @@
 /// hộp 1 → 1 ngày, 2 → 3 ngày, 3 → 7 ngày, 4 → 14 ngày, 5 → 30 ngày.
 library;
 
+import 'skill_logic.dart';
+
 const int kMaxBox = 5;
 const List<int> kBoxIntervalDays = [1, 3, 7, 14, 30];
 
@@ -79,6 +81,25 @@ class SkillStat {
 
   int get total => correct + wrong;
   double get accuracy => total == 0 ? 1 : correct / total;
+}
+
+/// Gộp thống kê theo 13 kỹ năng chuẩn: skill_stats lưu tag thô của
+/// từng câu (74 biến thể không nhất quán) nên phải gộp qua
+/// [skillForTag] rồi cộng dồn đúng/sai. Tag rác (toàn số hoặc quá
+/// ngắn, vd «2») bị bỏ — không phải kỹ năng thật.
+List<SkillStat> groupSkillStats(List<SkillStat> stats) {
+  final bySkill = <String, ({int correct, int wrong})>{};
+  for (final s in stats) {
+    final id = skillForTag(s.skill);
+    if (id.length < 3 || RegExp(r'^\d+$').hasMatch(id)) continue;
+    final cur = bySkill[id] ?? (correct: 0, wrong: 0);
+    bySkill[id] =
+        (correct: cur.correct + s.correct, wrong: cur.wrong + s.wrong);
+  }
+  return [
+    for (final e in bySkill.entries)
+      SkillStat(skill: e.key, correct: e.value.correct, wrong: e.value.wrong),
+  ];
 }
 
 /// Kỹ năng yếu nhất: tỉ lệ đúng thấp nhất trong số kỹ năng đã làm

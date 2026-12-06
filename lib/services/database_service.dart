@@ -1154,6 +1154,9 @@ class AppDatabase {
       }
     }
     if (skill != null && skill.isNotEmpty) {
+      // Ghi theo kỹ năng chuẩn hóa (13 kỹ năng) thay vì tag thô của
+      // câu, tránh skill_stats phình thành hàng chục biến thể tag.
+      final skillId = skillForTag(skill);
       await d.rawInsert(
         'INSERT INTO skill_stats(profile_id, skill, correct_count, wrong_count, last_at) '
         'VALUES(?, ?, ?, ?, ?) '
@@ -1161,10 +1164,9 @@ class AppDatabase {
         'correct_count = correct_count + excluded.correct_count, '
         'wrong_count = wrong_count + excluded.wrong_count, '
         'last_at = excluded.last_at',
-        [activeProfileId, skill, correct ? 1 : 0, correct ? 0 : 1, now],
+        [activeProfileId, skillId, correct ? 1 : 0, correct ? 0 : 1, now],
       );
       // F4: cửa sổ 20 câu gần nhất theo kỹ năng chuẩn hóa.
-      final skillId = skillForTag(skill);
       await d.insert('skill_window', {
         'profile_id': activeProfileId,
         'skill': skillId,
@@ -1268,20 +1270,25 @@ class AppDatabase {
       where: 'profile_id = ?',
       whereArgs: [pid],
     );
-    final stats = rows
+    final raw = rows
         .map((r) => SkillStat(
               skill: r['skill'] as String,
               correct: (r['correct_count'] as int?) ?? 0,
               wrong: (r['wrong_count'] as int?) ?? 0,
             ))
         .toList();
+    // Gộp tag thô về 13 kỹ năng chuẩn (skill_stats tích lũy theo
+    // tag đầu của câu, nhiều biến thể) — bảng phụ huynh và gợi ý
+    // «Cần luyện thêm» đều đọc qua đây nên chỉ hiện kỹ năng chuẩn.
+    final stats = groupSkillStats(raw);
     if (stats.isEmpty) return stats;
     final grade = pid == activeProfileId
         ? await activeProfileGrade()
         : normalizeGrade((await profileById(pid))?.grade);
     final allowed = await _skillsForGrade(grade);
     if (allowed.isEmpty) return stats;
-    return stats.where((s) => allowed.contains(s.skill)).toList();
+    final allowedGrouped = allowed.map(skillForTag).toSet();
+    return stats.where((s) => allowedGrouped.contains(s.skill)).toList();
   }
 
   /// Tập tag đầu (kỹ năng chính) của mọi câu thuộc đảo có grade =
@@ -1632,7 +1639,7 @@ class AppDatabase {
       'VALUES(?, ?, 0, 1, ?) '
       'ON CONFLICT(profile_id, skill) DO UPDATE SET '
       'wrong_count = wrong_count + 1, last_at = excluded.last_at',
-      [activeProfileId, skill, now],
+      [activeProfileId, skillForTag(skill), now],
     );
   }
 
