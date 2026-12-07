@@ -112,12 +112,33 @@ Future<void> loadTestFonts() async {
         File(e.$2).readAsBytes().then((b) => ByteData.view(b.buffer)));
     await loader.load();
   }
-  final icons = FontLoader('MaterialIcons');
-  icons.addFont(File(
-          '/home/hatch/workspace/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-      .readAsBytes()
-      .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  // MaterialIcons nằm trong SDK Flutter đang chạy test — tìm theo đường
+  // dẫn của Dart đang chạy, KHÔNG gán cứng đường dẫn máy dev (trên
+  // runner CI Flutter nằm chỗ khác, gán cứng làm 6 test góc phụ huynh
+  // đỏ PathNotFoundException). Không tìm thấy thì bỏ qua, icon hiện
+  // ô vuông nhưng đo tràn chữ vẫn đúng.
+  final iconsPath = _materialIconsPath();
+  if (iconsPath != null) {
+    final icons = FontLoader('MaterialIcons');
+    icons.addFont(File(iconsPath)
+        .readAsBytes()
+        .then((b) => ByteData.view(b.buffer)));
+    await icons.load();
+  }
+}
+
+/// Tìm MaterialIcons-Regular.otf trong SDK Flutter đang chạy test:
+/// Dart chạy test nằm ở <flutter>/bin/cache/dart-sdk/bin/dart nên đi
+/// lên 3 cấp là tới <flutter>/bin/cache.
+String? _materialIconsPath() {
+  final fromSdk =
+      '${File(Platform.resolvedExecutable).parent.parent.parent.path}/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  const legacyDev =
+      '/home/hatch/workspace/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  for (final p in [fromSdk, legacyDev]) {
+    if (File(p).existsSync()) return p;
+  }
+  return null;
 }
 
 /// BadgeService giả: skills() thật nạp `assets/config/skills.json` qua
