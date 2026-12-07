@@ -35,6 +35,8 @@ jobs:
           # file .b64 (AAPT không chấp nhận file lạ trong thư mục res)
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             base64 -d "android/app/src/main/res/mipmap-$d/ic_launcher.png.b64" > "android/app/src/main/res/mipmap-$d/ic_launcher.png"
+            base64 -d "android/app/src/main/res/mipmap-$d/ic_launcher_noel.png.b64" > "android/app/src/main/res/mipmap-$d/ic_launcher_noel.png"
+            rm "android/app/src/main/res/mipmap-$d/ic_launcher_noel.png.b64"
             rm "android/app/src/main/res/mipmap-$d/ic_launcher.png.b64"
           done
 
