@@ -20,6 +20,7 @@ import '../game/shop/shop_screen.dart';
 import '../models/question.dart';
 import 'playground_screen.dart';
 import '../providers/app_providers.dart';
+import '../services/app_icon_service.dart';
 import '../services/avatar_logic.dart';
 import '../services/database_service.dart';
 import '../services/profile_logic.dart';
@@ -99,6 +100,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (!mounted) return;
       sound.setEventMusic(theme.music);
       sound.startMusic();
+      // Icon app theo event (1.27.13): áp dụng một lần lúc mở app.
+      AppIconService.applyEventIcon(theme);
       _questGreeting();
     });
   }
@@ -321,6 +324,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.listen<int>(progressRefreshProvider, (prev, next) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _checkMilestone());
+    });
+    // Icon app theo event (1.27.13): theme đổi (mở/hết event) thì
+    // đổi icon launcher cho khớp (lúc mở app áp dụng ở initState).
+    ref.listen(eventThemeProvider, (_, theme) {
+      final t = theme.valueOrNull;
+      if (t != null) AppIconService.applyEventIcon(t);
     });
 
     return Scaffold(

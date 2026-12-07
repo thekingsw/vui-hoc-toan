@@ -32,6 +32,22 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Icon Noel theo event (1.27.13): bí danh launcher mang icon
+             mùa đông, mặc định TẮT. App tự bật khi event mở (theme có
+             sceneSuffix) và tắt khi hết event — icon thường quay lại.
+             Đổi icon bằng PackageManager, không cần cài lại app. -->
+        <activity-alias
+            android:name=".MainActivityNoel"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_noel"
+            android:label="Đảo toán học"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

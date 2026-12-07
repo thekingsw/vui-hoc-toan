@@ -1,6 +1,8 @@
 package vn.tinker.toan_lop_5
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -26,6 +28,46 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        // Đổi icon app theo event (1.27.13): bật bí danh launcher
+        // mang icon Noel thì icon thường tắt, và ngược lại. Chỉ
+        // đổi khi trạng thái khác lần trước để tránh gọi thừa.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.tinker.toan_lop_5/app_icon")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "setEventIcon") {
+                    val eventActive = call.argument<Boolean>("eventActive") ?: false
+                    setEventIcon(eventActive)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private var lastEventIcon: Boolean? = null
+
+    private fun setEventIcon(eventActive: Boolean) {
+        if (lastEventIcon == eventActive) return
+        lastEventIcon = eventActive
+        try {
+            val pm = packageManager
+            val main = ComponentName(this, MainActivity::class.java)
+            val noel = ComponentName(this, "$packageName.MainActivityNoel")
+            val mainState = if (eventActive)
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            else
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            val noelState = if (eventActive)
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            pm.setComponentEnabledSetting(
+                main, mainState, PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(
+                noel, noelState, PackageManager.DONT_KILL_APP)
+        } catch (_: Exception) {
+            // Đổi icon lỗi thì giữ icon hiện tại, không crash app.
+            lastEventIcon = null
+        }
     }
 
     private fun vibrate(durationMs: Long, amplitude: Int) {
