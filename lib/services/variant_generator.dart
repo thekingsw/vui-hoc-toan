@@ -269,10 +269,81 @@ String? _replacementFor(String old, Random rnd) {
   return null;
 }
 
+/// Số lần [sub] xuất hiện trong [text] (không chồng lấn).
+int _occurrences(String text, String sub) {
+  var n = 0;
+  var i = 0;
+  while (true) {
+    final j = text.indexOf(sub, i);
+    if (j < 0) return n;
+    n++;
+    i = j + sub.length;
+  }
+}
+
+/// Số lần [num] xuất hiện ĐỨNG RIÊNG trong [text] (không dính chữ
+/// số, dấu chấm hay dấu phẩy hai bên — tức không phải một phần của
+/// số khác hay số thập phân).
+int _standaloneOccurrences(String text, String num) {
+  return RegExp('(?<![\\d.,])${RegExp.escape(num)}(?![\\d.,])')
+      .allMatches(text)
+      .length;
+}
+
+/// Dạng hiển thị của [old] (số trong calc, dấu chấm) trong đề bài:
+/// dấu phẩy VN ("12,5") hay dấu chấm ("12.5"). Chỉ tính khi số đó
+/// xuất hiện đứng riêng trong đề.
+String? _promptFormOf(String prompt, String old) {
+  final vn = old.replaceAll('.', ',');
+  if (_standaloneOccurrences(prompt, vn) > 0) return vn;
+  if (_standaloneOccurrences(prompt, old) > 0) return old;
+  return null;
+}
+
+/// Câu này có phải câu về phân số thập phân không (tag hoặc đề bài).
+bool _isDecimalFractionQuestion(Question q) {
+  if (q.tags.any((t) => t.contains('phan_so_thap_phan'))) return true;
+  return q.prompt.contains('phân số thập phân');
+}
+
+/// CHỐT CHẶN (07/12/2026, theo ý anh): câu này có được sinh biến
+/// thể không. Chỉ đổi số khi số liệu là dữ kiện thuần túy.
+/// KHÔNG sinh cho câu mà ý nghĩa gắn với quan hệ giữa các số:
+/// phân số/hỗn số/quy đồng/rút gọn (đổi số là đổi luôn dạng phân
+/// số), so sánh (đổi số là đổi luôn thứ tự/điểm mấu chốt của bài),
+/// tỉ số/phần trăm (số "đẹp" đã chọn sẵn để kết quả gọn), câu có
+/// hình (hình vẽ gắn với số cũ), câu nhắc tới tử số/mẫu số/hỗn số.
+/// Đổi số bằng code nhìn thì tiện nhưng sai thì sai âm thầm ngay
+/// trong lúc bé đang học, nên mặc định là CẤM, chỉ mở cho câu an
+/// toàn — ngược với kiểu cũ (mặc định cho, chặn sau khi đã sai).
+bool _isVariantBlocked(Question q) {
+  if (q.figure != null) return true;
+  const blockedTags = [
+    'phan_so',
+    'hon_so',
+    'quy_dong',
+    'rut_gon',
+    'so_sanh',
+    'ti_so',
+    'phan_tram',
+  ];
+  for (final t in q.tags) {
+    for (final b in blockedTags) {
+      if (t.contains(b)) return true;
+    }
+  }
+  final p = q.prompt;
+  if (p.contains('tử số') || p.contains('mẫu số') || p.contains('hỗn số')) {
+    return true;
+  }
+  return false;
+}
+
 /// Thử sinh 1 câu biến thể từ [q]. Không sinh được thì trả null
 /// (nơi gọi dùng nguyên câu gốc).
 Question? makeVariant(Question q, {Random? random}) {
   final rnd = random ?? Random();
+  if (_isVariantBlocked(q)) return null;
   if (q.type != QuestionType.mcq &&
       q.type != QuestionType.fillNumber &&
       q.type != QuestionType.columnCalc) {
@@ -291,11 +362,27 @@ Question? makeVariant(Question q, {Random? random}) {
     inCalc.add(m.group(0)!);
   }
   final replaceMap = <String, String>{}; // số trong calc -> số mới (dạng calc)
+  // NGUYÊN TẮC AN TOÀN (07/12/2026, vụ P luyện Phân số thập phân):
+  // số nào đổi trong calc thì BẮT BUỘC phải đổi được y hệt trong đề.
+  // Regex ranh giới từ chối số đứng cuối câu ("...là 100.") hay trước
+  // dấu phẩy ("...với 2,") và số lồng trong số khác ("2" trong "25")
+  // — khi đó đáp án tính theo số mới mà đề vẫn hiện số cũ, bé trả
+  // lời đúng theo đề vẫn bị chấm sai. Chỉ thay số mà MỌI lần xuất
+  // hiện trong đề đều đứng riêng và thay được; còn không thì giữ
+  // nguyên số đó (hoặc bỏ biến thể, xem dưới).
+  final promptForms = <String, String>{};
   for (final old in inCalc) {
-    final vn = old.replaceAll('.', ',');
-    if (!q.prompt.contains(vn) && !q.prompt.contains(old)) continue;
+    final form = _promptFormOf(q.prompt, old);
+    if (form == null) continue;
+    if (_occurrences(q.prompt, form) !=
+        _standaloneOccurrences(q.prompt, form)) {
+      continue; // có lần xuất hiện bị chặn (cuối câu/dấu phẩy/lồng số)
+    }
     final rep = _replacementFor(old, rnd);
-    if (rep != null) replaceMap[old] = rep;
+    if (rep != null) {
+      replaceMap[old] = rep;
+      promptForms[old] = form;
+    }
   }
   if (replaceMap.isEmpty) return null;
 
@@ -313,6 +400,16 @@ Question? makeVariant(Question q, {Random? random}) {
   if (newValue == null || newValue.isNegative || newValue == oldValue) {
     return null;
   }
+  // Câu về phân số thập phân: đáp án sau khi đổi số vẫn phải là
+  // phân số thập phân thật (mẫu 10/100/1000 — tức mẫu rút gọn là
+  // ước của 1000 và khác 1). Không thì "8/2" thành "4/1" hay
+  // "6/6 × 25" thành "1/1" — đúng số học nhưng sai ý nghĩa bài,
+  // bé học sai khái niệm mà không có cách nào nhận ra.
+  if (_isDecimalFractionQuestion(q) &&
+      (newValue.den == BigInt.one ||
+          BigInt.from(1000) % newValue.den != BigInt.zero)) {
+    return null;
+  }
   // Tránh đáp án quá lớn
   if (newValue.num.abs() > BigInt.from(10000000) * newValue.den) return null;
   final newAnswer = _formatLike(newValue, answer);
@@ -323,18 +420,26 @@ Question? makeVariant(Question q, {Random? random}) {
     if (_formatLike(newValue, newAnswer) != newAnswer) return null;
   }
 
-  // Thay số trong đề theo dạng hiển thị VN
+  // Thay số trong đề theo dạng hiển thị của từng số trong đề gốc.
+  // Lưới an toàn cuối: số lần thay được trong đề phải bằng đúng số
+  // lần số đó xuất hiện đứng riêng trong đề gốc — lệch là do lần
+  // thay trước đã làm biến dạng đề (vd số mới trùng số khác), thì
+  // bỏ biến thể, dùng câu gốc.
   var newPrompt = q.prompt;
   for (final old in olds) {
     final rep = replaceMap[old]!;
-    final oldVn = old.replaceAll('.', ',');
-    final repVn = rep.replaceAll('.', ',');
-    if (newPrompt.contains(oldVn)) {
-      newPrompt = newPrompt.replaceAllMapped(
-        RegExp(r'(?<![\d.,])' + RegExp.escape(oldVn) + r'(?![\d.,])'),
-        (_) => repVn,
-      );
-    }
+    final form = promptForms[old]!;
+    final repForm = form == old ? rep : rep.replaceAll('.', ',');
+    final expected = _standaloneOccurrences(q.prompt, form);
+    var replaced = 0;
+    newPrompt = newPrompt.replaceAllMapped(
+      RegExp(r'(?<![\d.,])' + RegExp.escape(form) + r'(?![\d.,])'),
+      (_) {
+        replaced++;
+        return repForm;
+      },
+    );
+    if (replaced != expected) return null;
   }
   if (newPrompt == q.prompt) return null;
 
@@ -380,7 +485,9 @@ Question? makeVariant(Question q, {Random? random}) {
         ? _variantColumn(q, replaceMap)
         : q.column,
     unit: q.unit,
-    hint: q.hint,
+    hint: null, // gợi ý cũ nhắc tới số cũ (vd "Nhân 7 với 6 trước...")
+      // — đổi số xong mà giữ hint thì bé làm theo số cũ; bỏ như lời
+      // giải và hình (07/12/2026, lỗ cùng họ với vụ P)
     explanation: null, // lời giải cũ gắn với số cũ — bỏ để tránh sai
     calc: newCalc,
     tags: q.tags,

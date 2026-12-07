@@ -111,6 +111,60 @@ void main() {
       expect(t!.lessonId, 'l1');
     });
 
+    // Hồi quy vụ P 07/12/2026: nhiệm vụ "So sánh số thập phân" mở
+    // nhầm bài Phân số thập phân vì chỉ gom nhóm rộng rồi lấy bài
+    // đầu tiên có câu thuộc nhóm.
+    test('weak_skill ưu tiên bài có câu đúng tag yếu, không lấy bài đầu tiên cùng nhóm', () {
+      final real = {
+        'on_tap_bo_sung': island('on_tap_bo_sung', ['phan_so_thap_phan'],
+            tagByLesson: {'phan_so_thap_phan': 'doi_phan_so_thap_phan'}),
+        'so_thap_phan': island('so_thap_phan', ['so_sanh_so_thap_phan'],
+            tagByLesson: {'so_sanh_so_thap_phan': 'so_sanh_so_thap_phan'}),
+      };
+      const realOrder = ['on_tap_bo_sung', 'so_thap_phan'];
+      final t = questTargetFor(
+        questId: 'weak_skill',
+        extra: 'so_sanh_so_thap_phan',
+        islandOrder: realOrder,
+        islands: real,
+        unlockedIds: const {'on_tap_bo_sung', 'so_thap_phan'},
+        doneByIsland: const {},
+        viewedByIsland: const {},
+        currentIsland: 'on_tap_bo_sung',
+      );
+      expect(t!.kind, QuestTargetKind.practice);
+      expect(t.islandId, 'so_thap_phan');
+      expect(t.lessonId, 'so_sanh_so_thap_phan');
+    });
+
+    test('weak_skill với mã nhóm thì tới bài có nhiều câu thuộc nhóm nhất', () {
+      IslandData multi(String id, String lessonId, String tag, int n) =>
+          IslandData(
+            islandId: id,
+            title: id,
+            order: 0,
+            lessons: [Lesson(lessonId: lessonId, kind: 'lesson', title: lessonId)],
+            questions: [
+              for (var i = 0; i < n; i++) q('${lessonId}_q$i', lessonId, tag),
+            ],
+          );
+      final islands2 = {
+        'a': multi('a', 'phan_so_thap_phan', 'doi_phan_so_thap_phan', 1),
+        'b': multi('b', 'so_sanh_so_thap_phan', 'so_sanh_so_thap_phan', 2),
+      };
+      final t = questTargetFor(
+        questId: 'weak_skill',
+        extra: 'so_thap_phan',
+        islandOrder: const ['a', 'b'],
+        islands: islands2,
+        unlockedIds: const {'a', 'b'},
+        doneByIsland: const {},
+        viewedByIsland: const {},
+        currentIsland: 'a',
+      );
+      expect(t!.lessonId, 'so_sanh_so_thap_phan');
+    });
+
     test('chưa có dữ liệu đảo nào thì null', () {
       final t = questTargetFor(
         questId: 'practice_one',

@@ -166,7 +166,14 @@ class QuestService {
             await _db.setQuestProgress(today, q.id, q.progress + 1);
           }
         case 'weak_skill':
-          if (skill != null && skill == q.extra) {
+          // So theo nhóm kỹ năng đã chuẩn hóa (07/12/2026, vụ P):
+          // extra có thể là tag thô cũ ("so_sanh_so_thap_phan") còn
+          // skill là tag đầu của câu vừa trả lời — so chuỗi thô thì
+          // không bao giờ khớp, nhiệm vụ không bao giờ tăng tiến độ
+          // dù bé làm đúng bài được giao.
+          if (skill != null &&
+              q.extra != null &&
+              skillForTag(skill) == skillForTag(q.extra!)) {
             await _db.setQuestProgress(today, q.id, q.progress + 1);
           }
         case 'combo3':

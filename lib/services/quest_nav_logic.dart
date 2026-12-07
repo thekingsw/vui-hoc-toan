@@ -28,8 +28,12 @@ class QuestTarget {
 /// - `review_due` → màn Ôn lại.
 /// - `new_lesson` → màn Học của bài đầu tiên chưa xem (theo thứ tự
 ///   đảo đã mở); hết bài chưa xem thì luyện bài gợi ý.
-/// - `weak_skill` → Luyện tập bài đầu tiên có câu thuộc kỹ năng
-///   [extra]; không tìm thấy thì luyện bài gợi ý.
+/// - `weak_skill` → Luyện tập bài khớp kỹ năng [extra] nhất: ưu tiên
+///   bài có nhiều câu mang đúng tag đó nhất (vd "so_sanh_so_thap_phan"
+///   thì tới bài So sánh số thập phân, không phải bài Phân số thập
+///   phân chỉ vì cùng nhóm "số thập phân"); không có tag khớp thì
+///   tới bài có nhiều câu cùng nhóm kỹ năng nhất; không tìm thấy thì
+///   luyện bài gợi ý.
 /// - còn lại (`practice_one`/`combo3`/`answer_any`) → Luyện tập
 ///   bài gợi ý: bài đầu tiên chưa xong trên đảo hiện tại (xong hết
 ///   thì bài đầu tiên của đảo hiện tại, đảo hiện tại chưa có dữ
@@ -91,19 +95,36 @@ QuestTarget? questTargetFor({
       return suggestedPractice();
     case 'weak_skill':
       if (extra != null && extra.isNotEmpty) {
-        final skill = skillForTag(extra);
+        // 07/12/2026, vụ P: extra là tag thô ("so_sanh_so_thap_phan")
+        // mà chỉ gom theo nhóm rộng ("so_thap_phan") rồi lấy bài ĐẦU
+        // TIÊN có câu thuộc nhóm thì mở nhầm bài Phân số thập phân.
+        // Chọn bài khớp nhất: nhiều câu đúng tag nhất trước, rồi
+        // mới tới nhiều câu cùng nhóm nhất; hòa thì lấy bài trước
+        // theo thứ tự đảo.
+        final want = normalizeTag(extra);
+        final wantSkill = skillForTag(extra);
+        QuestTarget? best;
+        var bestExact = 0;
+        var bestGroup = 0;
         for (final d in unlockedIslands()) {
           for (final l in d.lessonsOnly) {
-            final hasSkill = d
-                .questionsForLesson(l.lessonId)
-                .any((q) =>
-                    q.tags.isNotEmpty && skillForTag(q.tags.first) == skill);
-            if (hasSkill) {
-              return QuestTarget(
+            var exact = 0;
+            var group = 0;
+            for (final q in d.questionsForLesson(l.lessonId)) {
+              if (q.tags.isEmpty) continue;
+              if (normalizeTag(q.tags.first) == want) exact++;
+              if (skillForTag(q.tags.first) == wantSkill) group++;
+            }
+            if (exact > bestExact ||
+                (exact == bestExact && group > bestGroup)) {
+              bestExact = exact;
+              bestGroup = group;
+              best = QuestTarget(
                   QuestTargetKind.practice, d.islandId, l.lessonId);
             }
           }
         }
+        if (best != null && (bestExact > 0 || bestGroup > 0)) return best;
       }
       return suggestedPractice();
     default:
