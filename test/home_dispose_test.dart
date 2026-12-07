@@ -72,6 +72,11 @@ void main() {
       todayQuestsProvider.overrideWith((ref) async => const []),
       unopenedBottleProvider.overrideWith((ref) async => 0),
       unseenBadgeProvider.overrideWith((ref) async => 0),
+      // Màn hình chính từ 1.27.11 đọc newShopItemsProvider (chấm đỏ
+      // món mới ở dock Cửa hàng) — FakeDb trả Future<void> cho mọi
+      // lời gọi nên phải ghi đè, nếu không seenShopItemIds() trả
+      // sai kiểu Future<Set<String>> và test gãy.
+      newShopItemsProvider.overrideWith((ref) async => const <String>{}),
     ];
 
     await tester.pumpWidget(

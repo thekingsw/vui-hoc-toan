@@ -109,7 +109,10 @@ void main() {
         await appDb.createProfile(name: 'P', grade: 5, gender: 'boy');
 
     // Cả hai hồ sơ đều có 2 dòng skill_stats (dòng so_sanh_so_thap_phan
-    // trong hồ sơ lớp 3 là dữ liệu bẩn lọt từ mini game).
+    // trong hồ sơ lớp 3 là dữ liệu bẩn lọt từ mini game). Từ 1.27.10
+    // skillStats() gộp mọi biến thể tag về 13 kỹ năng chuẩn rồi mới
+    // lọc theo lớp, nên tag thô so_sanh_so_thap_phan đọc ra là
+    // so_thap_phan (kỹ năng lớp 5, bị lọc khỏi hồ sơ lớp 3).
     for (final pid in [lop3Id, lop5Id]) {
       await _seedSkill(appDb, pid, 'so_tu_nhien');
       await _seedSkill(appDb, pid, 'so_sanh_so_thap_phan');
@@ -122,7 +125,7 @@ void main() {
     appDb.activeProfileId = lop5Id;
     final lop5Skills = await appDb.skillStats();
     expect(lop5Skills.map((s) => s.skill).toSet(),
-        {'so_tu_nhien', 'so_sanh_so_thap_phan'});
+        {'so_tu_nhien', 'so_thap_phan'});
 
     // Lọc khi đọc, không xóa dữ liệu: dòng bẩn vẫn còn trong DB.
     final d = await appDb.db;
@@ -146,7 +149,9 @@ void main() {
     appDb.activeProfileId = lop5Id;
     await appDb.bumpCompareDecimalWrong();
     var skills = await appDb.skillStats();
-    expect(skills.single.skill, 'so_sanh_so_thap_phan');
+    // Từ 1.27.10 _bumpSkillWrong ghi kỹ năng chuẩn (gộp tag thô
+    // so_sanh_so_thap_phan về so_thap_phan).
+    expect(skills.single.skill, 'so_thap_phan');
     expect(skills.single.wrong, 1);
     expect(skills.single.correct, 0);
 

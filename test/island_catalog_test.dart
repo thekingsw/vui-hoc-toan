@@ -138,10 +138,21 @@ void main() {
         expect(cfg.bossName.isNotEmpty, isTrue, reason: path);
         expect(File(cfg.background).existsSync(), isTrue,
             reason: '$path -> ${cfg.background}');
-        // Đảo lớp 3 chưa có dữ liệu: nodes để trống, màn đảo tự xếp
-        // zig-zag. Riêng đảo 3.1 đã có dữ liệu thật nên đủ nodes.
-        if (meta.grade == 3 && meta.id != 'lop3_on_tap_bo_sung') {
-          expect(cfg.nodes, isEmpty, reason: path);
+        // Nodes: đảo có dữ liệu thật thì điền đủ theo bài (đảo 3.1
+        // từ đầu, thêm 4 đảo lớp 3 từ 1.27.7), đảo chưa có dữ liệu
+        // thì để trống để màn đảo tự xếp zig-zag. Kiểm tra cấu
+        // trúc mọi node thay vì bắt trống: lessonId có, icon tồn
+        // tại, tọa độ trong [0,1], không trùng bài.
+        final seenLessons = <String>{};
+        for (final n in cfg.nodes) {
+          expect(n.lessonId.isNotEmpty, isTrue, reason: path);
+          expect(seenLessons.add(n.lessonId), isTrue,
+              reason: '$path trùng bài ${n.lessonId}');
+          expect(n.x, inInclusiveRange(0.0, 1.0), reason: path);
+          expect(n.y, inInclusiveRange(0.0, 1.0), reason: path);
+          expect(File('assets/images/nodes/${n.icon}.webp').existsSync(),
+              isTrue,
+              reason: '$path -> icon ${n.icon}');
         }
       }
     });
