@@ -24,6 +24,7 @@ class MapThemeCard extends StatelessWidget {
     required this.onTap,
     this.onTrialTap,
     this.isNew = false,
+    this.isEvent = false,
   });
 
   final MapTheme theme;
@@ -38,6 +39,9 @@ class MapThemeCard extends StatelessWidget {
 
   /// Vật phẩm đợt cập nhật mới thêm (bé chưa xem qua).
   final bool isNew;
+
+  /// Vật phẩm event (hiện nhãn «Noel» ở góc thẻ).
+  final bool isEvent;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +133,12 @@ class MapThemeCard extends StatelessWidget {
                 bottom: -4,
                 child: NewItemChip(),
               ),
+            if (isEvent)
+              const Positioned(
+                left: -4,
+                top: -4,
+                child: EventItemChip(),
+              ),
           ],
         ),
       ),
@@ -149,6 +159,7 @@ class CompanionCard extends StatelessWidget {
     required this.onTap,
     this.onTrialTap,
     this.isNew = false,
+    this.isEvent = false,
   });
 
   final Companion companion;
@@ -163,6 +174,9 @@ class CompanionCard extends StatelessWidget {
 
   /// Vật phẩm đợt cập nhật mới thêm (bé chưa xem qua).
   final bool isNew;
+
+  /// Vật phẩm event (hiện nhãn «Noel» ở góc thẻ).
+  final bool isEvent;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +277,12 @@ class CompanionCard extends StatelessWidget {
                 left: -4,
                 bottom: -4,
                 child: NewItemChip(),
+              ),
+            if (isEvent)
+              const Positioned(
+                left: -4,
+                top: -4,
+                child: EventItemChip(),
               ),
           ],
         ),

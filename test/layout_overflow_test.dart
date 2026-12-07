@@ -55,6 +55,10 @@ import 'package:toan_lop_5/widgets/quest_sheet.dart';
 import 'package:toan_lop_5/services/quest_service.dart';
 import 'package:toan_lop_5/game/scene/node_done_badge.dart';
 import 'package:toan_lop_5/widgets/profile_picker.dart';
+import 'package:toan_lop_5/screens/parent_screen.dart';
+import 'package:toan_lop_5/services/database_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'parent_fake_data.dart';
 
 const _sizes = <String, Size>{
   'nhỏ 320x568': Size(320, 568),
@@ -757,6 +761,112 @@ void main() {
     ),
   );
 
+  // Event Noel: banner đầu shop (có ngày kết thúc + chưa rõ ngày),
+  // thẻ chủ đề Đêm Noel + thẻ tuần lộc có nhãn «Noel» góc trái
+  // (kèm nút «Xem thử» góc phải) — không tràn ở màn hẹp/chữ to.
+  layoutCases(
+    'NoelShopBanner có ngày',
+    () => NoelShopBanner(endDate: '2026-12-26', onSeeNoel: _noop),
+  );
+  layoutCases(
+    'NoelShopBanner chưa rõ ngày',
+    () => const NoelShopBanner(endDate: '', onSeeNoel: _noop),
+  );
+  layoutCases(
+    'MapThemeCard Đêm Noel',
+    () => GridView.count(
+      crossAxisCount: 3,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 0.82,
+      padding: const EdgeInsets.all(12),
+      children: const [
+        MapThemeCard(
+          theme: MapTheme(
+              id: 'noel_night',
+              name: 'Đêm Noel',
+              desc: '',
+              price: 250,
+              event: 'noel'),
+          owned: false,
+          active: false,
+          selected: true,
+          coins: 999999,
+          onTap: _noop,
+          onTrialTap: _noop,
+          isEvent: true,
+        ),
+        MapThemeCard(
+          theme: MapTheme(
+              id: 'noel_night',
+              name: 'Đêm Noel',
+              desc: '',
+              price: 250,
+              event: 'noel'),
+          owned: true,
+          active: true,
+          selected: false,
+          coins: 0,
+          onTap: _noop,
+          isEvent: true,
+        ),
+      ],
+    ),
+  );
+  layoutCases(
+    'CompanionCard Tuần lộc',
+    () => GridView.count(
+      crossAxisCount: 3,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 0.82,
+      padding: const EdgeInsets.all(12),
+      children: const [
+        CompanionCard(
+          companion: Companion(
+              id: 'reindeer',
+              name: 'Tuần lộc',
+              desc: '',
+              kind: CompanionKind.fly,
+              prices: [90, 200, 400],
+              images: [
+                'companion_reindeer.webp',
+                'reindeer_bell.webp',
+                'reindeer_wreath.webp',
+              ],
+              event: 'noel'),
+          level: 0,
+          active: false,
+          selected: true,
+          coins: 999999,
+          onTap: _noop,
+          onTrialTap: _noop,
+          isEvent: true,
+        ),
+        CompanionCard(
+          companion: Companion(
+              id: 'reindeer',
+              name: 'Tuần lộc',
+              desc: '',
+              kind: CompanionKind.fly,
+              prices: [90, 200, 400],
+              images: [
+                'companion_reindeer.webp',
+                'reindeer_bell.webp',
+                'reindeer_wreath.webp',
+              ],
+              event: 'noel'),
+          level: 2,
+          active: true,
+          selected: false,
+          coins: 0,
+          onTap: _noop,
+          isEvent: true,
+        ),
+      ],
+    ),
+  );
+
   // F7 7C.4: lớp phủ chủ đề tràn khung bản đồ (mặt trời/trăng/sao).
   layoutCases(
     'MapThemeOverlay hoàng hôn',
@@ -775,6 +885,16 @@ void main() {
       child: Stack(
         fit: StackFit.expand,
         children: [MapThemeOverlay(themeId: 'night', t: 1.3)],
+      ),
+    ),
+  );
+  layoutCases(
+    'MapThemeOverlay đêm Noel',
+    () => const SizedBox(
+      height: 400,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [MapThemeOverlay(themeId: 'noel_night', t: 1.3)],
       ),
     ),
   );
@@ -1240,6 +1360,145 @@ void main() {
       ),
     ),
   );
+
+  // Góc phụ huynh 3 tab (bố cục mới): mở PIN, đi qua cả 3 tab,
+  // mở mục gập «Sao từng đảo» + «Cộng xu thử nghiệm», kiểm không tràn
+  // ở mọi cỡ màn hình × cỡ chữ. Dùng FakeDb (DB thật treo trong
+  // testWidgets vì sqflite_ffi chạy isolate riêng).
+  group('Góc phụ huynh 3 tab', () {
+    setUpAll(() {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      AppDatabase.testDatabasePath = inMemoryDatabasePath;
+    });
+
+    /// Cuộn ListView tới khi [finder] xuất hiện trong cây rồi đưa nó
+    /// về gần đầu khung nhìn. Dùng jumpTo (đồng bộ, không animation)
+    /// thay cho scrollUntilVisible/drag: animation cuộn + pump trong
+    /// test hay gây lỗi «Build scheduled during frame» (future của
+    /// FutureBuilder hoàn tất giữa chừng một frame đang build) và
+    /// scrollUntilVisible chỉ cuộn được một chiều (xuống).
+    Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+      ScrollController controller() =>
+          tester.widget<Scrollable>(find.byType(Scrollable).first).controller!;
+      Future<void> jump(double pixels) async {
+        final c = controller();
+        c.jumpTo(pixels.clamp(0.0, c.position.maxScrollExtent));
+        // pump có Duration để đồng hồ giả trôi: FutureBuilder của
+        // bảng kỹ năng nạp skills.json qua rootBundle, cần thời gian
+        // giả trôi mới hoàn tất (pump() không đối số thì không trôi).
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Quét xuống từng bước cho tới khi mục được dựng.
+      for (var i = 0; i < 40 && finder.evaluate().isEmpty; i++) {
+        await jump(controller().position.pixels + 300);
+      }
+      // Chưa thấy thì quét ngược lên đầu.
+      for (var i = 0; i < 40 && finder.evaluate().isEmpty; i++) {
+        await jump(controller().position.pixels - 300);
+      }
+      expect(finder, findsOneWidget);
+      // Đưa mục về gần đầu khung nhìn để tap chạm đúng chỗ.
+      // getTopLeft trả tọa độ toàn màn hình: AppBar chiếm ~56px đầu
+      // nên mục ở y < 80 coi như đã chui dưới AppBar, tap sẽ chạm
+      // AppBar thay vì mục (từng làm tap tab «Kỹ năng» trượt).
+      final top = tester.getTopLeft(finder).dy;
+      if (top < 80 || top > 400) {
+        await jump(controller().position.pixels + top - 100);
+      }
+    }
+
+    /// Chờ nội dung ổn định trước khi cuộn: các FutureBuilder
+    /// (tóm tắt, top kỹ năng, hộp ôn, bảng kỹ năng) hoàn tất lệch
+    /// nhau từng pump, ảnh/font và animation ExpansionTile cũng cần
+    /// thời gian giả trôi — cuộn khi nội dung còn cao dần thì mục
+    /// tiêu trôi khỏi tầm quét. 15 pump x 100ms là đủ cho mọi lần
+    /// nạp (đã kiểm chứng: 20 pump sau đổi tab thì bảng kỹ năng
+    /// hiện ngay; dò «ổn định» theo maxScrollExtent hay thoát sớm
+    /// trong khoảng lặng giữa hai lần hoàn tất lệch nhau).
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> pumpParent(
+      WidgetTester tester, {
+      required Size size,
+      required double textScale,
+    }) async {
+      tester.view.devicePixelRatio = 3.0;
+      tester.view.physicalSize = size * 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(loadTestFonts);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: parentTestOverrides(ParentFakeDb()),
+          child: MaterialApp(
+            theme: ThemeData(fontFamily: 'Nunito'),
+            builder: (context, c) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: c!,
+            ),
+            home: const ParentScreen(),
+          ),
+        ),
+      );
+      Future<void> frames({int n = 4}) async {
+        for (var i = 0; i < n; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await frames();
+      await tester.enterText(find.byType(TextField).first, '1234');
+      await tester.tap(find.text('Mở khóa'));
+      await frames();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await frames();
+      await settle(tester);
+      // ListView chỉ dựng widget gần tầm nhìn: cuộn tới mục rồi mới
+      // kiểm tra (màn nhỏ/chữ to thì «Kỹ năng yếu nhất» nằm dưới nếp gấp).
+      await scrollTo(tester, find.text('Kỹ năng yếu nhất'));
+      expect(find.text('Kỹ năng yếu nhất'), findsOneWidget);
+    }
+
+    for (final s in _sizes.entries) {
+      for (final k in _textScales) {
+        testWidgets(
+            'Góc phụ huynh · ${s.key} · chữ x$k · 3 tab không tràn',
+            (tester) async {
+          await pumpParent(tester, size: s.value, textScale: k);
+          // Tab Học tập: mở «Sao từng đảo».
+          await scrollTo(tester, find.text('Sao từng đảo'));
+          await tester.tap(find.text('Sao từng đảo'));
+          await settle(tester);
+          // Tab Kỹ năng.
+          await scrollTo(tester, find.text('Kỹ năng'));
+          await tester.tap(find.text('Kỹ năng'));
+          await settle(tester);
+          await scrollTo(
+              tester, find.text('Độ chính xác theo kỹ năng (20 câu gần nhất)'));
+          expect(
+              find.text('Độ chính xác theo kỹ năng (20 câu gần nhất)'),
+              findsOneWidget);
+          // Tab Hồ sơ & Cài đặt: mở «Cộng xu thử nghiệm», xuống tới
+          // vùng nguy hiểm.
+          await scrollTo(tester, find.text('Hồ sơ & Cài đặt'));
+          await tester.tap(find.text('Hồ sơ & Cài đặt'));
+          await settle(tester);
+          await scrollTo(tester, find.text('Cộng xu thử nghiệm'));
+          await tester.tap(find.text('Cộng xu thử nghiệm'));
+          await settle(tester);
+          await scrollTo(tester, find.text('Vùng nguy hiểm'));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
 }
 
 void _noop() {}

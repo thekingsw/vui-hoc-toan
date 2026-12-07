@@ -10,26 +10,49 @@ void main() {
     final text = File('assets/config/companions.json').readAsStringSync();
     final companions =
         parseCompanions(jsonDecode(text) as Map<String, dynamic>);
-    expect(companions.length, 3);
-    expect(companions.map((c) => c.id), ['dolphin', 'turtle', 'seagull']);
+    expect(companions.length, 4);
+    expect(companions.map((c) => c.id),
+        ['dolphin', 'turtle', 'seagull', 'reindeer']);
     for (final c in companions) {
       expect(c.prices, [90, 200, 400], reason: c.id);
       expect(c.maxLevel, 3);
       expect(c.name, isNotEmpty);
       expect(c.asset, 'assets/images/companions/companion_${c.id}.webp');
-      // Ảnh phải có thật trên đĩa (kèm bản .b64 cho CI).
-      expect(File(c.asset).existsSync(), isTrue, reason: c.asset);
-      expect(File('${c.asset}.b64').existsSync(), isTrue, reason: c.asset);
+      // Ảnh phải có thật trên đĩa (kèm bản .b64 cho CI) — trừ bạn
+      // event (Noel) đang chờ art, đi qua gói asset v4.
+      if (c.event == null) {
+        expect(File(c.asset).existsSync(), isTrue, reason: c.asset);
+        expect(File('${c.asset}.b64').existsSync(), isTrue, reason: c.asset);
+      }
     }
     expect(companions[0].kind, CompanionKind.swim);
     expect(companions[1].kind, CompanionKind.swim);
     expect(companions[2].kind, CompanionKind.fly);
+    expect(companions[3].kind, CompanionKind.fly);
+    expect(companions[3].event, 'noel');
     // Hướng mặt gốc trong ảnh: cá heo phải, rùa + hải âu trái.
     expect(companions[0].facesRight, isTrue);
     expect(companions[1].facesRight, isFalse);
     expect(companions[2].facesRight, isFalse);
+    expect(companions[3].facesRight, isFalse);
     // Ảnh theo cấp: đủ 3 ảnh/bạn, có thật trên đĩa kèm .b64.
+    // Tuần lộc dùng tên riêng (cấp 1 là bản sao noel_reindeer).
+    expect(companions[3].images, [
+      'companion_reindeer.webp',
+      'reindeer_bell.webp',
+      'reindeer_wreath.webp',
+    ]);
+    final pendingArt = <String>{};
     for (final c in companions) {
+      if (c.event != null) {
+        for (final img in c.images) {
+          pendingArt.add('assets/images/companions/$img');
+          pendingArt.add('assets/images/companions/$img.b64');
+        }
+        pendingArt.add(c.asset);
+        pendingArt.add('${c.asset}.b64');
+        continue;
+      }
       expect(c.images, [
         'companion_${c.id}.webp',
         'companion_${c.id}_lv2.webp',
@@ -41,6 +64,14 @@ void main() {
         expect(File('$path.b64').existsSync(), isTrue, reason: path);
       }
     }
+    expect(pendingArt, {
+      'assets/images/companions/companion_reindeer.webp',
+      'assets/images/companions/companion_reindeer.webp.b64',
+      'assets/images/companions/reindeer_bell.webp',
+      'assets/images/companions/reindeer_bell.webp.b64',
+      'assets/images/companions/reindeer_wreath.webp',
+      'assets/images/companions/reindeer_wreath.webp.b64',
+    });
   });
 
   test('assetForLevel: cấp 0–1 ảnh gốc, cấp 2 lv2, cấp 3+ lv3', () {

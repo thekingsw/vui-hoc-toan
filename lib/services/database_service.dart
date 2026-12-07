@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import 'profile_logic.dart';
 import 'review_logic.dart';
 import 'skill_logic.dart';
+import 'tip_logic.dart';
 
 /// Lưu trữ sqflite — bám bảng mục 7 của SPEC (bản đã sửa):
 /// - progress(island_id, lesson_id, practice_done, last_played):
@@ -72,6 +73,7 @@ const List<String> _profileDataTables = [
   'island_build',
   'companions',
   'shop_seen',
+  'tip_shown',
 ];
 
 class AppDatabase {
@@ -101,7 +103,7 @@ class AppDatabase {
         p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 25,
+      version: 26,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -340,6 +342,28 @@ class AppDatabase {
               PRIMARY KEY(profile_id, item_id)
             )''');
         }
+        // v26: "Tip of the day" — kho tip đã sync từ máy 92 (bảng
+        // tips, chung cho mọi hồ sơ, thay toàn bộ mỗi lần sync)
+        // + lần hiện gần nhất theo hồ sơ (tip_shown, để không lặp
+        // tip đã hiện trong 7 ngày).
+        if (oldVersion < 26) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS tips(
+              tip_id TEXT PRIMARY KEY,
+              grade INTEGER NOT NULL,
+              skill TEXT NOT NULL,
+              title TEXT NOT NULL,
+              body TEXT NOT NULL,
+              figure_json TEXT
+            )''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS tip_shown(
+              profile_id INTEGER NOT NULL,
+              tip_id TEXT NOT NULL,
+              shown_at INTEGER NOT NULL,
+              PRIMARY KEY(profile_id, tip_id)
+            )''');
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
@@ -542,6 +566,22 @@ class AppDatabase {
         profile_id INTEGER NOT NULL,
         item_id TEXT NOT NULL,
         PRIMARY KEY(profile_id, item_id)
+      )''');
+    await db.execute('''
+      CREATE TABLE tips(
+        tip_id TEXT PRIMARY KEY,
+        grade INTEGER NOT NULL,
+        skill TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        figure_json TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE tip_shown(
+        profile_id INTEGER NOT NULL,
+        tip_id TEXT NOT NULL,
+        shown_at INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, tip_id)
       )''');
     // Ví xu theo bé: id = profile_id.
     await db.execute('''
@@ -2314,6 +2354,85 @@ class AppDatabase {
         'shop_seen',
         {'profile_id': activeProfileId, 'item_id': id},
         conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  // --- Tip of the day (v26) ---
+
+  /// Thay toàn bộ kho tip đã duyệt từ máy 92 (sync tips.json).
+  /// Tip cũ không còn trong danh sách mới thì bị xóa theo.
+  Future<void> saveTips(List<DailyTip> tips) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      await txn.delete('tips');
+      for (final t in tips) {
+        await txn.insert('tips', {
+          'tip_id': t.id,
+          'grade': t.grade,
+          'skill': t.skill,
+          'title': t.title,
+          'body': t.body,
+          'figure_json':
+              t.figure == null ? null : jsonEncode(t.figure),
+        });
+      }
+    });
+  }
+
+  /// Nạp tip đã sync, lọc theo lớp [grade] (null = mọi lớp).
+  Future<List<DailyTip>> loadTips({int? grade}) async {
+    final d = await db;
+    final rows = await d.query(
+      'tips',
+      where: grade == null ? null : 'grade = ?',
+      whereArgs: grade == null ? null : [grade],
+      orderBy: 'tip_id ASC',
+    );
+    return [
+      for (final r in rows)
+        DailyTip(
+          id: r['tip_id'] as String,
+          grade: (r['grade'] as num).toInt(),
+          skill: r['skill'] as String,
+          title: r['title'] as String,
+          body: r['body'] as String,
+          figure: r['figure_json'] == null
+              ? null
+              : Map<String, dynamic>.from(
+                  jsonDecode(r['figure_json'] as String) as Map),
+        ),
+    ];
+  }
+
+  /// Id các tip hồ sơ đang chọn đã xem trong [days] ngày gần nhất
+  /// (mặc định 7 ngày) — để popup không lặp lại tip vừa hiện.
+  Future<Set<String>> recentShownTipIds({int days = 7}) async {
+    final d = await db;
+    final cutoff = DateTime.now()
+        .subtract(Duration(days: days))
+        .millisecondsSinceEpoch;
+    final rows = await d.query(
+      'tip_shown',
+      columns: ['tip_id'],
+      where: 'profile_id = ? AND shown_at > ?',
+      whereArgs: [activeProfileId, cutoff],
+    );
+    return {for (final r in rows) r['tip_id'] as String};
+  }
+
+  /// Ghi lại các tip vừa hiện cho hồ sơ đang chọn (cập nhật cả
+  /// thời gian hiện nếu tip đã từng hiện trước đây).
+  Future<void> markTipsShown(Iterable<String> tipIds) async {
+    final d = await db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final batch = d.batch();
+    for (final id in tipIds) {
+      batch.insert(
+        'tip_shown',
+        {'profile_id': activeProfileId, 'tip_id': id, 'shown_at': now},
+        conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
     await batch.commit(noResult: true);

@@ -9,6 +9,7 @@ import 'content_store.dart';
 import 'database_service.dart';
 import 'message_logic.dart';
 import 'quest_logic.dart' show todayString;
+import 'tip_logic.dart';
 import 'validator.dart';
 
 /// Đồng bộ nội dung bài học từ app Soạn bài trên máy 92 (qua Tailscale).
@@ -75,6 +76,16 @@ class AssetsEntry {
   final String sha256;
 }
 
+/// File tip mỗi ngày (tùy chọn — bản cũ bỏ qua),
+/// cùng dạng với [MessagesEntry].
+class TipsEntry {
+  const TipsEntry({required this.file, this.version = 0, this.sha256 = ''});
+
+  final String file;
+  final int version;
+  final String sha256;
+}
+
 class DataManifest {
   const DataManifest({
     required this.version,
@@ -84,6 +95,7 @@ class DataManifest {
     this.messages,
     this.season,
     this.assets,
+    this.tips,
   });
 
   /// Phiên bản chung của bộ dữ liệu (data_version, hiển thị cho phụ huynh).
@@ -106,6 +118,9 @@ class DataManifest {
 
   /// Manifest gói asset (phase event, tùy chọn — bản cũ bỏ qua).
   final AssetsEntry? assets;
+
+  /// File tip mỗi ngày (tùy chọn — bản cũ bỏ qua).
+  final TipsEntry? tips;
 }
 
 /// Đọc manifest JSON (định dạng app Soạn bài); trả về null nếu cấu trúc lạ.
@@ -180,6 +195,20 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
       );
     }
   }
+  TipsEntry? tips;
+  final tipsRaw = json['tips'];
+  if (tipsRaw is Map) {
+    final m = Map<String, dynamic>.from(tipsRaw);
+    final file = m['file'] as String?;
+    if (file != null && file.isNotEmpty) {
+      final vRaw = m['version'];
+      tips = TipsEntry(
+        file: file,
+        version: vRaw is num ? vRaw.toInt() : 0,
+        sha256: m['sha256'] as String? ?? '',
+      );
+    }
+  }
   return DataManifest(
     version: version,
     schemaVersion: schemaRaw is num ? schemaRaw.toInt() : 1,
@@ -188,6 +217,7 @@ DataManifest? parseDataManifest(Map<String, dynamic> json) {
     messages: messages,
     season: season,
     assets: assets,
+    tips: tips,
   );
 }
 
@@ -377,6 +407,9 @@ Future<DataUpdateResult> checkAndUpdateData(
   if (appDb != null && remote.season != null) {
     await _fetchSeasonConfig(appDb, remote.season!, errors);
   }
+  if (appDb != null && remote.tips != null) {
+    await _fetchTips(appDb, remote.tips!, errors);
+  }
   // Đẩy danh sách hồ sơ lên máy 92 để web Soạn bài hiện combobox
   // chọn người nhận thư đúng các bé đang có trên máy này.
   if (appDb != null) {
@@ -416,6 +449,30 @@ Future<void> _fetchSeasonConfig(
     await db.saveSeasonJson(text);
   } catch (_) {
     // Mất mạng: giữ cấu hình cũ, không báo lỗi ồn.
+  }
+}
+
+/// Tải tips.json, kiểm sha256 + định dạng, thay toàn bộ kho tip.
+/// Lỗi mạng im lặng — app giữ kho tip cũ (chưa có thì không hiện
+/// popup tip).
+Future<void> _fetchTips(
+    AppDatabase db, TipsEntry entry, List<String> errors) async {
+  try {
+    final resp = await http
+        .get(Uri.parse('$contentBaseUrl${entry.file}'),
+            headers: const {'User-Agent': 'toan-lop-5-app'})
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) return;
+    if (entry.sha256.isNotEmpty &&
+        sha256.convert(resp.bodyBytes).toString() != entry.sha256) {
+      errors.add('Tip mỗi ngày: file tải về bị hỏng (sai mã kiểm tra).');
+      return;
+    }
+    final json = jsonDecode(utf8.decode(resp.bodyBytes));
+    final parsed = parseTips(json);
+    await db.saveTips(parsed);
+  } catch (_) {
+    // Mất mạng: giữ kho tip cũ, không báo lỗi ồn.
   }
 }
 

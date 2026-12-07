@@ -23,6 +23,7 @@ class ShopItem {
     this.sceneX = 0.78,
     this.sceneScale = 0.62,
     this.unlockIsland,
+    this.event,
   });
 
   final String id;
@@ -48,9 +49,21 @@ class ShopItem {
   /// Null = mua tự do.
   final String? unlockIsland;
 
+  /// Event bán món này (vd 'noel'); null = bán quanh năm.
+  /// Hết event thì ẩn khỏi gian hàng, trừ khi bé đã mua.
+  final String? event;
+
   /// Món mặc lên linh vật (thuyền + cờ hiển thị ở bản đồ).
   bool get isMascotItem =>
       slot == 'hat' || slot == 'eyes' || slot == 'neck' || slot == 'body' || slot == 'pet';
+}
+
+/// Chuẩn hóa trường `event` đọc từ JSON: chỉ giữ chuỗi không
+/// rỗng, còn lại (thiếu/lạ) → null = bán quanh năm.
+String? _eventOrNull(Object? value) {
+  if (value is! String) return null;
+  final v = value.trim();
+  return v.isEmpty ? null : v;
 }
 
 List<ShopItem> parseShopItems(Map<String, dynamic> json) {
@@ -81,6 +94,7 @@ List<ShopItem> parseShopItems(Map<String, dynamic> json) {
         sceneX: numOf(scene, 'x', 0.78),
         sceneScale: numOf(scene, 'scale', 0.62),
         unlockIsland: raw['unlock_island'] as String?,
+        event: _eventOrNull(raw['event']),
       ));
     }
   }

@@ -16,6 +16,7 @@ class MapTheme {
     required this.name,
     required this.desc,
     required this.price,
+    this.event,
   });
 
   final String id;
@@ -23,7 +24,18 @@ class MapTheme {
   final String desc;
   final int price;
 
+  /// Event bán chủ đề này (vd 'noel'); null = bán quanh năm.
+  final String? event;
+
   bool get isDefault => id == defaultMapThemeId;
+}
+
+/// Chuẩn hóa trường `event` đọc từ JSON: chỉ giữ chuỗi không
+/// rỗng, còn lại → null = bán quanh năm.
+String? _eventOrNull(Object? value) {
+  if (value is! String) return null;
+  final v = value.trim();
+  return v.isEmpty ? null : v;
 }
 
 List<MapTheme> parseMapThemes(Map<String, dynamic> json) {
@@ -37,6 +49,7 @@ List<MapTheme> parseMapThemes(Map<String, dynamic> json) {
         name: '${r['name'] ?? ''}',
         desc: '${r['desc'] ?? ''}',
         price: (r['price'] as num?)?.toInt() ?? 0,
+        event: _eventOrNull(r['event']),
       ));
     }
   }

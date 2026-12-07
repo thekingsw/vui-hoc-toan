@@ -22,6 +22,7 @@ class Companion {
     required this.prices,
     this.facesRight = false,
     this.images = const [],
+    this.event,
   });
 
   final String id;
@@ -41,6 +42,9 @@ class Companion {
   /// (cấp 2 thêm phụ kiện, cấp 3 vương miện + lấp lánh).
   final List<String> images;
 
+  /// Event bán bạn này (vd 'noel'); null = bán quanh năm.
+  final String? event;
+
   int get maxLevel => prices.length;
 
   /// Ảnh của bạn (đã tách nền).
@@ -54,6 +58,14 @@ class Companion {
     final idx = (level - 1).clamp(0, images.length - 1);
     return 'assets/images/companions/${images[idx]}';
   }
+}
+
+/// Chuẩn hóa trường `event` đọc từ JSON: chỉ giữ chuỗi không
+/// rỗng, còn lại → null = bán quanh năm.
+String? _eventOrNull(Object? value) {
+  if (value is! String) return null;
+  final v = value.trim();
+  return v.isEmpty ? null : v;
 }
 
 List<Companion> parseCompanions(Map<String, dynamic> json) {
@@ -72,6 +84,7 @@ List<Companion> parseCompanions(Map<String, dynamic> json) {
             .map((e) => (e as num).toInt())
             .toList(),
         images: (r['images'] as List? ?? []).map((e) => '$e').toList(),
+        event: _eventOrNull(r['event']),
       ));
     }
   }

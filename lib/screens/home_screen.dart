@@ -41,6 +41,7 @@ import '../widgets/quest_sheet.dart';
 import '../widgets/reindeer_flyby.dart';
 import '../widgets/snowfall.dart';
 import '../widgets/speech_bubble.dart';
+import '../widgets/tip_dialog.dart';
 import '../widgets/star_row.dart';
 import '../widgets/streak_milestone_dialog.dart';
 import '../widgets/streak_progress_sheet.dart';
@@ -103,6 +104,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       // Icon app theo event (1.27.13): áp dụng một lần lúc mở app.
       AppIconService.applyEventIcon(theme);
       _questGreeting();
+      // Tip of the day: hiện 1 lần mỗi lần mở app (sau splash,
+      // trước khi bé chơi). Không có tip thì bỏ qua im lặng.
+      final profile = await ref.read(activeProfileProvider.future);
+      if (mounted && profile != null) {
+        await maybeShowDailyTips(
+          context: context,
+          db: ref.read(databaseProvider),
+          grade: profile.grade,
+        );
+      }
     });
   }
 

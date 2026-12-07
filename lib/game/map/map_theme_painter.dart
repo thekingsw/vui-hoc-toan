@@ -15,6 +15,7 @@ List<Color> seaGradientFor(String themeId) {
   return switch (themeId) {
     'sunset' => const [Color(0xFFEF6C00), Color(0xFFFFB74D)],
     'night' => const [Color(0xFF0D2B45), Color(0xFF1565A0)],
+    'noel_night' => const [Color(0xFF0A2540), Color(0xFF1B4F72)],
     _ => const [GameColors.seaDeep, GameColors.seaLight],
   };
 }
@@ -51,6 +52,64 @@ class _MapThemePainter extends CustomPainter {
       _paintSunset(canvas, size);
     } else if (themeId == 'night') {
       _paintNight(canvas, size);
+    } else if (themeId == 'noel_night') {
+      _paintNoelNight(canvas, size);
+    }
+  }
+
+  /// Đêm Noel: nền đêm xanh đậm + sao lấp lánh + chấm trang trí
+  /// đỏ/vàng (đèn cây thông) + tuyết trắng rơi ở nửa dưới.
+  void _paintNoelNight(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            GameColors.ink.withOpacity(0.30),
+            GameColors.seaDeep.withOpacity(0.15),
+          ],
+        ).createShader(rect),
+    );
+    // Sao lấp lánh như đêm sao.
+    for (var i = 0; i < 36; i++) {
+      final x = _rand(i * 11 + 3) * size.width;
+      final y = 20 + _rand(i * 17 + 7) * (size.height * 0.55);
+      final tw = 0.55 + 0.45 * math.sin(t * 1.7 + i * 1.3);
+      final r = 1.2 + _rand(i * 5 + 1) * 1.8;
+      canvas.drawCircle(
+        Offset(x, y),
+        r,
+        Paint()
+          ..color = (i % 4 == 0 ? GameColors.sand : Colors.white)
+              .withOpacity((0.35 + 0.5 * tw).clamp(0.0, 1.0)),
+      );
+    }
+    // Đèn trang trí đỏ/vàng xen kẽ (điểm nhấn Noel).
+    const ornamentColors = [
+      Color(0xFFE53935),
+      Color(0xFFFFD54F),
+    ];
+    for (var i = 0; i < 14; i++) {
+      final x = _rand(i * 23 + 9) * size.width;
+      final y = 40 + _rand(i * 29 + 4) * (size.height * 0.5);
+      canvas.drawCircle(
+        Offset(x, y),
+        3.0 + _rand(i * 7 + 2) * 2.5,
+        Paint()..color = ornamentColors[i % 2].withOpacity(0.9),
+      );
+    }
+    // Tuyết trắng ở nửa dưới khung.
+    for (var i = 0; i < 18; i++) {
+      final x = _rand(i * 31 + 13) * size.width;
+      final y = size.height * 0.55 + _rand(i * 37 + 6) * size.height * 0.4;
+      canvas.drawCircle(
+        Offset(x, y),
+        1.5 + _rand(i * 3 + 8) * 1.5,
+        Paint()..color = Colors.white.withOpacity(0.85),
+      );
     }
   }
 

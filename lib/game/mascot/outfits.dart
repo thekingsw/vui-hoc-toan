@@ -15,6 +15,7 @@ class Outfit {
     required this.rarity,
     required this.emote,
     this.gender = outfitGenderAll,
+    this.event,
   });
 
   final String id;
@@ -31,6 +32,9 @@ class Outfit {
   /// Giới tính hợp với bộ (Đợt 4 bước 3): 'all' (bé nào cũng thấy),
   /// 'girl' (chỉ hồ sơ bé gái) hoặc 'boy' (chỉ hồ sơ bé trai).
   final String gender;
+
+  /// Event bán bộ này (vd 'noel'); null = bán quanh năm.
+  final String? event;
 
   /// Id lưu trong owned_items.
   String get ownedId => 'outfit_$id';
@@ -78,6 +82,14 @@ bool outfitVisibleForGender(Outfit o, String gender) =>
 List<Outfit> outfitsForGender(List<Outfit> outfits, String gender) =>
     outfits.where((o) => outfitVisibleForGender(o, gender)).toList();
 
+/// Chuẩn hóa trường `event` đọc từ JSON: chỉ giữ chuỗi không
+/// rỗng, còn lại → null = bán quanh năm.
+String? _eventOrNull(Object? value) {
+  if (value is! String) return null;
+  final v = value.trim();
+  return v.isEmpty ? null : v;
+}
+
 List<Outfit> parseOutfits(Map<String, dynamic> json) {
   final out = <Outfit>[];
   final raw = json['outfits'];
@@ -97,6 +109,7 @@ List<Outfit> parseOutfits(Map<String, dynamic> json) {
           _ => Emote.cheer,
         },
         gender: normalizeOutfitGender(r['gender']?.toString()),
+        event: _eventOrNull(r['event']),
       ));
     }
   }

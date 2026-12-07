@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/app_providers.dart';
 import '../../services/avatar_logic.dart';
 import '../../services/database_service.dart';
+import '../../services/event_shop_logic.dart';
 import '../../services/profile_logic.dart';
 import '../../services/shop_new_logic.dart';
 import '../../theme/game_theme.dart';
@@ -16,6 +17,7 @@ import '../mascot/outfit_mascot.dart';
 import '../mascot/outfits.dart';
 import '../map/companion_logic.dart';
 import '../map/map_theme_logic.dart';
+import '../minigame/event_logic.dart';
 import 'avatar_card.dart';
 import 'loadout.dart';
 import 'market_logic.dart';
@@ -36,7 +38,7 @@ class ShopScreen extends ConsumerStatefulWidget {
   ConsumerState<ShopScreen> createState() => _ShopScreenState();
 }
 
-enum _Group { outfits, boats, flags, mapThemes, companions, avatars, mine }
+enum _Group { noel, outfits, boats, flags, mapThemes, companions, avatars, mine }
 
 class _ShopScreenState extends ConsumerState<ShopScreen>
     with SingleTickerProviderStateMixin {
@@ -430,6 +432,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           data: (c) => c,
           orElse: () => 0,
         );
+    // Event Noel: theme có hậu tố mùa đông thì mở bán đồ Noel.
+    final eventTheme =
+        ref.watch(eventThemeProvider).valueOrNull ?? const EventTheme();
+    final noelActive = noelEventActive(eventTheme);
+    final noelSeason = ref.watch(eventSeasonProvider).valueOrNull;
     final owned = ref.watch(ownedItemsProvider).maybeWhen(
           data: (s) => s,
           orElse: () => const <String>{},
@@ -510,16 +517,20 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         .clamp(220.0, double.infinity);
 
     // F7 mục 7C: món ước mơ + 3 món giảm giá Chợ đảo tuần này.
+    // Món event chỉ vào Chợ đảo khi event đang mở (kẻo hộp tính
+    // tiền trỏ tới món đã ẩn khỏi gian hàng sau khi event đóng).
     final wishId = ref.watch(wishItemProvider).valueOrNull;
     final catalog = <MarketEntry>[
       for (final o in visibleOutfits)
-        MarketEntry(
-          id: o.ownedId,
-          name: o.name,
-          price: outfitPriceFor(o, owned, _itemPrices(items)),
-        ),
+        if (o.event == null || noelActive)
+          MarketEntry(
+            id: o.ownedId,
+            name: o.name,
+            price: outfitPriceFor(o, owned, _itemPrices(items)),
+          ),
       for (final i in [...boats, ...flags])
-        MarketEntry(id: i.id, name: i.name, price: i.price),
+        if (i.event == null || noelActive)
+          MarketEntry(id: i.id, name: i.name, price: i.price),
     ];
     final deals = pickWeeklyDeals(catalog, owned, weekKey(DateTime.now()));
     final dealById = {for (final d in deals) d.entry.id: d};
@@ -581,6 +592,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 ],
               ),
             ),
+            if (noelActive)
+              NoelShopBanner(
+                endDate: noelSeason?.endDate ?? '',
+                onSeeNoel: () => setState(() => _group = _Group.noel),
+              ),
             if (showWish)
               WishBar(
                 itemName: wishEntry.name,
@@ -620,12 +636,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 defaultBoat: defaultBoat,
               ),
             ),
-            _chips(),
+            _chips(noelActive),
             Expanded(
                 child: _grid(outfits, visibleOutfits, boats, flags, owned,
                     equipped, coins, islandProgress, dealById, wishId,
                     themes, activeThemeId, companions, companionLevels,
-                    activeCompanionId, avatarDefs, currentAvatarId)),
+                    activeCompanionId, avatarDefs, currentAvatarId,
+                    noelActive)),
             _bottomBar(outfits, items, owned, equipped, coins, islandProgress,
                 dealById, wishId, themes, activeThemeId, companions,
                 companionLevels, activeCompanionId, avatarDefs,
@@ -636,24 +653,36 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     );
   }
 
-  Widget _chips() {
-    final defs = <(_Group, String)>[
-      (_Group.outfits, 'Trang phục'),
-      (_Group.boats, 'Thuyền'),
-      (_Group.flags, 'Cờ'),
-      (_Group.mapThemes, 'Bản đồ'),
-      (_Group.companions, 'Bạn đồng hành'),
-      (_Group.avatars, 'Ảnh đại diện'),
-      (_Group.mine, 'Của tớ'),
+  Widget _chips(bool noelActive) {
+    final defs = <(_Group, String, IconData?)>[
+      // Chip Noel chỉ hiện khi event mở; món đã mua vẫn vào
+      // được qua tab «Của tớ» sau khi event đóng.
+      if (noelActive) (_Group.noel, 'Noel', Icons.ac_unit),
+      (_Group.outfits, 'Trang phục', null),
+      (_Group.boats, 'Thuyền', null),
+      (_Group.flags, 'Cờ', null),
+      (_Group.mapThemes, 'Bản đồ', null),
+      (_Group.companions, 'Bạn đồng hành', null),
+      (_Group.avatars, 'Ảnh đại diện', null),
+      (_Group.mine, 'Của tớ', null),
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
-          for (final (g, label) in defs) ...[
+          for (final (g, label, icon) in defs) ...[
             ChoiceChip(
-              label: Text(label),
+              label: icon == null
+                  ? Text(label)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 18),
+                        const SizedBox(width: 4),
+                        Text(label),
+                      ],
+                    ),
               selected: _group == g,
               onSelected: (_) => setState(() => _group = g),
             ),
@@ -672,20 +701,40 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       List<MapTheme> themes, String? activeThemeId,
       List<Companion> companions, Map<String, int> companionLevels,
       String? activeCompanionId,
-      List<AvatarDef> avatarDefs, String currentAvatarId) {
+      List<AvatarDef> avatarDefs, String currentAvatarId,
+      bool noelActive) {
     final prices = _itemPrices(
         ref.read(shopItemsProvider).valueOrNull ?? const []);
+    final inNoelTab = _group == _Group.noel;
+    // Nhãn «Noel» chỉ ở các tab nhóm thường (tab Noel và tab
+    // «Của tớ» không cần vì đã rõ là đồ Noel/đồ của mình).
+    final showEventLabel =
+        _group != _Group.noel && _group != _Group.mine;
+    bool eventVisible(String? event, bool owned) =>
+        eventShopItemVisible(event,
+            eventActive: noelActive, owned: owned);
     final equippedOutfit = _equipped(outfits,
             ref.read(shopItemsProvider).valueOrNull ?? const [], equipped)
         .outfit;
     final cells = <Widget>[];
     bool showOutfit(Outfit o) =>
-        _group == _Group.outfits ||
-        (_group == _Group.mine && owned.contains(o.ownedId));
+        (_group == _Group.outfits &&
+                eventVisible(o.event, owned.contains(o.ownedId))) ||
+            (inNoelTab &&
+                o.event == noelEventId &&
+                eventVisible(o.event, owned.contains(o.ownedId))) ||
+            (_group == _Group.mine && owned.contains(o.ownedId));
     bool showItem(ShopItem i) =>
-        (_group == _Group.boats && i.slot == 'boat') ||
-        (_group == _Group.flags && i.slot == 'flag') ||
-        (_group == _Group.mine && (owned.contains(i.id) || i.price == 0));
+        (((_group == _Group.boats && i.slot == 'boat') ||
+                    (_group == _Group.flags && i.slot == 'flag')) &&
+                eventVisible(i.event,
+                    owned.contains(i.id) || i.price == 0)) ||
+            (inNoelTab &&
+                i.event == noelEventId &&
+                eventVisible(i.event,
+                    owned.contains(i.id) || i.price == 0)) ||
+            (_group == _Group.mine &&
+                (owned.contains(i.id) || i.price == 0));
 
     for (final o in visibleOutfits.where(showOutfit)) {
       final price = outfitPriceFor(o, owned, prices);
@@ -700,6 +749,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         coins: coins,
         deal: dealById[o.ownedId],
         isNew: _newItemIds.contains(o.ownedId),
+        isEvent: showEventLabel && o.event == noelEventId,
         isWish: wishId == o.ownedId,
         onWishTap: owned.contains(o.ownedId)
             ? null
@@ -734,6 +784,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         locked: !owned.contains(i.id) && _isLocked(i, islandProgress),
         deal: dealById[i.id],
         isNew: _newItemIds.contains(i.id),
+        isEvent: showEventLabel && i.event == noelEventId,
         isWish: wishId == i.id,
         onWishTap:
             (owned.contains(i.id) || i.price == 0) ? null : () => _toggleWish(i.id),
@@ -765,12 +816,17 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     }
     // F7 mục 7C.4: chủ đề bản đồ.
     bool showTheme(MapTheme t) =>
-        _group == _Group.mapThemes ||
-        (_group == _Group.mine && ownsMapTheme(t, owned));
+        (_group == _Group.mapThemes &&
+                eventVisible(t.event, ownsMapTheme(t, owned))) ||
+            (inNoelTab &&
+                t.event == noelEventId &&
+                eventVisible(t.event, ownsMapTheme(t, owned))) ||
+            (_group == _Group.mine && ownsMapTheme(t, owned));
     for (final t in themes.where(showTheme)) {
       cells.add(MapThemeCard(
         theme: t,
         isNew: _newItemIds.contains(t.id),
+        isEvent: showEventLabel && t.event == noelEventId,
         owned: ownsMapTheme(t, owned),
         active: (activeThemeId ?? defaultMapThemeId) == t.id,
         selected: _selectedId == t.id,
@@ -784,12 +840,17 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     }
     // F7 mục 7C.5: bạn đồng hành.
     bool showCompanion(Companion c) =>
-        _group == _Group.companions ||
-        (_group == _Group.mine && (companionLevels[c.id] ?? 0) > 0);
+        (_group == _Group.companions &&
+                eventVisible(c.event, (companionLevels[c.id] ?? 0) > 0)) ||
+            (inNoelTab &&
+                c.event == noelEventId &&
+                eventVisible(c.event, (companionLevels[c.id] ?? 0) > 0)) ||
+            (_group == _Group.mine && (companionLevels[c.id] ?? 0) > 0);
     for (final c in companions.where(showCompanion)) {
       cells.add(CompanionCard(
         companion: c,
         isNew: _newItemIds.contains(c.id),
+        isEvent: showEventLabel && c.event == noelEventId,
         level: companionLevels[c.id] ?? 0,
         active: activeCompanionId == c.id,
         selected: _selectedId == c.id,
@@ -853,6 +914,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     bool isWish = false,
     VoidCallback? onWishTap,
     bool isNew = false,
+    bool isEvent = false,
   }) {
     final bg = switch (rarity) {
       'rare' => GameColors.seaLight.withOpacity(0.25),
@@ -965,8 +1027,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             ),
             if (deal != null && !owned && !locked)
               Positioned(
+                // Nhãn «Noel» chiếm góc trên-trái thì nhãn giảm
+                // giá lùi xuống dưới để không đè lên nhau.
                 left: -4,
-                top: -4,
+                top: isEvent ? 22 : -4,
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1003,6 +1067,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 left: -4,
                 bottom: -4,
                 child: NewItemChip(),
+              ),
+            if (isEvent)
+              const Positioned(
+                left: -4,
+                top: -4,
+                child: EventItemChip(),
               ),
           ],
         ),
@@ -1271,6 +1341,83 @@ class BossLockButton extends StatelessWidget {
       label: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(text, style: const TextStyle(fontSize: 18)),
+      ),
+    );
+  }
+}
+
+/// Banner đầu cửa hàng khi event Noel mở: ngày kết thúc lấy từ
+/// season trên máy 92 (không gán cứng ngày), nút nhảy sang tab Noel.
+class NoelShopBanner extends StatelessWidget {
+  const NoelShopBanner({
+    super.key,
+    required this.endDate,
+    required this.onSeeNoel,
+  });
+
+  /// Ngày kết thúc season dạng yyyy-MM-dd ('' = chưa rõ ngày).
+  final String endDate;
+  final VoidCallback onSeeNoel;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = formatEventEndShort(endDate);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFC62828),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      // Hai hàng thay vì một hàng ngang: màn hẹp + chữ to (320px,
+      // cỡ chữ x1.3) thì tiêu đề + nút không chen vừa một hàng
+      // (tràn 7,6px) — nút full chiều rộng thì không bao giờ tràn.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.ac_unit, size: 24, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  end.isEmpty
+                      ? 'Sự kiện Noel đang diễn ra!'
+                      : 'Sự kiện Noel — chỉ bán đến $end',
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    color: Colors.white,
+                  ),
+                  maxLines: 2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: FilledButton.tonal(
+              onPressed: onSeeNoel,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFFC62828),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              child: const Text(
+                'Xem đồ Noel',
+                style: TextStyle(
+                  fontFamily: 'Nunito',
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

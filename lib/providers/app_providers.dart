@@ -8,6 +8,7 @@ import '../game/mascot/outfits.dart';
 import '../game/island/island_build_logic.dart';
 import '../game/map/companion_logic.dart';
 import '../game/minigame/event_logic.dart';
+import '../game/minigame/noel_logic.dart';
 import '../game/map/map_theme_logic.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
@@ -111,6 +112,23 @@ final eventThemeProvider = FutureProvider<EventTheme>((ref) async {
     return activeEventTheme(config, todayString(DateTime.now()));
   } catch (_) {
     return const EventTheme();
+  }
+});
+
+/// Season đang mở (để banner shop Noel lấy ngày kết thúc):
+/// đọc season_json, event đóng/thiếu cấu hình → null.
+final eventSeasonProvider = FutureProvider<SeasonConfig?>((ref) async {
+  final db = ref.read(databaseProvider);
+  final raw = await db.seasonJson();
+  if (raw == null) return null;
+  try {
+    final config = parseEventConfig(jsonDecode(raw));
+    if (config == null) return null;
+    return eventIsOpen(config, todayString(DateTime.now()))
+        ? config.season
+        : null;
+  } catch (_) {
+    return null;
   }
 });
 

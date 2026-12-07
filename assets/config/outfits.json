@@ -165,6 +165,16 @@
       "rarity": "rare",
       "emote": "cheer",
       "gender": "boy"
+    },
+    {
+      "id": "snow_princess",
+      "name": "Công chúa tuyết",
+      "parts": [],
+      "price": 280,
+      "rarity": "rare",
+      "emote": "cheer",
+      "gender": "girl",
+      "event": "noel"
     }
   ]
 }

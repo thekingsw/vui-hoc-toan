@@ -11,12 +11,14 @@ void main() {
   test('parseMapThemes: đọc đúng file assets/config/map_themes.json', () {
     final text = File('assets/config/map_themes.json').readAsStringSync();
     final themes = parseMapThemes(jsonDecode(text) as Map<String, dynamic>);
-    expect(themes.length, 3);
-    expect(themes.map((t) => t.id), ['day', 'sunset', 'night']);
+    expect(themes.length, 4);
+    expect(themes.map((t) => t.id), ['day', 'sunset', 'night', 'noel_night']);
     expect(themes[0].price, 0);
     expect(themes[0].isDefault, isTrue);
     expect(themes[1].price, 150);
     expect(themes[2].price, 250);
+    expect(themes[3].price, 250);
+    expect(themes[3].event, 'noel');
     for (final t in themes) {
       expect(t.name, isNotEmpty);
     }
@@ -50,6 +52,9 @@ void main() {
     expect(seaGradientFor('sunset'), isNot(seaGradientFor('day')));
     expect(seaGradientFor('night'), isNot(seaGradientFor('day')));
     expect(seaGradientFor('sunset'), isNot(seaGradientFor('night')));
+    // Đêm Noel vẽ bằng code: gradient riêng, khác cả đêm sao.
+    expect(seaGradientFor('noel_night'), isNot(seaGradientFor('day')));
+    expect(seaGradientFor('noel_night'), isNot(seaGradientFor('night')));
     // Id lạ rơi về ban ngày.
     expect(seaGradientFor('la'), seaGradientFor('day'));
   });

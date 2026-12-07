@@ -1,0 +1,159 @@
+// Logic thuần cho "Tip of the day" — mẹo lý thuyết ngắn hiện mỗi
+// lần mở app. Không chạm DB/mạng — test được độc lập.
+//
+// Một tip: công thức/mẹo nhỏ + 1 ví dụ số, đọc nhanh (≤ 200 ký tự),
+// chia theo lớp, gắn 1 trong 13 kỹ năng chuẩn. Hình minh họa (nếu có)
+// chỉ dùng kind figure đã có trong app (FigureView).
+
+import 'dart:math' as math;
+
+/// 13 mã kỹ năng chuẩn — cùng tập với skillDisplayNames.
+const Set<String> kTipSkills = {
+  'so_tu_nhien',
+  'phan_so',
+  'so_thap_phan',
+  'cong_tru_thap_phan',
+  'nhan_chia_thap_phan',
+  'doi_don_vi',
+  'dien_tich_chu_vi',
+  'hinh_hoc',
+  'toan_loi_van',
+  'ti_so',
+  'the_tich',
+  'thoi_gian_van_toc',
+  'thong_ke',
+};
+
+/// Kind figure cho phép trong tip — đúng các kind FigureView vẽ được.
+const Set<String> kTipFigureKinds = {
+  'triangle',
+  'trapezoid',
+  'circle',
+  'rectangle',
+  'square',
+  'box',
+  'cube',
+  'pie',
+};
+
+/// Các lớp có tip (đợt 1: lớp 3 + lớp 5).
+const Set<int> kTipGrades = {3, 5};
+
+/// Một tip đã qua kiểm tra định dạng.
+class DailyTip {
+  const DailyTip({
+    required this.id,
+    required this.grade,
+    required this.skill,
+    required this.title,
+    required this.body,
+    this.figure,
+  });
+
+  final String id;
+  final int grade;
+  final String skill;
+  final String title;
+  final String body;
+
+  /// Map figure gốc (vd {"kind": "rectangle", "l": 12, "w": 8}).
+  /// null = tip không có hình.
+  final Map<String, dynamic>? figure;
+}
+
+/// Đọc tips.json (định dạng web Soạn bài publish):
+/// {"grade_3": [...], "grade_5": [...]}. Mục lỗi bị bỏ riêng lẻ,
+/// không bỏ cả file. Quy tắc: id không rỗng ≤ 64 ký tự; grade 3/5;
+/// skill 1 trong 13 mã; title không rỗng ≤ 40 ký tự; body không
+/// rỗng ≤ 200 ký tự; figure (nếu có) phải là Map có kind hợp lệ.
+List<DailyTip> parseTips(Object? json) {
+  if (json is! Map) return const [];
+  final result = <DailyTip>[];
+  final seen = <String>{};
+  for (final gradeKey in ['grade_3', 'grade_5']) {
+    final raw = json[gradeKey];
+    if (raw is! List) continue;
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final id = e['id'];
+      if (id is! String || id.isEmpty || id.length > 64) continue;
+      if (!seen.add(id)) continue;
+      final gradeRaw = e['grade'];
+      final grade = gradeRaw is num ? gradeRaw.toInt() : null;
+      if (grade == null || !kTipGrades.contains(grade)) continue;
+      final skill = e['skill'];
+      if (skill is! String || !kTipSkills.contains(skill)) continue;
+      final title = e['title'];
+      if (title is! String ||
+          title.trim().isEmpty ||
+          title.trim().length > 40) {
+        continue;
+      }
+      final body = e['body'];
+      if (body is! String ||
+          body.trim().isEmpty ||
+          body.trim().length > 200) {
+        continue;
+      }
+      Map<String, dynamic>? figure;
+      final figRaw = e['figure'];
+      if (figRaw != null) {
+        if (figRaw is! Map) continue;
+        final kind = figRaw['kind'];
+        if (kind is! String || !kTipFigureKinds.contains(kind)) continue;
+        figure = Map<String, dynamic>.from(figRaw);
+      }
+      result.add(DailyTip(
+        id: id,
+        grade: grade,
+        skill: skill,
+        title: title.trim(),
+        body: body.trim(),
+        figure: figure,
+      ));
+    }
+  }
+  return result;
+}
+
+/// Số giây ước tính để một bé đọc hết [body]: ~5 ký tự/giây,
+/// tối thiểu 8 giây, tối đa 45 giây. Tip 200 ký tự ≈ 40 giây.
+int readSecondsFor(String body) {
+  final seconds = (body.trim().length / 5).ceil();
+  return math.min(45, math.max(8, seconds));
+}
+
+/// Chọn tip hiện trong popup lần mở app này (tối đa [count] tip).
+///
+/// - Chỉ tip đúng lớp [grade].
+/// - Bỏ tip đã hiện trong 7 ngày gần nhất ([shownRecentIds]).
+/// - Ưu tiên tip thuộc kỹ năng yếu nhất của bé ([weakestSkill],
+///   null = chưa có dữ liệu yếu) rồi tới các tip còn lại.
+/// - Trong mỗi nhóm, xáo trộn bằng [random] (mặc định Random())
+///   để bé không gặp cùng thứ tự mỗi lần.
+List<DailyTip> pickDailyTips({
+  required List<DailyTip> all,
+  required int grade,
+  String? weakestSkill,
+  Set<String> shownRecentIds = const {},
+  int count = 3,
+  math.Random? random,
+}) {
+  final rng = random ?? math.Random();
+  final pool = all
+      .where((t) => t.grade == grade && !shownRecentIds.contains(t.id))
+      .toList();
+  if (pool.isEmpty) return const [];
+  final weak = <DailyTip>[];
+  final rest = <DailyTip>[];
+  for (final t in pool) {
+    if (weakestSkill != null && t.skill == weakestSkill) {
+      weak.add(t);
+    } else {
+      rest.add(t);
+    }
+  }
+  weak.shuffle(rng);
+  rest.shuffle(rng);
+  return [...weak, ...rest].take(count).toList();
+}

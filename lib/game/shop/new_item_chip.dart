@@ -27,3 +27,30 @@ class NewItemChip extends StatelessWidget {
     );
   }
 }
+
+/// Nhãn «Noel» đỏ ở góc thẻ vật phẩm event (chỉ hiện trong các
+/// tab nhóm thường; tab Noel không cần vì cả tab đã là đồ Noel).
+/// Cùng cỡ/màu với [NewItemChip] để hai nhãn không lệch nhau.
+class EventItemChip extends StatelessWidget {
+  const EventItemChip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFD32F2F),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Text(
+        'Noel',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+          height: 1,
+        ),
+      ),
+    );
+  }
+}

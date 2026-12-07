@@ -138,10 +138,10 @@ void main() {
             File('assets/config/outfits.json').readAsStringSync())
         as Map<String, dynamic>);
 
-    test('đủ 16 bộ: 6 chung + 8 nữ + 2 nam, giá trong thang 120–450', () {
-      expect(outfits, hasLength(16));
+    test('đủ 17 bộ: 6 chung + 9 nữ + 2 nam, giá trong thang 120–450', () {
+      expect(outfits, hasLength(17));
       expect(outfits.where((o) => o.gender == 'all'), hasLength(6));
-      expect(outfits.where((o) => o.gender == 'girl'), hasLength(8));
+      expect(outfits.where((o) => o.gender == 'girl'), hasLength(9));
       expect(outfits.where((o) => o.gender == 'boy'), hasLength(2));
       for (final o in outfits) {
         expect(o.price, inInclusiveRange(120, 450), reason: o.id);
@@ -149,13 +149,14 @@ void main() {
       }
     });
 
-    test('hồ sơ girl thấy 14 bộ (không có 2 bộ nam), boy thấy 8 bộ', () {
+    test('hồ sơ girl thấy 15 bộ (không có 2 bộ nam), boy thấy 8 bộ', () {
       final girl = outfitsForGender(outfits, 'girl');
-      expect(girl, hasLength(14));
+      expect(girl, hasLength(15));
       expect(girl.every((o) => o.gender != 'boy'), isTrue);
       expect(girl.map((o) => o.id),
           isNot(contains('halloween')));
       expect(girl.map((o) => o.id), isNot(contains('christmas')));
+      expect(girl.map((o) => o.id), contains('snow_princess'));
       final boy = outfitsForGender(outfits, 'boy');
       expect(boy, hasLength(8));
       expect(boy.map((o) => o.id), containsAll(['halloween', 'christmas']));
@@ -174,14 +175,29 @@ void main() {
       }
     });
 
-    test('mọi bộ có đủ 4 ảnh dáng + bản .b64', () {
+    test('mọi bộ có đủ 4 ảnh dáng + bản .b64 (trừ bộ event chờ art)', () {
+      // Art bộ event (Noel) vẽ sau, đi qua gói asset v4 — test này
+      // chỉ bắt buộc file với bộ bán quanh năm; danh sách art chờ
+      // được theo dõi tường minh ở event_shop_logic_test.dart.
+      final pending = <String>{};
       for (final o in outfits) {
         for (final mood in MascotMood.values) {
           final path = o.assetFor(mood);
+          if (o.event != null) {
+            pending.add(path);
+            pending.add('$path.b64');
+            continue;
+          }
           expect(File(path).existsSync(), isTrue, reason: path);
           expect(File('$path.b64').existsSync(), isTrue, reason: '$path.b64');
         }
       }
+      expect(pending, {
+        for (final mood in ['happy', 'neutral', 'sad', 'think']) ...[
+          'assets/images/outfits/outfit_snow_princess_$mood.webp',
+          'assets/images/outfits/outfit_snow_princess_$mood.webp.b64',
+        ],
+      });
     });
   });
 }
