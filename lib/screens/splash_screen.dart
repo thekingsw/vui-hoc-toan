@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/app_providers.dart';
-import '../services/asset_logic.dart';
 import '../services/asset_pack_service.dart';
 import '../services/data_update_service.dart';
 import '../services/profile_logic.dart';
@@ -67,22 +66,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         ref.read(dayStartInfoProvider.notifier).state =
             await ref.read(questServiceProvider).ensureToday();
       }
-      // Phase event: gói asset (ảnh + nhạc) tải về máy trước khi
-      // vào bản đồ. Đã có gói dùng được + server không có bản mới
-      // thì qua thẳng; chưa có gói mà tải lỗi thì ở lại màn tải.
+      // Phase event: gói asset (ảnh + nhạc) trên máy đã đủ dùng thì
+      // vào Home NGAY, kiểm tra/tải gói mới chạy nền (không chờ
+      // mạng — trước đây mỗi lần mở app đều chờ manifest từ máy
+      // 92, ngoài mạng Tailscale là splash treo hàng chục giây).
+      // Chưa có gói dùng được (cài mới / gói hỏng) mới ở lại màn
+      // tải chờ tải xong.
       final assetService = AssetPackService(db);
-      final localReady = await assetService.localReady();
-      final localVersion = await db.assetPackVersion();
-      final remote = await assetService.fetchRemoteManifest();
-      if (assetDownloadNeeded(
-        localReady: localReady,
-        localVersion: localVersion,
-        remoteVersion: remote?.version,
-      )) {
+      if (!await assetService.prepareForSplash()) {
         final ok = await _downloadAssets(assetService);
         if (!ok) return; // ở lại màn tải, chờ bấm Thử lại
-      } else {
-        await AssetPackCache.refresh(await assetService.packRoot());
       }
       await ref.read(islandsProvider.future);
       // Kiểm tra bài học mới ở nền, không chặn vào app. Có bản mới thì

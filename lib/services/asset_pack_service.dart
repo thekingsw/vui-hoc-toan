@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -63,13 +64,23 @@ class AssetPackResult {
 }
 
 class AssetPackService {
-  AssetPackService(this._db, {Directory? rootOverride, http.Client? client})
-      : _rootOverride = rootOverride,
+  AssetPackService(
+    this._db, {
+    Directory? rootOverride,
+    http.Client? client,
+    this.manifestTimeout = const Duration(seconds: 3),
+  })  : _rootOverride = rootOverride,
         _client = client;
 
   final AppDatabase _db;
   final Directory? _rootOverride;
   final http.Client? _client;
+
+  /// Hạn chờ tải manifest từ server. Ngắn để splash không bao giờ
+  /// treo lâu khi điện thoại ngoài mạng Tailscale / máy 92 chậm
+  /// (trước đây không có timeout, chờ tới timeout TCP của hệ điều
+  /// hành — hàng chục giây).
+  final Duration manifestTimeout;
 
   Directory? _root;
 
@@ -109,14 +120,19 @@ class AssetPackService {
     return map;
   }
 
-  /// Tải manifest gói asset từ server; null nếu lỗi mạng/định dạng.
+  /// Tải manifest gói asset từ server; null nếu lỗi mạng/định dạng
+  /// hoặc quá [manifestTimeout] không trả lời.
   Future<AssetPackManifest?> fetchRemoteManifest() async {
     try {
       final uri = Uri.parse(
           '${contentBaseUrl}assets_manifest.json?t=${DateTime.now().millisecondsSinceEpoch}');
       final resp = _client != null
-          ? await _client.get(uri, headers: const {'User-Agent': 'toan-lop-5-app'})
-          : await http.get(uri, headers: const {'User-Agent': 'toan-lop-5-app'});
+          ? await _client
+              .get(uri, headers: const {'User-Agent': 'toan-lop-5-app'})
+              .timeout(manifestTimeout)
+          : await http
+              .get(uri, headers: const {'User-Agent': 'toan-lop-5-app'})
+              .timeout(manifestTimeout);
       if (resp.statusCode != 200) return null;
       return parseAssetPackManifest(jsonDecode(utf8.decode(resp.bodyBytes)));
     } catch (_) {
@@ -125,23 +141,59 @@ class AssetPackService {
   }
 
   /// Gói trên máy có đủ dùng không (có version + đủ file theo
-  /// manifest local đã lưu khi tải xong).
+  /// manifest local đã lưu khi tải xong). Kiểm tra tồn tại song
+  /// song mọi file (gói ~261 file, kiểm tuần tự từng file làm
+  /// splash chậm thêm).
   Future<bool> localReady() async {
     final version = await _db.assetPackVersion();
     if (version <= 0) return false;
     final manifest = await _readLocalManifest();
     if (manifest == null) return false;
     final root = await packRoot();
-    final present = <String>{};
-    for (final f in manifest.files) {
-      final local = assetLocalPath(root.path, f.path);
-      if (local != null && await File(local).exists()) present.add(f.path);
-    }
+    final checks = await Future.wait([
+      for (final f in manifest.files)
+        () async {
+          final local = assetLocalPath(root.path, f.path);
+          return local != null && await File(local).exists()
+              ? f.path
+              : null;
+        }(),
+    ]);
     return assetPackReady(
       localVersion: version,
       expectedPaths: {for (final f in manifest.files) f.path},
-      presentPaths: present,
+      presentPaths: {for (final p in checks) if (p != null) p},
     );
+  }
+
+  /// Chuẩn bị gói asset ở splash. Trả true khi vào Home ngay được:
+  /// gói trên máy đã đủ dùng — nạp cache file local rồi kiểm tra
+  /// gói mới ở nền ([updateInBackground]), KHÔNG chờ mạng (server
+  /// treo/lỗi cũng không làm splash đứng lâu). Trả false khi chưa
+  /// có gói dùng được (cài mới / gói hỏng) — splash ở lại màn tải,
+  /// trường hợp duy nhất được chặn.
+  Future<bool> prepareForSplash() async {
+    if (!await localReady()) return false;
+    await AssetPackCache.refresh(await packRoot());
+    unawaited(updateInBackground());
+    return true;
+  }
+
+  /// Kiểm tra gói asset mới ở nền sau khi đã vào Home: có version
+  /// mới thì tải nền (ghi .part rồi đổi tên nên không hỏng file
+  /// đang dùng; [ensureAssets] tự refresh cache khi xong), lỗi
+  /// mạng thì im lặng giữ gói cũ, lần mở app sau kiểm tra lại.
+  /// Không bao giờ ném lỗi ra ngoài.
+  Future<void> updateInBackground() async {
+    try {
+      final remote = await fetchRemoteManifest();
+      if (remote == null) return;
+      final localVersion = await _db.assetPackVersion();
+      if (remote.version <= localVersion) return;
+      await ensureAssets(knownRemote: remote);
+    } catch (_) {
+      // Mạng lỗi giữa chừng: giữ gói cũ, không báo gì.
+    }
   }
 
   Future<AssetPackManifest?> _readLocalManifest() async {
@@ -157,12 +209,14 @@ class AssetPackService {
 
   /// Kiểm tra + tải gói asset mới nếu cần. Gọi [onProgress] sau mỗi
   /// file tải xong. Lỗi mạng: giữ gói cũ, ghi vào errors.
+  /// [knownRemote]: manifest đã tải sẵn (luồng nền) để khỏi tải lại.
   Future<AssetPackResult> ensureAssets({
     void Function(AssetDownloadProgress)? onProgress,
+    AssetPackManifest? knownRemote,
   }) async {
     final errors = <String>[];
     final localVersion = await _db.assetPackVersion();
-    final remote = await fetchRemoteManifest();
+    final remote = knownRemote ?? await fetchRemoteManifest();
     if (remote == null) {
       final ready = await localReady();
       if (!ready) {
