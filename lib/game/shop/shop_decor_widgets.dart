@@ -65,51 +65,52 @@ class MapThemeCard extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-              SizedBox(
-                width: 56,
-                height: 44,
-                child: MapThemePreview(themeId: theme.id),
-              ),
-            const SizedBox(height: 6),
-            Text(
-              theme.name,
-              textAlign: TextAlign.center,
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              maxLines: 2,
-            ),
-            const SizedBox(height: 4),
-            if (active)
-              const Text('Đang dùng',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: GameColors.correct,
-                      fontWeight: FontWeight.bold))
-            else if (owned)
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.check_circle,
-                      size: 16, color: GameColors.correct),
-                  SizedBox(width: 3),
-                  Text('Đã có', style: TextStyle(fontSize: 12)),
-                ],
-              )
-            else
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CoinWidget(size: 14),
-                  const SizedBox(width: 3),
-                  Text('${theme.price}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color:
-                            coins >= theme.price ? GameColors.ink : Colors.grey,
-                      )),
-                ],
-              ),
+                  SizedBox(
+                    width: 56,
+                    height: 44,
+                    child: MapThemePreview(themeId: theme.id),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    theme.name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 4),
+                  if (active)
+                    const Text('Đang dùng',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: GameColors.correct,
+                            fontWeight: FontWeight.bold))
+                  else if (owned)
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.check_circle,
+                            size: 16, color: GameColors.correct),
+                        SizedBox(width: 3),
+                        Text('Đã có', style: TextStyle(fontSize: 12)),
+                      ],
+                    )
+                  else
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const CoinWidget(size: 14),
+                        const SizedBox(width: 3),
+                        Text('${theme.price}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: coins >= theme.price
+                                  ? GameColors.ink
+                                  : Colors.grey,
+                            )),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -127,17 +128,19 @@ class MapThemeCard extends StatelessWidget {
                   tooltip: 'Xem thử',
                 ),
               ),
+            // Nhãn xếp dọc góc trên-trái như thẻ món thường:
+            // «Mới» trên cùng, «Noel» ngay dưới nếu có cả hai.
             if (isNew)
               const Positioned(
                 left: -4,
-                bottom: -4,
+                top: -4,
                 child: NewItemChip(),
               ),
             if (isEvent)
-              const Positioned(
+              Positioned(
                 left: -4,
-                top: -4,
-                child: EventItemChip(),
+                top: isNew ? 22 : -4,
+                child: const EventItemChip(),
               ),
           ],
         ),
@@ -201,60 +204,62 @@ class CompanionCard extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-              GameImage(
-                // Ảnh theo cấp hiện tại (cấp 0 = ảnh gốc cấp 1).
-                assetPath: companion.assetForLevel(level),
-                width: 56,
-                height: 44,
-                fallback: const Icon(Icons.pets,
-                    size: 40, color: GameColors.seaDeep),
-              ),
-            const SizedBox(height: 4),
-            Text(
-              companion.name,
-              textAlign: TextAlign.center,
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < companion.maxLevel; i++)
-                  Icon(
-                    i < level ? Icons.star : Icons.star_border,
-                    size: 16,
-                    color: i < level
-                        ? GameColors.accent
-                        : GameColors.mystery,
+                  GameImage(
+                    // Ảnh theo cấp hiện tại (cấp 0 = ảnh gốc cấp 1).
+                    assetPath: companion.assetForLevel(level),
+                    width: 56,
+                    height: 44,
+                    fallback: const Icon(Icons.pets,
+                        size: 40, color: GameColors.seaDeep),
                   ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            if (active)
-              const Text('Đang đi theo',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: GameColors.correct,
-                      fontWeight: FontWeight.bold))
-            else if (price == null)
-              const Text('Cấp cao nhất',
-                  style: TextStyle(fontSize: 12, color: GameColors.mystery))
-            else
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CoinWidget(size: 14),
-                  const SizedBox(width: 3),
-                  Text('$price',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: coins >= price ? GameColors.ink : Colors.grey,
-                      )),
-                ],
-              ),
+                  const SizedBox(height: 4),
+                  Text(
+                    companion.name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < companion.maxLevel; i++)
+                        Icon(
+                          i < level ? Icons.star : Icons.star_border,
+                          size: 16,
+                          color: i < level
+                              ? GameColors.accent
+                              : GameColors.mystery,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  if (active)
+                    const Text('Đang đi theo',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: GameColors.correct,
+                            fontWeight: FontWeight.bold))
+                  else if (price == null)
+                    const Text('Cấp cao nhất',
+                        style:
+                            TextStyle(fontSize: 12, color: GameColors.mystery))
+                  else
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const CoinWidget(size: 14),
+                        const SizedBox(width: 3),
+                        Text('$price',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  coins >= price ? GameColors.ink : Colors.grey,
+                            )),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -272,17 +277,19 @@ class CompanionCard extends StatelessWidget {
                   tooltip: 'Xem thử',
                 ),
               ),
+            // Nhãn xếp dọc góc trên-trái như thẻ món thường:
+            // «Mới» trên cùng, «Noel» ngay dưới nếu có cả hai.
             if (isNew)
               const Positioned(
                 left: -4,
-                bottom: -4,
+                top: -4,
                 child: NewItemChip(),
               ),
             if (isEvent)
-              const Positioned(
+              Positioned(
                 left: -4,
-                top: -4,
-                child: EventItemChip(),
+                top: isNew ? 22 : -4,
+                child: const EventItemChip(),
               ),
           ],
         ),

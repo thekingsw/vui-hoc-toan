@@ -65,65 +65,68 @@ class AvatarCard extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ProfileAvatar(
-                assetPath: def.asset,
-                color: color,
-                size: 52,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                def.name,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 4),
-              if (active)
-                const Text('Đang dùng',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: GameColors.correct,
-                        fontWeight: FontWeight.bold))
-              else if (def.isFree)
-                const Text('Miễn phí',
-                    style: TextStyle(fontSize: 12, color: GameColors.ink))
-              else if (owned)
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.check_circle,
-                        size: 16, color: GameColors.correct),
-                    SizedBox(width: 3),
-                    Text('Đã có', style: TextStyle(fontSize: 12)),
-                  ],
-                )
-              else
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const CoinWidget(size: 14),
-                    const SizedBox(width: 3),
-                    Text('${def.price}',
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ProfileAvatar(
+                    assetPath: def.asset,
+                    color: color,
+                    size: 44,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    def.name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 4),
+                  if (active)
+                    const Text('Đang dùng',
                         style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color:
-                              coins >= def.price ? GameColors.ink : Colors.grey,
-                        )),
-                  ],
-                ),
-            ],
-          ),
+                            fontSize: 12,
+                            color: GameColors.correct,
+                            fontWeight: FontWeight.bold))
+                  else if (def.isFree)
+                    const Text('Miễn phí',
+                        style: TextStyle(fontSize: 12, color: GameColors.ink))
+                  else if (owned)
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.check_circle,
+                            size: 16, color: GameColors.correct),
+                        SizedBox(width: 3),
+                        Text('Đã có', style: TextStyle(fontSize: 12)),
+                      ],
+                    )
+                  else
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const CoinWidget(size: 14),
+                        const SizedBox(width: 3),
+                        Text('${def.price}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: coins >= def.price
+                                  ? GameColors.ink
+                                  : Colors.grey,
+                            )),
+                      ],
+                    ),
+                ],
+              ),
             ),
+            // Nhãn «Mới» góc trên-trái như các thẻ khác (phương
+            // án C), không đè hàng giá ở đáy thẻ.
             if (isNew)
               const Positioned(
                 left: -4,
-                bottom: -4,
+                top: -4,
                 child: NewItemChip(),
               ),
           ],

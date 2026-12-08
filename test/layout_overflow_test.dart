@@ -59,6 +59,7 @@ import 'package:toan_lop_5/screens/parent_screen.dart';
 import 'package:toan_lop_5/services/database_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'parent_fake_data.dart';
+import 'shop_fake_data.dart';
 
 const _sizes = <String, Size>{
   'nhỏ 320x568': Size(320, 568),
@@ -438,8 +439,8 @@ void main() {
         child: SizedBox(
           height: 56,
           width: double.infinity,
-          child: BossLockButton(
-              text: 'Đánh bại boss Tàu Ma ở đảo 6 để mở khóa!'),
+          child:
+              BossLockButton(text: 'Đánh bại boss Tàu Ma ở đảo 6 để mở khóa!'),
         ),
       ),
     ),
@@ -491,9 +492,7 @@ void main() {
         SizedBox(width: 8),
         Expanded(
             child: NoelAnswerBasket(
-                label: '9',
-                onTap: _noop,
-                state: NoelBasketState.wrongFlash)),
+                label: '9', onTap: _noop, state: NoelBasketState.wrongFlash)),
         SizedBox(width: 8),
         Expanded(child: NoelAnswerBasket(label: '15', onTap: _noop)),
       ],
@@ -548,14 +547,14 @@ void main() {
           Positioned(
             right: 10,
             top: 60,
-            child:
-                FishNumber(label: '12,5', hueDegrees: 120, size: 110, highlight: true),
+            child: FishNumber(
+                label: '12,5', hueDegrees: 120, size: 110, highlight: true),
           ),
           Positioned(
             left: 90,
             top: 130,
-            child:
-                FishNumber(label: '7', hueDegrees: 240, size: 110, flashWrong: true),
+            child: FishNumber(
+                label: '7', hueDegrees: 240, size: 110, flashWrong: true),
           ),
         ],
       ),
@@ -582,15 +581,18 @@ void main() {
     () => const MiniTimerBar(fraction: 0.4),
   );
 
-  // F7 7C.2: thanh Ước mơ (tên món dài + số lớn).
+  // F7 7C.2: viên thuốc Ước mơ (tên món dài + số lớn).
   layoutCases(
-    'WishBar',
+    'WishPill',
     () => const Align(
       alignment: Alignment.topCenter,
-      child: WishBar(
-        itemName: 'Nhà thám hiểm siêu cấp',
-        price: 1234567,
-        coins: 999999,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 20),
+        child: WishPill(
+          itemName: 'Nhà thám hiểm siêu cấp',
+          price: 1234567,
+          coins: 999999,
+        ),
       ),
     ),
   );
@@ -669,12 +671,12 @@ void main() {
       crossAxisCount: 3,
       crossAxisSpacing: 10,
       mainAxisSpacing: 10,
-      childAspectRatio: 0.82,
+      childAspectRatio: 0.80,
       padding: const EdgeInsets.all(12),
       children: const [
         MapThemeCard(
-          theme: MapTheme(
-              id: 'sunset', name: 'Hoàng hôn', desc: '', price: 150),
+          theme:
+              MapTheme(id: 'sunset', name: 'Hoàng hôn', desc: '', price: 150),
           owned: false,
           active: false,
           selected: true,
@@ -684,8 +686,7 @@ void main() {
           onTrialTap: _noop,
         ),
         MapThemeCard(
-          theme: MapTheme(
-              id: 'night', name: 'Đêm sao', desc: '', price: 250),
+          theme: MapTheme(id: 'night', name: 'Đêm sao', desc: '', price: 250),
           owned: true,
           active: true,
           selected: false,
@@ -693,8 +694,7 @@ void main() {
           onTap: _noop,
         ),
         MapThemeCard(
-          theme:
-              MapTheme(id: 'day', name: 'Ban ngày', desc: '', price: 0),
+          theme: MapTheme(id: 'day', name: 'Ban ngày', desc: '', price: 0),
           owned: true,
           active: false,
           selected: false,
@@ -713,7 +713,7 @@ void main() {
       crossAxisCount: 3,
       crossAxisSpacing: 10,
       mainAxisSpacing: 10,
-      childAspectRatio: 0.82,
+      childAspectRatio: 0.80,
       padding: const EdgeInsets.all(12),
       children: const [
         CompanionCard(
@@ -761,16 +761,23 @@ void main() {
     ),
   );
 
-  // Event Noel: banner đầu shop (có ngày kết thúc + chưa rõ ngày),
-  // thẻ chủ đề Đêm Noel + thẻ tuần lộc có nhãn «Noel» góc trái
-  // (kèm nút «Xem thử» góc phải) — không tràn ở màn hẹp/chữ to.
+  // Event Noel: huy hiệu nổi trên sân khấu (có ngày kết thúc +
+  // chưa rõ ngày), thẻ chủ đề Đêm Noel + thẻ tuần lộc có nhãn
+  // «Noel» góc trái (kèm nút «Xem thử» góc phải) — không tràn ở
+  // màn hẹp/chữ to.
   layoutCases(
-    'NoelShopBanner có ngày',
-    () => NoelShopBanner(endDate: '2026-12-26', onSeeNoel: _noop),
+    'NoelEventBadge có ngày',
+    () => Align(
+      alignment: Alignment.topLeft,
+      child: NoelEventBadge(endDate: '2026-12-26', onTap: _noop),
+    ),
   );
   layoutCases(
-    'NoelShopBanner chưa rõ ngày',
-    () => const NoelShopBanner(endDate: '', onSeeNoel: _noop),
+    'NoelEventBadge chưa rõ ngày',
+    () => const Align(
+      alignment: Alignment.topLeft,
+      child: NoelEventBadge(endDate: '', onTap: _noop),
+    ),
   );
   layoutCases(
     'MapThemeCard Đêm Noel',
@@ -778,7 +785,7 @@ void main() {
       crossAxisCount: 3,
       crossAxisSpacing: 10,
       mainAxisSpacing: 10,
-      childAspectRatio: 0.82,
+      childAspectRatio: 0.80,
       padding: const EdgeInsets.all(12),
       children: const [
         MapThemeCard(
@@ -819,7 +826,7 @@ void main() {
       crossAxisCount: 3,
       crossAxisSpacing: 10,
       mainAxisSpacing: 10,
-      childAspectRatio: 0.82,
+      childAspectRatio: 0.80,
       padding: const EdgeInsets.all(12),
       children: const [
         CompanionCard(
@@ -1032,7 +1039,7 @@ void main() {
       crossAxisCount: 3,
       crossAxisSpacing: 10,
       mainAxisSpacing: 10,
-      childAspectRatio: 0.82,
+      childAspectRatio: 0.80,
       padding: const EdgeInsets.all(12),
       children: [
         AvatarCard(
@@ -1149,8 +1156,8 @@ void main() {
             ProviderScope(
               overrides: [
                 streakProvider.overrideWith(
-                  (ref) async => StreakState(
-                      current: cur, best: cur, month: '2026-12'),
+                  (ref) async =>
+                      StreakState(current: cur, best: cur, month: '2026-12'),
                 ),
               ],
               child: MaterialApp(
@@ -1243,8 +1250,7 @@ void main() {
   // trong thẻ (trước đây height cố định 72 làm thanh đè viền dưới).
   for (final s in _sizes.entries) {
     for (final k in _textScales) {
-      testWidgets(
-          'QuestSheet tiêu đề dài · ${s.key} · chữ x$k không tràn',
+      testWidgets('QuestSheet tiêu đề dài · ${s.key} · chữ x$k không tràn',
           (tester) async {
         tester.view.devicePixelRatio = 3.0;
         tester.view.physicalSize = s.value * 3.0;
@@ -1316,8 +1322,7 @@ void main() {
         clipBehavior: Clip.none,
         children: [
           SizedBox(width: 72, height: 72),
-          Positioned(
-              right: -4, top: -4, child: NodeDoneBadge(practiced: true)),
+          Positioned(right: -4, top: -4, child: NodeDoneBadge(practiced: true)),
         ],
       ),
     ),
@@ -1468,8 +1473,7 @@ void main() {
 
     for (final s in _sizes.entries) {
       for (final k in _textScales) {
-        testWidgets(
-            'Góc phụ huynh · ${s.key} · chữ x$k · 3 tab không tràn',
+        testWidgets('Góc phụ huynh · ${s.key} · chữ x$k · 3 tab không tràn',
             (tester) async {
           await pumpParent(tester, size: s.value, textScale: k);
           // Tab Học tập: mở «Sao từng đảo».
@@ -1482,8 +1486,7 @@ void main() {
           await settle(tester);
           await scrollTo(
               tester, find.text('Độ chính xác theo kỹ năng (20 câu gần nhất)'));
-          expect(
-              find.text('Độ chính xác theo kỹ năng (20 câu gần nhất)'),
+          expect(find.text('Độ chính xác theo kỹ năng (20 câu gần nhất)'),
               findsOneWidget);
           // Tab Hồ sơ & Cài đặt: mở «Cộng xu thử nghiệm», xuống tới
           // vùng nguy hiểm.
@@ -1495,6 +1498,85 @@ void main() {
           await settle(tester);
           await scrollTo(tester, find.text('Vùng nguy hiểm'));
           expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
+  // Cửa hàng phương án C «cuộn gập sân khấu» (anh duyệt 08/12):
+  // đầu trang có huy hiệu Noel + viên thuốc Ước mơ + chip; cuộn
+  // xuống sân khấu gập hết, hàng chip dính trên cùng; không tràn
+  // ở mọi cỡ màn × cỡ chữ.
+  group('Cửa hàng cuộn gập sân khấu', () {
+    for (final s in _sizes.entries) {
+      for (final k in _textScales) {
+        testWidgets('ShopScreen · ${s.key} · chữ x$k · đầu trang + cuộn gập',
+            (tester) async {
+          tester.view.devicePixelRatio = 3.0;
+          tester.view.physicalSize = s.value * 3.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          // Font thật để đo chữ đúng cỡ như máy thật (font test
+          // mặc định rộng bất thường làm header tràn giả).
+          await tester.runAsync(loadTestFonts);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: shopTestOverrides(),
+              child: MaterialApp(
+                theme: ThemeData(
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: const Color(0xFF00897B),
+                    secondary: const Color(0xFFF57C00),
+                  ),
+                  useMaterial3: true,
+                  fontFamily: 'Nunito',
+                ),
+                builder: (context, c) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(k)),
+                  child: c!,
+                ),
+                home: const ShopScreen(),
+              ),
+            ),
+          );
+          // FutureProvider + việc post-frame cần vài nhịp; sân
+          // khấu có hoạt cảnh sóng lặp nên không pumpAndSettle.
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(tester.takeException(), isNull);
+          // Đầu trang: huy hiệu Noel + viên thuốc Ước mơ + chip.
+          expect(find.text('Noel · đến 2/1'), findsOneWidget);
+          expect(find.text('Ngầu lòi — còn 51 xu nữa!'), findsOneWidget);
+          expect(find.text('Trang phục'), findsOneWidget);
+          final badgeTop = tester.getTopLeft(find.byType(NoelEventBadge)).dy;
+          expect(badgeTop, greaterThan(0));
+          // Lưới trang phục dài hơn màn: gợi ý vuốt hiện ở đầu trang.
+          final hintTop = tester.widget<AnimatedOpacity>(find.ancestor(
+              of: find.text('Vuốt lên xem thêm'),
+              matching: find.byType(AnimatedOpacity)));
+          expect(hintTop.opacity, 1);
+          // Cuộn xuống: sân khấu gập đi (huy hiệu trôi khỏi màn),
+          // hàng chip dính lại ngay dưới header.
+          await tester.drag(
+              find.byType(CustomScrollView), const Offset(0, -600));
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(tester.takeException(), isNull);
+          // Sân khấu đã gập: huy hiệu + viên thuốc trôi khỏi màn
+          // (finder mặc định không thấy widget ngoài viewport).
+          expect(find.text('Noel · đến 2/1'), findsNothing);
+          expect(find.text('Ngầu lòi — còn 51 xu nữa!'), findsNothing);
+          // Hàng chip dính ngay dưới header, gợi ý vuốt đã ẩn.
+          final chipTop = tester.getTopLeft(find.text('Trang phục')).dy;
+          expect(chipTop, lessThan(140));
+          expect(find.text('Trang phục'), findsOneWidget);
+          final hint = tester.widget<AnimatedOpacity>(find.ancestor(
+              of: find.text('Vuốt lên xem thêm'),
+              matching: find.byType(AnimatedOpacity)));
+          expect(hint.opacity, 0);
         });
       }
     }

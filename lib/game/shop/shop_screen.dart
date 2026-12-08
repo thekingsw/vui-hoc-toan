@@ -38,7 +38,16 @@ class ShopScreen extends ConsumerStatefulWidget {
   ConsumerState<ShopScreen> createState() => _ShopScreenState();
 }
 
-enum _Group { noel, outfits, boats, flags, mapThemes, companions, avatars, mine }
+enum _Group {
+  noel,
+  outfits,
+  boats,
+  flags,
+  mapThemes,
+  companions,
+  avatars,
+  mine
+}
 
 class _ShopScreenState extends ConsumerState<ShopScreen>
     with SingleTickerProviderStateMixin {
@@ -53,6 +62,14 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   late final AnimationController _coinShake;
   bool _converted = false;
 
+  /// Cuộn toàn trang (phương án C): sân khấu gập đi khi cuộn
+  /// xuống, hàng chip dính trên cùng.
+  final _scrollController = ScrollController();
+
+  /// Gợi ý «Vuốt lên xem thêm» ở đầu trang khi lưới còn nội dung
+  /// phía dưới; cuộn rồi hoặc lưới ngắn thì ẩn.
+  bool _showScrollHint = false;
+
   @override
   void initState() {
     super.initState();
@@ -60,8 +77,32 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       vsync: this,
       duration: const Duration(milliseconds: 400),
     );
+    _scrollController.addListener(_updateScrollHint);
     WidgetsBinding.instance.addPostFrameCallback((_) => _convertOldData());
     WidgetsBinding.instance.addPostFrameCallback((_) => _markShopSeen());
+  }
+
+  void _updateScrollHint() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final show = pos.pixels < 24 && pos.maxScrollExtent > 160;
+    if (show != _showScrollHint && mounted) {
+      setState(() => _showScrollHint = show);
+    }
+  }
+
+  /// Đổi tab khi đang cuộn sâu: nhảy về đầu lưới (sân khấu vẫn
+  /// gập) để không lạc giữa lưới của tab mới; đang ở đầu trang
+  /// thì giữ nguyên vị trí.
+  void _selectGroup(_Group group, double stageExtent) {
+    setState(() => _group = group);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      if (_scrollController.offset > stageExtent) {
+        _scrollController.jumpTo(stageExtent);
+      }
+      _updateScrollHint();
+    });
   }
 
   /// Đọc vật phẩm mới TRƯỚC (để gắn dấu «Mới» trong lần mở này),
@@ -81,6 +122,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   void dispose() {
     _controller.dispose();
     _coinShake.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -117,8 +159,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     return (progress[island]?.bestStars ?? 0) < 1;
   }
 
-  Loadout _equipped(List<Outfit> outfits, List<ShopItem> items,
-      Set<String> equipped) {
+  Loadout _equipped(
+      List<Outfit> outfits, List<ShopItem> items, Set<String> equipped) {
     return equippedLoadout(equipped, outfits, items);
   }
 
@@ -152,8 +194,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     }
     ref.read(soundServiceProvider).playBuy();
     final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
-    await db.equipOnly(
-        outfit.ownedId, [for (final o in outfits) o.ownedId]);
+    await db.equipOnly(outfit.ownedId, [for (final o in outfits) o.ownedId]);
     await _afterBuy(outfit.ownedId);
     await _syncPreview();
     _controller.play(MascotState.bought, outfit: outfit);
@@ -165,8 +206,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
   }
 
   Future<void> _buyItem(ShopItem item, {int? priceOverride}) async {
-    final progress =
-        ref.read(islandProgressProvider).valueOrNull ?? const {};
+    final progress = ref.read(islandProgressProvider).valueOrNull ?? const {};
     if (_isLocked(item, progress)) return;
     final price = priceOverride ?? item.price;
     final db = ref.read(databaseProvider);
@@ -228,16 +268,14 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       ),
       builder: (ctx) => Consumer(
         builder: (ctx, ref2, _) {
-          final piggy =
-              ref2.watch(piggyProvider).valueOrNull ??
-                  (balance: 0, lastInterestWeek: null);
+          final piggy = ref2.watch(piggyProvider).valueOrNull ??
+              (balance: 0, lastInterestWeek: null);
           final coinsNow = ref2.watch(coinsProvider).valueOrNull ?? 0;
           final now = DateTime.now();
           return PiggySheet(
             balance: piggy.balance,
             coins: coinsNow,
-            interestDue:
-                piggyInterestDue(now, piggy.lastInterestWeek),
+            interestDue: piggyInterestDue(now, piggy.lastInterestWeek),
             onDeposit: (amount) async {
               await db.piggyDeposit(amount);
               ref.read(progressRefreshProvider.notifier).state++;
@@ -290,8 +328,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       await db.unequip(outfit.ownedId);
     } else {
       final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
-      await db.equipOnly(
-          outfit.ownedId, [for (final o in outfits) o.ownedId]);
+      await db.equipOnly(outfit.ownedId, [for (final o in outfits) o.ownedId]);
       _controller.play(MascotState.tryOn, outfit: outfit);
     }
     ref.read(progressRefreshProvider.notifier).state++;
@@ -477,8 +514,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         );
     final companionLevels =
         ref.watch(companionLevelsProvider).valueOrNull ?? const {};
-    final activeCompanionId =
-        ref.watch(activeCompanionIdProvider).valueOrNull;
+    final activeCompanionId = ref.watch(activeCompanionIdProvider).valueOrNull;
     // Đợt 4 — avatar hồ sơ: danh mục + avatar đang dùng của bé.
     final avatarDefs = ref.watch(avatarDefsProvider).maybeWhen(
           data: (l) => l,
@@ -513,8 +549,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
             )
           : boats.first,
     );
-    final stageH = (MediaQuery.of(context).size.height * 0.36)
-        .clamp(220.0, double.infinity);
+    // Phương án C «cuộn gập sân khấu» (anh duyệt 08/12): thẻ sân
+    // khấu cao 216dp, viên thuốc Ước mơ nổi chồng mép dưới (lòi
+    // xuống 26dp), huy hiệu Noel nổi góc trái trên sân khấu.
+    const stageHeight = 216.0;
+    const wishOverlap = 26.0;
 
     // F7 mục 7C: món ước mơ + 3 món giảm giá Chợ đảo tuần này.
     // Món event chỉ vào Chợ đảo khi event đang mở (kẻo hộp tính
@@ -539,6 +578,19 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       if (e.id == wishId) wishEntry = e;
     }
     final showWish = wishEntry != null && !owned.contains(wishEntry.id);
+    // Chiều cao phần sân khấu trong vùng cuộn (đệm trên 4 + thẻ
+    // 216 + phần viên thuốc lòi xuống): cuộn qua mốc này là sân
+    // khấu gập hết, chỉ còn hàng chip dính trên cùng.
+    final stageExtent = 4 + stageHeight + (showWish ? wishOverlap : 0);
+    // Hàng chip dính: cao theo cỡ chữ hệ thống để không tràn khi
+    // bé/phụ huynh phóng chữ x1.3.
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final chipsExtent = 16 + 44 * textScale.clamp(1.0, 1.6);
+    // Lưới đổi tab làm chiều dài cuộn thay đổi: kiểm lại gợi ý
+    // «Vuốt lên xem thêm» sau khi layout xong.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateScrollHint();
+    });
 
     return Scaffold(
       body: SafeArea(
@@ -552,16 +604,19 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                     icon: const Icon(Icons.arrow_back),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
-                  const Text(
-                    'Sạp của Cáo',
-                    style: TextStyle(
-                      fontFamily: 'Baloo2',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 22,
-                      color: GameColors.ink,
+                  const Expanded(
+                    child: Text(
+                      'Sạp của Cáo',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        color: GameColors.ink,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   IconButton(
                     icon: const Icon(Icons.savings,
                         size: 28, color: GameColors.accent),
@@ -592,60 +647,180 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 ],
               ),
             ),
-            if (noelActive)
-              NoelShopBanner(
-                endDate: noelSeason?.endDate ?? '',
-                onSeeNoel: () => setState(() => _group = _Group.noel),
-              ),
-            if (showWish)
-              WishBar(
-                itemName: wishEntry.name,
-                price: wishEntry.price,
-                coins: coins,
-                onTap: () {
-                  // Chạm thanh ước mơ: chọn luôn món đó để xem/mua.
-                  for (final o in visibleOutfits) {
-                    if (o.ownedId == wishEntry!.id) {
-                      setState(() {
-                        _selectedId = o.ownedId;
-                        _preview = _preview!.withOutfit(o);
-                      });
-                      _controller.play(MascotState.tryOn, outfit: o);
-                      return;
-                    }
-                  }
-                  for (final i in [...boats, ...flags]) {
-                    if (i.id == wishEntry!.id) {
-                      setState(() {
-                        _selectedId = i.id;
-                        _preview = i.slot == 'boat'
-                            ? _preview!.withBoat(i)
-                            : _preview!.withFlag(i);
-                      });
-                      _controller.play(MascotState.browse);
-                      return;
-                    }
-                  }
-                },
-              ),
-            SizedBox(
-              height: stageH,
-              child: ShopStage(
-                preview: preview,
-                controller: _controller,
-                defaultBoat: defaultBoat,
+            Expanded(
+              child: Stack(
+                children: [
+                  CustomScrollView(
+                    controller: _scrollController,
+                    // Giữ sân khấu sống khi cuộn xuống cuối lưới
+                    // (không dựng lại, thuyền không trượt vào lại).
+                    cacheExtent: 1500,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.only(
+                                    bottom: showWish ? wishOverlap : 0),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(24),
+                                  child: SizedBox(
+                                    height: stageHeight,
+                                    child: ShopStage(
+                                      preview: preview,
+                                      controller: _controller,
+                                      defaultBoat: defaultBoat,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (noelActive)
+                                Positioned(
+                                  left: 12,
+                                  top: 12,
+                                  child: NoelEventBadge(
+                                    endDate: noelSeason?.endDate ?? '',
+                                    onTap: () =>
+                                        _selectGroup(_Group.noel, stageExtent),
+                                  ),
+                                ),
+                              if (showWish)
+                                Positioned(
+                                  left: 8,
+                                  right: 8,
+                                  bottom: 0,
+                                  child: WishPill(
+                                    itemName: wishEntry.name,
+                                    price: wishEntry.price,
+                                    coins: coins,
+                                    onTap: () {
+                                      // Chạm viên thuốc: chọn luôn món
+                                      // ước mơ để xem/mua.
+                                      for (final o in visibleOutfits) {
+                                        if (o.ownedId == wishEntry!.id) {
+                                          setState(() {
+                                            _selectedId = o.ownedId;
+                                            _preview = _preview!.withOutfit(o);
+                                          });
+                                          _controller.play(MascotState.tryOn,
+                                              outfit: o);
+                                          return;
+                                        }
+                                      }
+                                      for (final i in [...boats, ...flags]) {
+                                        if (i.id == wishEntry!.id) {
+                                          setState(() {
+                                            _selectedId = i.id;
+                                            _preview = i.slot == 'boat'
+                                                ? _preview!.withBoat(i)
+                                                : _preview!.withFlag(i);
+                                          });
+                                          _controller.play(MascotState.browse);
+                                          return;
+                                        }
+                                      }
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _ChipsHeaderDelegate(
+                          extent: chipsExtent,
+                          background: Theme.of(context).scaffoldBackgroundColor,
+                          child: _chips(noelActive, stageExtent),
+                        ),
+                      ),
+                      _gridSliver(
+                          outfits,
+                          visibleOutfits,
+                          items,
+                          owned,
+                          equipped,
+                          coins,
+                          islandProgress,
+                          dealById,
+                          wishId,
+                          themes,
+                          activeThemeId,
+                          companions,
+                          companionLevels,
+                          activeCompanionId,
+                          avatarDefs,
+                          currentAvatarId,
+                          noelActive),
+                    ],
+                  ),
+                  // Gợi ý vuốt lên ở đầu trang khi lưới còn nội
+                  // dung phía dưới; cuộn rồi thì mờ đi.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 10,
+                    child: IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: _showScrollHint ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.92),
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.12),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: const Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.keyboard_arrow_up,
+                                    size: 18, color: GameColors.seaDeep),
+                                Text(
+                                  'Vuốt lên xem thêm',
+                                  style: TextStyle(
+                                    fontFamily: 'Nunito',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: GameColors.seaDeep,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            _chips(noelActive),
-            Expanded(
-                child: _grid(outfits, visibleOutfits, boats, flags, owned,
-                    equipped, coins, islandProgress, dealById, wishId,
-                    themes, activeThemeId, companions, companionLevels,
-                    activeCompanionId, avatarDefs, currentAvatarId,
-                    noelActive)),
-            _bottomBar(outfits, items, owned, equipped, coins, islandProgress,
-                dealById, wishId, themes, activeThemeId, companions,
-                companionLevels, activeCompanionId, avatarDefs,
+            _bottomBar(
+                outfits,
+                items,
+                owned,
+                equipped,
+                coins,
+                islandProgress,
+                dealById,
+                wishId,
+                themes,
+                activeThemeId,
+                companions,
+                companionLevels,
+                activeCompanionId,
+                avatarDefs,
                 currentAvatarId),
           ],
         ),
@@ -653,7 +828,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     );
   }
 
-  Widget _chips(bool noelActive) {
+  Widget _chips(bool noelActive, double stageExtent) {
     final defs = <(_Group, String, IconData?)>[
       // Chip Noel chỉ hiện khi event mở; món đã mua vẫn vào
       // được qua tab «Của tớ» sau khi event đóng.
@@ -684,7 +859,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                       ],
                     ),
               selected: _group == g,
-              onSelected: (_) => setState(() => _group = g),
+              onSelected: (_) => _selectGroup(g, stageExtent),
             ),
             const SizedBox(width: 8),
           ],
@@ -693,48 +868,53 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     );
   }
 
-  Widget _grid(List<Outfit> outfits, List<Outfit> visibleOutfits,
-      List<ShopItem> boats, List<ShopItem> flags, Set<String> owned,
-      Set<String> equipped, int coins,
+  /// Lưới item dạng sliver trong CustomScrollView toàn trang
+  /// (phương án C): cuộn cùng sân khấu, hàng chip dính trên cùng.
+  Widget _gridSliver(
+      List<Outfit> outfits,
+      List<Outfit> visibleOutfits,
+      List<ShopItem> items,
+      Set<String> owned,
+      Set<String> equipped,
+      int coins,
       Map<String, IslandProgress> islandProgress,
-      Map<String, MarketDeal> dealById, String? wishId,
-      List<MapTheme> themes, String? activeThemeId,
-      List<Companion> companions, Map<String, int> companionLevels,
+      Map<String, MarketDeal> dealById,
+      String? wishId,
+      List<MapTheme> themes,
+      String? activeThemeId,
+      List<Companion> companions,
+      Map<String, int> companionLevels,
       String? activeCompanionId,
-      List<AvatarDef> avatarDefs, String currentAvatarId,
+      List<AvatarDef> avatarDefs,
+      String currentAvatarId,
       bool noelActive) {
-    final prices = _itemPrices(
-        ref.read(shopItemsProvider).valueOrNull ?? const []);
+    final prices =
+        _itemPrices(ref.read(shopItemsProvider).valueOrNull ?? const []);
     final inNoelTab = _group == _Group.noel;
     // Nhãn «Noel» chỉ ở các tab nhóm thường (tab Noel và tab
     // «Của tớ» không cần vì đã rõ là đồ Noel/đồ của mình).
-    final showEventLabel =
-        _group != _Group.noel && _group != _Group.mine;
+    final showEventLabel = _group != _Group.noel && _group != _Group.mine;
     bool eventVisible(String? event, bool owned) =>
-        eventShopItemVisible(event,
-            eventActive: noelActive, owned: owned);
+        eventShopItemVisible(event, eventActive: noelActive, owned: owned);
     final equippedOutfit = _equipped(outfits,
             ref.read(shopItemsProvider).valueOrNull ?? const [], equipped)
         .outfit;
     final cells = <Widget>[];
     bool showOutfit(Outfit o) =>
         (_group == _Group.outfits &&
-                eventVisible(o.event, owned.contains(o.ownedId))) ||
-            (inNoelTab &&
-                o.event == noelEventId &&
-                eventVisible(o.event, owned.contains(o.ownedId))) ||
-            (_group == _Group.mine && owned.contains(o.ownedId));
+            eventVisible(o.event, owned.contains(o.ownedId))) ||
+        (inNoelTab &&
+            o.event == noelEventId &&
+            eventVisible(o.event, owned.contains(o.ownedId))) ||
+        (_group == _Group.mine && owned.contains(o.ownedId));
     bool showItem(ShopItem i) =>
         (((_group == _Group.boats && i.slot == 'boat') ||
-                    (_group == _Group.flags && i.slot == 'flag')) &&
-                eventVisible(i.event,
-                    owned.contains(i.id) || i.price == 0)) ||
-            (inNoelTab &&
-                i.event == noelEventId &&
-                eventVisible(i.event,
-                    owned.contains(i.id) || i.price == 0)) ||
-            (_group == _Group.mine &&
-                (owned.contains(i.id) || i.price == 0));
+                (_group == _Group.flags && i.slot == 'flag')) &&
+            eventVisible(i.event, owned.contains(i.id) || i.price == 0)) ||
+        (inNoelTab &&
+            i.event == noelEventId &&
+            eventVisible(i.event, owned.contains(i.id) || i.price == 0)) ||
+        (_group == _Group.mine && (owned.contains(i.id) || i.price == 0));
 
     for (final o in visibleOutfits.where(showOutfit)) {
       final price = outfitPriceFor(o, owned, prices);
@@ -751,9 +931,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         isNew: _newItemIds.contains(o.ownedId),
         isEvent: showEventLabel && o.event == noelEventId,
         isWish: wishId == o.ownedId,
-        onWishTap: owned.contains(o.ownedId)
-            ? null
-            : () => _toggleWish(o.ownedId),
+        onWishTap:
+            owned.contains(o.ownedId) ? null : () => _toggleWish(o.ownedId),
         onTap: () {
           if (_selectedId == o.ownedId) {
             setState(() {
@@ -771,7 +950,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         },
       ));
     }
-    for (final i in [...boats, ...flags].where(showItem)) {
+    // Thuyền + cờ + món event slot khác (vd mũ tuần lộc slot
+    // 'hat'): trước đây lưới chỉ duyệt thuyền/cờ nên mũ tuần lộc
+    // không hiện ở tab nào dù là 1 trong 6 món Noel.
+    final gridItems = items
+        .where((i) => i.slot == 'boat' || i.slot == 'flag' || i.event != null)
+        .toList();
+    for (final i in gridItems.where(showItem)) {
       cells.add(_card(
         image: i.asset,
         name: i.name,
@@ -786,28 +971,35 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         isNew: _newItemIds.contains(i.id),
         isEvent: showEventLabel && i.event == noelEventId,
         isWish: wishId == i.id,
-        onWishTap:
-            (owned.contains(i.id) || i.price == 0) ? null : () => _toggleWish(i.id),
+        onWishTap: (owned.contains(i.id) || i.price == 0)
+            ? null
+            : () => _toggleWish(i.id),
         onTap: () {
-          final eq = _equipped(
-              outfits, ref.read(shopItemsProvider).valueOrNull ?? const [], equipped);
+          final eq = _equipped(outfits,
+              ref.read(shopItemsProvider).valueOrNull ?? const [], equipped);
           setState(() {
             if (_selectedId == i.id) {
               _selectedId = null;
-              _preview = i.slot == 'boat'
-                  ? Loadout(
-                      outfit: _preview!.outfit,
-                      boat: eq.boat,
-                      flag: _preview!.flag)
-                  : Loadout(
-                      outfit: _preview!.outfit,
-                      boat: _preview!.boat,
-                      flag: eq.flag);
+              // Chỉ thuyền/cờ mới đổi xem trước trên sân khấu;
+              // món slot khác (mũ...) giữ nguyên bộ đang thử.
+              if (i.slot == 'boat') {
+                _preview = Loadout(
+                    outfit: _preview!.outfit,
+                    boat: eq.boat,
+                    flag: _preview!.flag);
+              } else if (i.slot == 'flag') {
+                _preview = Loadout(
+                    outfit: _preview!.outfit,
+                    boat: _preview!.boat,
+                    flag: eq.flag);
+              }
             } else {
               _selectedId = i.id;
-              _preview = i.slot == 'boat'
-                  ? _preview!.withBoat(i)
-                  : _preview!.withFlag(i);
+              if (i.slot == 'boat') {
+                _preview = _preview!.withBoat(i);
+              } else if (i.slot == 'flag') {
+                _preview = _preview!.withFlag(i);
+              }
             }
           });
           _controller.play(MascotState.browse);
@@ -817,11 +1009,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     // F7 mục 7C.4: chủ đề bản đồ.
     bool showTheme(MapTheme t) =>
         (_group == _Group.mapThemes &&
-                eventVisible(t.event, ownsMapTheme(t, owned))) ||
-            (inNoelTab &&
-                t.event == noelEventId &&
-                eventVisible(t.event, ownsMapTheme(t, owned))) ||
-            (_group == _Group.mine && ownsMapTheme(t, owned));
+            eventVisible(t.event, ownsMapTheme(t, owned))) ||
+        (inNoelTab &&
+            t.event == noelEventId &&
+            eventVisible(t.event, ownsMapTheme(t, owned))) ||
+        (_group == _Group.mine && ownsMapTheme(t, owned));
     for (final t in themes.where(showTheme)) {
       cells.add(MapThemeCard(
         theme: t,
@@ -831,21 +1023,20 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         active: (activeThemeId ?? defaultMapThemeId) == t.id,
         selected: _selectedId == t.id,
         coins: coins,
-        onTap: () => setState(
-            () => _selectedId = _selectedId == t.id ? null : t.id),
+        onTap: () =>
+            setState(() => _selectedId = _selectedId == t.id ? null : t.id),
         // Chưa sở hữu thì xem thử được trên bản đồ thật.
-        onTrialTap:
-            ownsMapTheme(t, owned) ? null : () => _trialTheme(t),
+        onTrialTap: ownsMapTheme(t, owned) ? null : () => _trialTheme(t),
       ));
     }
     // F7 mục 7C.5: bạn đồng hành.
     bool showCompanion(Companion c) =>
         (_group == _Group.companions &&
-                eventVisible(c.event, (companionLevels[c.id] ?? 0) > 0)) ||
-            (inNoelTab &&
-                c.event == noelEventId &&
-                eventVisible(c.event, (companionLevels[c.id] ?? 0) > 0)) ||
-            (_group == _Group.mine && (companionLevels[c.id] ?? 0) > 0);
+            eventVisible(c.event, (companionLevels[c.id] ?? 0) > 0)) ||
+        (inNoelTab &&
+            c.event == noelEventId &&
+            eventVisible(c.event, (companionLevels[c.id] ?? 0) > 0)) ||
+        (_group == _Group.mine && (companionLevels[c.id] ?? 0) > 0);
     for (final c in companions.where(showCompanion)) {
       cells.add(CompanionCard(
         companion: c,
@@ -855,12 +1046,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         active: activeCompanionId == c.id,
         selected: _selectedId == c.id,
         coins: coins,
-        onTap: () => setState(
-            () => _selectedId = _selectedId == c.id ? null : c.id),
+        onTap: () =>
+            setState(() => _selectedId = _selectedId == c.id ? null : c.id),
         // Chưa có bạn (cấp 0) thì xem thử được trên bản đồ thật.
-        onTrialTap: (companionLevels[c.id] ?? 0) > 0
-            ? null
-            : () => _trialCompanion(c),
+        onTrialTap:
+            (companionLevels[c.id] ?? 0) > 0 ? null : () => _trialCompanion(c),
       ));
     }
     // Đợt 4 — avatar hồ sơ: 2 avatar cáo miễn phí luôn có sẵn,
@@ -868,8 +1058,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
     bool showAvatar(AvatarDef a) =>
         _group == _Group.avatars ||
         (_group == _Group.mine && ownsAvatar(a, owned));
-    final avatarColor =
-        profileColor(ref.watch(activeProfileIdProvider));
+    final avatarColor = profileColor(ref.watch(activeProfileIdProvider));
     for (final a in avatarDefs.where(showAvatar)) {
       cells.add(AvatarCard(
         def: a,
@@ -884,18 +1073,28 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       ));
     }
     if (cells.isEmpty) {
-      return const Center(
-        child: Text('Chưa có món nào ở đây — mua món đầu tiên nào!',
-            style: TextStyle(fontSize: 16)),
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('Chưa có món nào ở đây — mua món đầu tiên nào!',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 16)),
+          ),
+        ),
       );
     }
-    return GridView.count(
-      crossAxisCount: 3,
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      childAspectRatio: 0.82,
+    return SliverPadding(
       padding: const EdgeInsets.all(12),
-      children: cells,
+      sliver: SliverGrid.count(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        // 0,80 + ảnh 44dp: tên món 2 dòng vừa ô ở khổ 360dp
+        // (0,82 + ảnh 52 cũ bị cao hơn ô ~7px).
+        childAspectRatio: 0.80,
+        children: cells,
+      ),
     );
   }
 
@@ -936,101 +1135,120 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                GameImage(
-                    assetPath: image,
-                    width: 52,
-                    height: 52,
-                    fallback: const Icon(Icons.star,
-                        size: 44, color: GameColors.seaDeep)),
-                const SizedBox(height: 6),
-                Text(
-                  name,
-                  textAlign: TextAlign.center,
-                  style:
-                      const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  maxLines: 2,
-                ),
-                const SizedBox(height: 4),
-                if (equipped)
-                  const Text('Đang dùng',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: GameColors.correct,
-                          fontWeight: FontWeight.bold))
-                else if (locked)
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.lock, size: 16, color: GameColors.mystery),
-                      SizedBox(width: 3),
-                      Text('Khóa', style: TextStyle(fontSize: 12)),
-                    ],
-                  )
-                else if (owned)
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle,
-                          size: 16, color: GameColors.correct),
-                      SizedBox(width: 3),
-                      Text('Đã có', style: TextStyle(fontSize: 12)),
-                    ],
-                  )
-                else if (deal != null)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
+            // FittedBox như thẻ chủ đề/bạn đồng hành: màn hẹp +
+            // chữ to thì nội dung co nhẹ thay vì tràn ô lưới.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  GameImage(
+                      assetPath: image,
+                      width: 44,
+                      height: 44,
+                      fallback: const Icon(Icons.star,
+                          size: 40, color: GameColors.seaDeep)),
+                  const SizedBox(height: 6),
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 4),
+                  if (equipped)
+                    const Text('Đang dùng',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: GameColors.correct,
+                            fontWeight: FontWeight.bold))
+                  else if (locked)
+                    const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          '$price',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: GameColors.mystery,
-                            decoration: TextDecoration.lineThrough,
+                        Icon(Icons.lock, size: 16, color: GameColors.mystery),
+                        SizedBox(width: 3),
+                        Text('Khóa', style: TextStyle(fontSize: 12)),
+                      ],
+                    )
+                  else if (owned)
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.check_circle,
+                            size: 16, color: GameColors.correct),
+                        SizedBox(width: 3),
+                        Text('Đã có', style: TextStyle(fontSize: 12)),
+                      ],
+                    )
+                  else if (deal != null)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '$price',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: GameColors.mystery,
+                              decoration: TextDecoration.lineThrough,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
+                          const SizedBox(width: 4),
+                          const CoinWidget(size: 14),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${deal.salePrice}',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: coins >= deal.salePrice
+                                  ? GameColors.correct
+                                  : Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
                         const CoinWidget(size: 14),
                         const SizedBox(width: 3),
-                        Text(
-                          '${deal.salePrice}',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: coins >= deal.salePrice
-                                ? GameColors.correct
-                                : Colors.grey,
-                          ),
-                        ),
+                        Text('$price',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  coins >= price ? GameColors.ink : Colors.grey,
+                            )),
                       ],
                     ),
-                  )
-                else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const CoinWidget(size: 14),
-                      const SizedBox(width: 3),
-                      Text('$price',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: coins >= price ? GameColors.ink : Colors.grey,
-                          )),
-                    ],
-                  ),
-              ],
+                ],
+              ),
             ),
+            // Nhãn xếp dọc góc trên-trái: «Mới» trên cùng, rồi
+            // «Noel», rồi giảm giá — không đè hàng giá ở đáy thẻ
+            // như vị trí cũ của nhãn «Mới» (phương án C).
+            if (isNew)
+              const Positioned(
+                left: -4,
+                top: -4,
+                child: NewItemChip(),
+              ),
+            if (isEvent)
+              Positioned(
+                left: -4,
+                top: isNew ? 22 : -4,
+                child: const EventItemChip(),
+              ),
             if (deal != null && !owned && !locked)
               Positioned(
-                // Nhãn «Noel» chiếm góc trên-trái thì nhãn giảm
-                // giá lùi xuống dưới để không đè lên nhau.
                 left: -4,
-                top: isEvent ? 22 : -4,
+                top: -4 + 26 * ((isNew ? 1 : 0) + (isEvent ? 1 : 0)),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1062,32 +1280,28 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                   tooltip: isWish ? 'Bỏ ước mơ' : 'Ước mơ',
                 ),
               ),
-            if (isNew)
-              const Positioned(
-                left: -4,
-                bottom: -4,
-                child: NewItemChip(),
-              ),
-            if (isEvent)
-              const Positioned(
-                left: -4,
-                top: -4,
-                child: EventItemChip(),
-              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _bottomBar(List<Outfit> outfits, List<ShopItem> items,
-      Set<String> owned, Set<String> equipped, int coins,
+  Widget _bottomBar(
+      List<Outfit> outfits,
+      List<ShopItem> items,
+      Set<String> owned,
+      Set<String> equipped,
+      int coins,
       Map<String, IslandProgress> islandProgress,
-      Map<String, MarketDeal> dealById, String? wishId,
-      List<MapTheme> themes, String? activeThemeId,
-      List<Companion> companions, Map<String, int> companionLevels,
+      Map<String, MarketDeal> dealById,
+      String? wishId,
+      List<MapTheme> themes,
+      String? activeThemeId,
+      List<Companion> companions,
+      Map<String, int> companionLevels,
       String? activeCompanionId,
-      List<AvatarDef> avatarDefs, String currentAvatarId) {
+      List<AvatarDef> avatarDefs,
+      String currentAvatarId) {
     final prices = _itemPrices(items);
     Widget? button;
     final sel = _selectedId;
@@ -1190,8 +1404,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         }
         if (theme != null) {
           final isOwned = ownsMapTheme(theme, owned);
-          final isActive =
-              (activeThemeId ?? defaultMapThemeId) == theme.id;
+          final isActive = (activeThemeId ?? defaultMapThemeId) == theme.id;
           button = isActive
               ? const FilledButton(
                   onPressed: null,
@@ -1223,8 +1436,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           final upgradeButton = price == null
               ? const FilledButton(
                   onPressed: null,
-                  child: Text('Đã cấp cao nhất!',
-                      style: TextStyle(fontSize: 18)),
+                  child:
+                      Text('Đã cấp cao nhất!', style: TextStyle(fontSize: 18)),
                 )
               : FilledButton.icon(
                   onPressed: coins >= price
@@ -1346,79 +1559,103 @@ class BossLockButton extends StatelessWidget {
   }
 }
 
-/// Banner đầu cửa hàng khi event Noel mở: ngày kết thúc lấy từ
-/// season trên máy 92 (không gán cứng ngày), nút nhảy sang tab Noel.
-class NoelShopBanner extends StatelessWidget {
-  const NoelShopBanner({
+/// Huy hiệu sự kiện Noel nổi góc trái trên sân khấu (phương án C):
+/// «bông tuyết Noel · đến 2/1», chạm nhảy sang tab Noel. Ngày kết
+/// thúc lấy từ season trên máy 92, không gán cứng ngày. Vùng chạm
+/// cao tối thiểu 48dp.
+class NoelEventBadge extends StatelessWidget {
+  const NoelEventBadge({
     super.key,
     required this.endDate,
-    required this.onSeeNoel,
+    required this.onTap,
   });
 
   /// Ngày kết thúc season dạng yyyy-MM-dd ('' = chưa rõ ngày).
   final String endDate;
-  final VoidCallback onSeeNoel;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final end = formatEventEndShort(endDate);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFC62828),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      // Hai hàng thay vì một hàng ngang: màn hẹp + chữ to (320px,
-      // cỡ chữ x1.3) thì tiêu đề + nút không chen vừa một hàng
-      // (tràn 7,6px) — nút full chiều rộng thì không bao giờ tràn.
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Material(
+      color: const Color(0xFFC62828),
+      borderRadius: BorderRadius.circular(999),
+      elevation: 3,
+      shadowColor: Colors.black.withOpacity(0.25),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.ac_unit, size: 24, color: Colors.white),
-              const SizedBox(width: 8),
-              Expanded(
+              const Icon(Icons.ac_unit, size: 20, color: Colors.white),
+              const SizedBox(width: 6),
+              Flexible(
                 child: Text(
-                  end.isEmpty
-                      ? 'Sự kiện Noel đang diễn ra!'
-                      : 'Sự kiện Noel — chỉ bán đến $end',
+                  end.isEmpty ? 'Sự kiện Noel' : 'Noel · đến $end',
                   style: const TextStyle(
                     fontFamily: 'Baloo2',
                     fontWeight: FontWeight.w700,
-                    fontSize: 16,
+                    fontSize: 15,
                     color: Colors.white,
+                    height: 1.1,
                   ),
-                  maxLines: 2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 44,
-            width: double.infinity,
-            child: FilledButton.tonal(
-              onPressed: onSeeNoel,
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFFC62828),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              child: const Text(
-                'Xem đồ Noel',
-                style: TextStyle(
-                  fontFamily: 'Nunito',
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// Hàng chip dính trên cùng khi cuộn (phương án C): sân khấu gập
+/// đi hết thì chip vẫn ở lại để đổi tab; có bóng đổ nhẹ khi lưới
+/// cuộn xuống dưới nó.
+class _ChipsHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _ChipsHeaderDelegate({
+    required this.child,
+    required this.extent,
+    required this.background,
+  });
+
+  final Widget child;
+  final double extent;
+  final Color background;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return Container(
+      height: extent,
+      decoration: BoxDecoration(
+        color: background,
+        boxShadow: overlapsContent
+            ? [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.10),
+                  blurRadius: 6,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
+      ),
+      child: Align(alignment: Alignment.centerLeft, child: child),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_ChipsHeaderDelegate old) => true;
 }

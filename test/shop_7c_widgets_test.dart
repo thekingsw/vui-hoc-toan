@@ -86,8 +86,7 @@ void main() {
         onClaimInterest: () => claimed++,
       ),
     );
-    expect(find.textContaining('Có 200 xu × 10% = 20 xu lãi'),
-        findsOneWidget);
+    expect(find.textContaining('Có 200 xu × 10% = 20 xu lãi'), findsOneWidget);
     await tester.tap(find.text('Nhận lãi Chủ nhật: +20 xu'));
     expect(claimed, 1);
     await tester.tap(find.text('50 xu').first);
@@ -102,16 +101,15 @@ void main() {
     expect(btn100.onPressed, isNull);
   });
 
-  testWidgets('WishBar: còn thiếu / đủ xu', (tester) async {
+  testWidgets('WishPill: còn thiếu / đủ xu', (tester) async {
     await _pump(
       tester,
-      const WishBar(itemName: 'Kính lặn', price: 450, coins: 365),
+      const WishPill(itemName: 'Kính lặn', price: 450, coins: 365),
     );
-    expect(find.textContaining('Còn 85 xu nữa là có Kính lặn!'),
-        findsOneWidget);
+    expect(find.textContaining('Kính lặn — còn 85 xu nữa!'), findsOneWidget);
     await _pump(
       tester,
-      const WishBar(itemName: 'Kính lặn', price: 450, coins: 500),
+      const WishPill(itemName: 'Kính lặn', price: 450, coins: 500),
     );
     expect(find.textContaining('Đủ xu mua Kính lặn rồi'), findsOneWidget);
   });
@@ -119,7 +117,9 @@ void main() {
   testWidgets('IslandBuildCard: chưa xây / đang cấp / tối đa / thiếu xu',
       (tester) async {
     const b = IslandBuilding(
-        id: 'lighthouse', name: 'Hải đăng', desc: 'Đèn soi đường.',
+        id: 'lighthouse',
+        name: 'Hải đăng',
+        desc: 'Đèn soi đường.',
         prices: [90, 200, 400]);
     var upgrades = 0;
     await _pump(

@@ -1,6 +1,6 @@
-// Widget F7 mục 7C trong Cửa hàng: thanh «Ước mơ», bảng Ống heo,
-// hộp tính tiền Chợ đảo. Widget thuần nhận tham số + callback để
-// test được (luật F0 mục 4).
+// Widget F7 mục 7C trong Cửa hàng: viên thuốc «Ước mơ», bảng Ống
+// heo, hộp tính tiền Chợ đảo. Widget thuần nhận tham số + callback
+// để test được (luật F0 mục 4).
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +10,13 @@ import '../effects/coin_fly.dart';
 import 'market_logic.dart';
 import 'piggy_logic.dart';
 
-/// Thanh «Ước mơ» trên đầu cửa hàng (F7 7C.2): «Còn N xu nữa là có
-/// {món}!» + thanh tiến độ. Đủ xu thì đổi lời chúc mừng.
-class WishBar extends StatelessWidget {
-  const WishBar({
+/// Viên thuốc «Ước mơ» nổi chồng lên mép dưới sân khấu cửa hàng
+/// (phương án C «cuộn gập sân khấu», anh duyệt 08/12):
+/// «{món} — còn N xu nữa!» + thanh tiến độ mỏng (không ghi
+/// «coins/price», thanh tiến độ đã thể hiện). Đủ xu thì đổi lời
+/// chúc mừng. Chạm viên thuốc chọn luôn món ước mơ để xem/mua.
+class WishPill extends StatelessWidget {
+  const WishPill({
     super.key,
     required this.itemName,
     required this.price,
@@ -30,60 +33,68 @@ class WishBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final reached = wishReached(price, coins);
     final remaining = wishRemaining(price, coins);
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-        decoration: BoxDecoration(
-          color: GameColors.sand.withOpacity(0.55),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: GameColors.accent, width: 2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.favorite, size: 20, color: GameColors.accent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    reached
-                        ? 'Đủ xu mua $itemName rồi, con ơi!'
-                        : 'Còn $remaining xu nữa là có $itemName!',
-                    style: const TextStyle(
-                      fontFamily: 'Baloo2',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                      color: GameColors.ink,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(999),
+      elevation: 3,
+      shadowColor: Colors.black.withOpacity(0.25),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          height: 52,
+          padding: const EdgeInsets.fromLTRB(8, 0, 16, 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: GameColors.accent, width: 2),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: GameColors.sand.withOpacity(0.7),
+                  shape: BoxShape.circle,
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: wishFraction(price, coins),
-                minHeight: 12,
-                backgroundColor: Colors.white.withOpacity(0.7),
-                color: GameColors.accent,
+                child: const Icon(Icons.favorite,
+                    size: 20, color: GameColors.accent),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '$coins / $price xu',
-              style: const TextStyle(
-                fontFamily: 'Nunito',
-                fontSize: 13,
-                color: GameColors.ink,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reached
+                          ? 'Đủ xu mua $itemName rồi, con ơi!'
+                          : '$itemName — còn $remaining xu nữa!',
+                      style: const TextStyle(
+                        fontFamily: 'Baloo2',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: GameColors.ink,
+                        height: 1.1,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: wishFraction(price, coins),
+                        minHeight: 6,
+                        backgroundColor: GameColors.accent.withOpacity(0.18),
+                        color: GameColors.accent,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -149,8 +160,7 @@ class PiggySheet extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.savings,
-                      size: 44, color: GameColors.accent),
+                  const Icon(Icons.savings, size: 44, color: GameColors.accent),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -383,8 +393,8 @@ class _MarketBuyDialogState extends State<MarketBuyDialog> {
                     if (_attempts >= 2)
                       Text(
                         hints[1],
-                        style: const TextStyle(
-                            fontFamily: 'Nunito', fontSize: 15),
+                        style:
+                            const TextStyle(fontFamily: 'Nunito', fontSize: 15),
                       ),
                   ],
                 ),
@@ -418,8 +428,7 @@ class _MarketBuyDialogState extends State<MarketBuyDialog> {
           height: 56,
           child: FilledButton(
             onPressed: _solved ? widget.onBuyDiscounted : _check,
-            style: FilledButton.styleFrom(
-                backgroundColor: GameColors.accent),
+            style: FilledButton.styleFrom(backgroundColor: GameColors.accent),
             child: Text(
               _solved ? 'Mua — ${deal.salePrice} xu' : 'Kiểm tra',
               style: const TextStyle(fontSize: 16),
