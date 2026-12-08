@@ -679,7 +679,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                               ),
                               if (noelActive)
                                 Positioned(
-                                  left: 12,
+                                  right: 12,
                                   top: 12,
                                   child: NoelEventBadge(
                                     endDate: noelSeason?.endDate ?? '',
@@ -980,18 +980,18 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
           setState(() {
             if (_selectedId == i.id) {
               _selectedId = null;
-              // Chỉ thuyền/cờ mới đổi xem trước trên sân khấu;
-              // món slot khác (mũ...) giữ nguyên bộ đang thử.
+              // Bỏ chọn: sân khấu về món đang trang bị thật.
               if (i.slot == 'boat') {
-                _preview = Loadout(
-                    outfit: _preview!.outfit,
-                    boat: eq.boat,
-                    flag: _preview!.flag);
+                _preview = _preview!.withBoat(eq.boat);
               } else if (i.slot == 'flag') {
-                _preview = Loadout(
-                    outfit: _preview!.outfit,
-                    boat: _preview!.boat,
-                    flag: eq.flag);
+                _preview = _preview!.withFlag(eq.flag);
+              } else if (i.isMascotItem) {
+                ShopItem? equippedAcc;
+                for (final a in eq.accessories) {
+                  if (a.slot == i.slot) equippedAcc = a;
+                }
+                _preview =
+                    _preview!.restoreAccessorySlot(i.slot, equippedAcc);
               }
             } else {
               _selectedId = i.id;
@@ -999,6 +999,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
                 _preview = _preview!.withBoat(i);
               } else if (i.slot == 'flag') {
                 _preview = _preview!.withFlag(i);
+              } else if (i.isMascotItem) {
+                // Mũ/phụ kiện: đội thử lên đầu cáo trên sân khấu.
+                _preview = _preview!.withAccessory(i);
               }
             }
           });
@@ -1559,10 +1562,11 @@ class BossLockButton extends StatelessWidget {
   }
 }
 
-/// Huy hiệu sự kiện Noel nổi góc trái trên sân khấu (phương án C):
-/// «bông tuyết Noel · đến 2/1», chạm nhảy sang tab Noel. Ngày kết
-/// thúc lấy từ season trên máy 92, không gán cứng ngày. Vùng chạm
-/// cao tối thiểu 48dp.
+/// Huy hiệu sự kiện Noel nổi góc phải trên sân khấu (vùng trời
+/// trống, không đè đầu cáo ở phía trái — anh chụp ảnh báo che
+/// vương miện 08/12): viên thuốc gọn «bông tuyết Noel · đến 2/1»,
+/// chạm nhảy sang tab Noel. Ngày kết thúc lấy từ season trên máy
+/// 92, không gán cứng ngày. Vùng chạm cao tối thiểu 48dp.
 class NoelEventBadge extends StatelessWidget {
   const NoelEventBadge({
     super.key,
@@ -1587,11 +1591,11 @@ class NoelEventBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.ac_unit, size: 20, color: Colors.white),
+              const Icon(Icons.ac_unit, size: 18, color: Colors.white),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
@@ -1599,7 +1603,7 @@ class NoelEventBadge extends StatelessWidget {
                   style: const TextStyle(
                     fontFamily: 'Baloo2',
                     fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                    fontSize: 14,
                     color: Colors.white,
                     height: 1.1,
                   ),

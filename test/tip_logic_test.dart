@@ -8,7 +8,7 @@ import 'package:toan_lop_5/services/database_service.dart';
 import 'package:toan_lop_5/services/tip_logic.dart';
 
 /// 4 tip mẫu dùng để test (đúng schema đã chốt với Anna):
-/// 2 lớp 3 + 2 lớp 5, mỗi tip 1 kỹ năng, 1 ví dụ số, ≤ 200 ký tự.
+/// 2 lớp 3 + 2 lớp 5, mỗi tip 1 kỹ năng, 1 ví dụ số, ≤ 90 ký tự (chuẩn tip thật ngắn).
 const sampleTipsJson = {
   'grade_3': [
     {
@@ -17,7 +17,7 @@ const sampleTipsJson = {
       'skill': 'so_tu_nhien',
       'title': 'Nhân với 10, 100, 1000',
       'body':
-          'Muốn nhân một số với 10, 100, 1000, ta chỉ việc viết thêm 1, 2, 3 chữ số 0 vào bên phải số đó. Ví dụ: 35 × 100 = 3 500.',
+          'Nhân với 10, 100: viết thêm 1, 2 chữ số 0 bên phải. Ví dụ: 35 × 100 = 3 500.',
     },
     {
       'id': 'tip_lop3_002',
@@ -25,7 +25,7 @@ const sampleTipsJson = {
       'skill': 'dien_tich_chu_vi',
       'title': 'Chu vi hình chữ nhật',
       'body':
-          'Chu vi hình chữ nhật bằng (chiều dài + chiều rộng) × 2. Ví dụ: dài 12 cm, rộng 8 cm thì chu vi là (12 + 8) × 2 = 40 cm.',
+          'Chu vi chữ nhật = (dài + rộng) × 2. Ví dụ: (12 + 8) × 2 = 40 cm.',
       'figure': {'kind': 'rectangle', 'l': 12, 'w': 8, 'unit': 'cm'},
     },
   ],
@@ -36,7 +36,7 @@ const sampleTipsJson = {
       'skill': 'nhan_chia_thap_phan',
       'title': 'Chia số thập phân cho 10',
       'body':
-          'Muốn chia một số thập phân cho 10, 100, 1000, ta chỉ việc chuyển dấu phẩy sang trái 1, 2, 3 chữ số. Ví dụ: 23,5 : 10 = 2,35.',
+          'Chia thập phân cho 10: chuyển dấu phẩy sang trái 1 chữ số. Ví dụ: 23,5 : 10 = 2,35.',
     },
     {
       'id': 'tip_lop5_002',
@@ -44,7 +44,7 @@ const sampleTipsJson = {
       'skill': 'dien_tich_chu_vi',
       'title': 'Diện tích hình tam giác',
       'body':
-          'Diện tích hình tam giác bằng độ dài đáy nhân với chiều cao rồi chia cho 2. Ví dụ: đáy 10 cm, cao 6 cm thì diện tích là 10 × 6 : 2 = 30 cm².',
+          'Diện tích tam giác = đáy × cao : 2. Ví dụ: 10 × 6 : 2 = 30 cm².',
       'figure': {'kind': 'triangle', 'base': 10, 'height': 6, 'unit': 'cm'},
     },
   ],
@@ -110,7 +110,7 @@ void main() {
             'grade': 3,
             'skill': 'so_tu_nhien',
             'title': 'Sai',
-            'body': 'B' * 201,
+            'body': 'B' * 91,
           },
           // figure kind lạ
           {
@@ -135,6 +135,20 @@ void main() {
       expect(tips.map((t) => t.id).toList(), ['ok']);
     });
 
+    test('body đúng 90 ký tự được nhận, 91 bị loại (chuẩn tip ngắn)', () {
+      Map<String, dynamic> entry(String id, int len) => {
+            'id': id,
+            'grade': 5,
+            'skill': 'doi_don_vi',
+            'title': 'Mẹo',
+            'body': 'x' * len,
+          };
+      final tips = parseTips({
+        'grade_5': [entry('len90', 90), entry('len91', 91)],
+      });
+      expect(tips.map((t) => t.id).toList(), ['len90']);
+    });
+
     test('json lạ trả rỗng', () {
       expect(parseTips(null), isEmpty);
       expect(parseTips({'grade_3': 'khong-phai-list'}), isEmpty);
@@ -143,27 +157,27 @@ void main() {
   });
 
   group('readSecondsFor', () {
-    test('ngắn thì tối thiểu 8 giây', () {
-      expect(readSecondsFor(''), 8);
-      expect(readSecondsFor('Ngắn.'), 8);
-      expect(readSecondsFor('x' * 25), 8);
+    test('ngắn thì tối thiểu 4 giây', () {
+      expect(readSecondsFor(''), 4);
+      expect(readSecondsFor('Ngắn.'), 4);
+      expect(readSecondsFor('x' * 48), 4);
     });
 
-    test('100 ký tự ≈ 20 giây', () {
-      expect(readSecondsFor('x' * 100), 20);
-      expect(readSecondsFor('x' * 101), 21);
+    test('~12 ký tự/giây: 49 ký tự ≈ 5 giây, 90 ký tự = 8 giây', () {
+      expect(readSecondsFor('x' * 49), 5);
+      expect(readSecondsFor('x' * 90), 8);
     });
 
-    test('dài thì tối đa 45 giây', () {
-      expect(readSecondsFor('x' * 300), 45);
+    test('dài hơn chuẩn vẫn tối đa 8 giây', () {
+      expect(readSecondsFor('x' * 300), 8);
     });
 
-    test('tip mẫu lớp 3 khoảng 20–25 giây', () {
+    test('tip mẫu đọc 4–8 giây mỗi tip', () {
       final tips = parseTips(sampleTipsJson);
       for (final t in tips) {
         final s = readSecondsFor(t.body);
-        expect(s, greaterThanOrEqualTo(8));
-        expect(s, lessThanOrEqualTo(45));
+        expect(s, greaterThanOrEqualTo(4));
+        expect(s, lessThanOrEqualTo(8));
       }
     });
   });
@@ -177,30 +191,22 @@ void main() {
           body: body,
         );
 
-    test('tự động cộng ước tính từng tip, kẹp trần 60 giây', () {
-      // 100 ký tự ≈ 20 giây; 3 tip = 60 giây.
+    test('tự động cộng ước tính từng tip (3 tip ≈ 12–24 giây)', () {
+      // Tip dài nhất theo chuẩn 90 ký tự = 8 giây; 3 tip = 24 giây.
       expect(
         tipPopupReadSeconds(
-          tips: [tip('x' * 100), tip('y' * 100), tip('z' * 100)],
+          tips: [tip('x' * 90), tip('y' * 90), tip('z' * 90)],
           configuredSeconds: tipReadSecondsAuto,
         ),
-        60,
+        24,
       );
-      // Tổng ước tính vượt trần vẫn chỉ chờ 60 giây.
-      expect(
-        tipPopupReadSeconds(
-          tips: [tip('x' * 200), tip('y' * 200), tip('z' * 200)],
-          configuredSeconds: tipReadSecondsAuto,
-        ),
-        tipReadSecondsAutoCap,
-      );
-      // Một tip ngắn: tối thiểu 8 giây như ước tính từng tip.
+      // Một tip ngắn: tối thiểu 4 giây như ước tính từng tip.
       expect(
         tipPopupReadSeconds(
           tips: [tip('Ngắn.')],
           configuredSeconds: tipReadSecondsAuto,
         ),
-        8,
+        4,
       );
     });
 

@@ -1,7 +1,8 @@
 // Logic thuần cho "Tip of the day" — mẹo lý thuyết ngắn hiện mỗi
 // lần mở app. Không chạm DB/mạng — test được độc lập.
 //
-// Một tip: công thức/mẹo nhỏ + 1 ví dụ số, đọc nhanh (≤ 200 ký tự),
+// Một tip: MỘT câu mẹo + ví dụ số, thật ngắn (≤ 90 ký tự) —
+// không phải thẻ lý thuyết thu nhỏ (anh chốt chuẩn 08/12/2026),
 // chia theo lớp, gắn 1 trong 13 kỹ năng chuẩn. Hình minh họa (nếu có)
 // chỉ dùng kind figure đã có trong app (FigureView).
 
@@ -65,7 +66,8 @@ class DailyTip {
 /// {"grade_3": [...], "grade_5": [...]}. Mục lỗi bị bỏ riêng lẻ,
 /// không bỏ cả file. Quy tắc: id không rỗng ≤ 64 ký tự; grade 3/5;
 /// skill 1 trong 13 mã; title không rỗng ≤ 40 ký tự; body không
-/// rỗng ≤ 200 ký tự; figure (nếu có) phải là Map có kind hợp lệ.
+/// rỗng ≤ 90 ký tự (dài hơn bị loại); figure (nếu có) phải là
+/// Map có kind hợp lệ.
 List<DailyTip> parseTips(Object? json) {
   if (json is! Map) return const [];
   final result = <DailyTip>[];
@@ -90,7 +92,7 @@ List<DailyTip> parseTips(Object? json) {
         continue;
       }
       final body = e['body'];
-      if (body is! String || body.trim().isEmpty || body.trim().length > 200) {
+      if (body is! String || body.trim().isEmpty || body.trim().length > 90) {
         continue;
       }
       Map<String, dynamic>? figure;
@@ -114,11 +116,12 @@ List<DailyTip> parseTips(Object? json) {
   return result;
 }
 
-/// Số giây ước tính để một bé đọc hết [body]: ~5 ký tự/giây,
-/// tối thiểu 8 giây, tối đa 45 giây. Tip 200 ký tự ≈ 40 giây.
+/// Số giây ước tính để một bé đọc hết [body] (tip thật ngắn):
+/// ~12 ký tự/giây, tối thiểu 4 giây, tối đa 8 giây mỗi tip.
+/// Ba tip ở chế độ tự động chờ khoảng 12–20 giây.
 int readSecondsFor(String body) {
-  final seconds = (body.trim().length / 5).ceil();
-  return math.min(45, math.max(8, seconds));
+  final seconds = (body.trim().length / 12).ceil();
+  return math.min(8, math.max(4, seconds));
 }
 
 /// Giá trị cấu hình phụ huynh: tự động theo độ dài các tip.

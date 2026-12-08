@@ -10,8 +10,10 @@ import '../../theme/game_theme.dart';
 import '../../widgets/mascot.dart';
 import '../effects/confetti_burst.dart';
 import '../game_image.dart';
+import '../shop/shop_items.dart';
 import 'emote_effects.dart';
 import 'emote_logic.dart';
+import 'mascot_anchors.dart';
 import 'mascot_controller.dart';
 import 'mascot_state_logic.dart';
 import 'outfits.dart';
@@ -27,6 +29,7 @@ class OutfitMascot extends ConsumerStatefulWidget {
     this.animate = true,
     this.outfit,
     this.controller,
+    this.accessories,
   });
 
   final MascotMood mood;
@@ -38,6 +41,11 @@ class OutfitMascot extends ConsumerStatefulWidget {
 
   /// Điều khiển trạng thái từ bên ngoài (F9 mục 2.3).
   final MascotController? controller;
+
+  /// Phụ kiện ép dùng (xem trước trong cửa hàng); null = phụ kiện
+  /// bé đang trang bị thật. Mọi nơi vẽ cáo đều qua đây nên mũ đã
+  /// mua hiện nhất quán ở sân khấu, bản đồ, đảo, kết quả.
+  final List<ShopItem>? accessories;
 
   @override
   ConsumerState<OutfitMascot> createState() => OutfitMascotState();
@@ -272,6 +280,15 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     }
   }
 
+  List<ShopItem> _equippedAccessories(WidgetRef ref) {
+    final equipped = ref.watch(equippedItemsProvider).valueOrNull ?? const {};
+    final items = ref.watch(shopItemsProvider).valueOrNull ?? const [];
+    return [
+      for (final i in items)
+        if (i.isMascotItem && equipped.contains(i.id)) i,
+    ];
+  }
+
   Outfit _currentOutfit(WidgetRef ref) {
     final equipped = ref.read(equippedItemsProvider).valueOrNull ?? const {};
     final outfits = ref.read(outfitsProvider).valueOrNull ?? const [];
@@ -355,11 +372,46 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     final reduceEffects = ref.watch(reduceEffectsProvider);
     final outfit = _shownOutfit ?? widget.outfit ?? _currentOutfit(ref);
     final size = widget.size;
+    final anchors =
+        ref.watch(mascotAnchorsProvider).valueOrNull ??
+            fallbackMascotAnchors;
+    final accessories = widget.accessories ?? _equippedAccessories(ref);
+
+    Widget accessoryLayer(ShopItem item, MascotMood mood) {
+      final canvas = size * 1.3;
+      final rect = accessoryRect(
+          canvas: canvas, item: item, anchors: anchors, mood: mood);
+      if (rect == null) return const SizedBox.shrink();
+      Widget img = GameImage(
+        assetPath: item.asset,
+        width: rect.width,
+        height: rect.height,
+        fallback: SizedBox(width: rect.width, height: rect.height),
+      );
+      final tilt = accessoryTiltRad(item, anchors, mood);
+      if (tilt != 0) {
+        img = Transform.rotate(
+          angle: tilt,
+          alignment:
+              Alignment(item.fitPivotX * 2 - 1, item.fitPivotY * 2 - 1),
+          child: img,
+        );
+      }
+      return Positioned(left: rect.left, top: rect.top, child: img);
+    }
 
     Widget content(bool animate) {
       final mood = animate ? _spriteMood : widget.mood;
       final asset = outfit.assetFor(mood);
-      return AnimatedSwitcher(
+      final sorted = [...accessories]
+        ..sort((a, b) => accessoryDrawOrder(a).compareTo(accessoryDrawOrder(b)));
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Áo choàng (body) vẽ sau lưng cáo.
+          for (final a in sorted)
+            if (accessoryDrawOrder(a) == 0) accessoryLayer(a, mood),
+          AnimatedSwitcher(
         duration: Duration(milliseconds: reduceEffects ? 220 : 100),
         transitionBuilder: (child, animation) {
           return AnimatedBuilder(
@@ -386,6 +438,10 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
                 MascotWidget(mood: mood, size: size),
           ),
         ),
+          ),
+          for (final a in sorted)
+            if (accessoryDrawOrder(a) > 0) accessoryLayer(a, mood),
+        ],
       );
     }
 

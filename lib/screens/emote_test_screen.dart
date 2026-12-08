@@ -83,16 +83,16 @@ class _EmoteTestScreenState extends ConsumerState<EmoteTestScreen> {
             value: _preview.boat,
             options: [null, ...boats],
             nameOf: (b) => b?.name ?? 'Thuyền gỗ (mặc định)',
-            onChanged: (b) => setState(() => _preview = Loadout(
-                outfit: _preview.outfit, boat: b, flag: _preview.flag)),
+            onChanged: (b) =>
+                setState(() => _preview = _preview.withBoat(b)),
           ),
           _selector<ShopItem?>(
             label: 'Cờ',
             value: _preview.flag,
             options: [null, ...flags],
             nameOf: (f) => f?.name ?? 'Cờ mặc định',
-            onChanged: (f) => setState(() => _preview = Loadout(
-                outfit: _preview.outfit, boat: _preview.boat, flag: f)),
+            onChanged: (f) =>
+                setState(() => _preview = _preview.withFlag(f)),
           ),
           SwitchListTile(
             title: const Text('Giảm hiệu ứng'),

@@ -24,6 +24,10 @@ class ShopItem {
     this.sceneScale = 0.62,
     this.unlockIsland,
     this.event,
+    this.fitMount,
+    this.fitScale,
+    this.fitPivotX = 0.5,
+    this.fitPivotY = 0.5,
   });
 
   final String id;
@@ -53,6 +57,16 @@ class ShopItem {
   /// Hết event thì ẩn khỏi gian hàng, trừ khi bé đã mua.
   final String? event;
 
+  /// Điểm gắn phụ kiện lên linh vật (trường `fit` trong JSON):
+  /// [fitMount] là tên điểm neo trong mascot_anchors.json
+  /// (hat/eyes/neck/shoulder), [fitScale] là bề rộng món theo tỉ
+  /// lệ khung ảnh linh vật, pivot là điểm trên ảnh món khớp vào
+  /// điểm neo. Null = món không gắn lên linh vật (thuyền/cờ).
+  final String? fitMount;
+  final double? fitScale;
+  final double fitPivotX;
+  final double fitPivotY;
+
   /// Món mặc lên linh vật (thuyền + cờ hiển thị ở bản đồ).
   bool get isMascotItem =>
       slot == 'hat' || slot == 'eyes' || slot == 'neck' || slot == 'body' || slot == 'pet';
@@ -73,6 +87,8 @@ List<ShopItem> parseShopItems(Map<String, dynamic> json) {
     for (final raw in rawItems) {
       if (raw is! Map) continue;
       final anchor = raw['anchor'];
+      final fit = raw['fit'];
+      final pivot = fit is Map ? fit['pivot'] : null;
       final ride = raw['ride'];
       final scene = raw['scene'];
       double numOf(Object? m, String k, double dflt) =>
@@ -95,6 +111,12 @@ List<ShopItem> parseShopItems(Map<String, dynamic> json) {
         sceneScale: numOf(scene, 'scale', 0.62),
         unlockIsland: raw['unlock_island'] as String?,
         event: _eventOrNull(raw['event']),
+        fitMount: fit is Map ? fit['mount'] as String? : null,
+        fitScale: fit is Map ? (fit['scale'] as num?)?.toDouble() : null,
+        fitPivotX:
+            pivot is Map ? (pivot['x'] as num?)?.toDouble() ?? 0.5 : 0.5,
+        fitPivotY:
+            pivot is Map ? (pivot['y'] as num?)?.toDouble() ?? 0.5 : 0.5,
       ));
     }
   }

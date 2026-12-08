@@ -19,6 +19,7 @@ class BoatScene extends ConsumerStatefulWidget {
     required this.boat,
     required this.size,
     required this.outfit,
+    this.accessories,
     this.mood = MascotMood.neutral,
     this.animate = true,
     this.controller,
@@ -30,6 +31,9 @@ class BoatScene extends ConsumerStatefulWidget {
   /// Trang phục linh vật mặc trên thuyền (F9 mục 2.3 — không tự đọc
   /// đồ đang mặc nữa).
   final Outfit outfit;
+
+  /// Phụ kiện ép dùng (xem trước cửa hàng); null = đang trang bị.
+  final List<ShopItem>? accessories;
   final MascotMood mood;
   final bool animate;
   final MascotController? controller;
@@ -98,6 +102,7 @@ class _BoatSceneState extends ConsumerState<BoatScene>
               mood: widget.mood,
               size: mascotW,
               outfit: widget.outfit,
+              accessories: widget.accessories,
               controller: widget.controller,
             ),
           ),

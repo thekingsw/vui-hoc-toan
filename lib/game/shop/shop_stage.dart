@@ -110,6 +110,15 @@ class _ShopStageState extends State<ShopStage>
       _ringTarget = 1;
       _ring.forward(from: 0);
     }
+    final oldAcc = old.preview.accessories.map((a) => a.id).join(',');
+    final newAcc = widget.preview.accessories.map((a) => a.id).join(',');
+    if (oldAcc != newAcc) {
+      // Đổi phụ kiện (mũ...): cáo nảy nhẹ + vòng sao quanh cáo,
+      // không trượt thuyền như đổi trang phục.
+      _pop.forward(from: 0);
+      _ringTarget = 2;
+      _ring.forward(from: 0);
+    }
     if (old.preview.outfit.id != widget.preview.outfit.id) {
       // Đổi trang phục cũng trượt từ phải sang trái như đổi thuyền
       // (anh chốt 29/11), dừng ở vị trí nghỉ bên trái.
@@ -259,6 +268,7 @@ class _ShopStageState extends State<ShopStage>
                     boat: boat,
                     size: boatSize,
                     outfit: widget.preview.outfit,
+                    accessories: widget.preview.accessories,
                     mood: MascotMood.happy,
                     animate: widget.animate,
                     controller: widget.controller,
