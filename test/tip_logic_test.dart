@@ -168,6 +168,55 @@ void main() {
     });
   });
 
+  group('tipPopupReadSeconds', () {
+    DailyTip tip(String body) => DailyTip(
+          id: body.hashCode.toString(),
+          grade: 5,
+          skill: 'doi_don_vi',
+          title: 'Mẹo',
+          body: body,
+        );
+
+    test('tự động cộng ước tính từng tip, kẹp trần 60 giây', () {
+      // 100 ký tự ≈ 20 giây; 3 tip = 60 giây.
+      expect(
+        tipPopupReadSeconds(
+          tips: [tip('x' * 100), tip('y' * 100), tip('z' * 100)],
+          configuredSeconds: tipReadSecondsAuto,
+        ),
+        60,
+      );
+      // Tổng ước tính vượt trần vẫn chỉ chờ 60 giây.
+      expect(
+        tipPopupReadSeconds(
+          tips: [tip('x' * 200), tip('y' * 200), tip('z' * 200)],
+          configuredSeconds: tipReadSecondsAuto,
+        ),
+        tipReadSecondsAutoCap,
+      );
+      // Một tip ngắn: tối thiểu 8 giây như ước tính từng tip.
+      expect(
+        tipPopupReadSeconds(
+          tips: [tip('Ngắn.')],
+          configuredSeconds: tipReadSecondsAuto,
+        ),
+        8,
+      );
+    });
+
+    test('0 giây là không chờ, số dương là cố định cho cả popup', () {
+      final tips = [tip('x' * 200), tip('y' * 200)];
+      expect(
+        tipPopupReadSeconds(tips: tips, configuredSeconds: 0),
+        0,
+      );
+      expect(
+        tipPopupReadSeconds(tips: tips, configuredSeconds: 15),
+        15,
+      );
+    });
+  });
+
   group('pickDailyTips', () {
     late List<DailyTip> all;
 
@@ -215,6 +264,36 @@ void main() {
         isEmpty,
       );
     });
+
+    test('chỉ hiện tip kỹ năng đã mở khóa (anh chốt 08/12)', () {
+      // Bé mới mở đảo đầu: chỉ có kỹ năng so_tu_nhien; tip chu vi
+      // (dien_tich_chu_vi, đảo sau) không được hiện.
+      final picked = pickDailyTips(
+        all: all,
+        grade: 3,
+        allowedSkills: {'so_tu_nhien'},
+        random: Random(7),
+      );
+      expect(picked.map((t) => t.id).toList(), ['tip_lop3_001']);
+    });
+
+    test('chưa mở khóa kỹ năng nào có tip thì không hiện popup', () {
+      expect(
+        pickDailyTips(all: all, grade: 3, allowedSkills: const {}),
+        isEmpty,
+      );
+    });
+
+    test('kỹ năng yếu nhất chưa mở khóa thì không lấy tip yếu', () {
+      final picked = pickDailyTips(
+        all: all,
+        grade: 3,
+        weakestSkill: 'dien_tich_chu_vi',
+        allowedSkills: {'so_tu_nhien'},
+        random: Random(7),
+      );
+      expect(picked.map((t) => t.id).toList(), ['tip_lop3_001']);
+    });
   });
 
   group('DB tip (v26)', () {
@@ -248,8 +327,7 @@ void main() {
       await appDb.saveTips(parseTips(sampleTipsJson));
       expect((await appDb.loadTips()).length, 4);
       final g3 = await appDb.loadTips(grade: 3);
-      expect(g3.map((t) => t.id).toSet(),
-          {'tip_lop3_001', 'tip_lop3_002'});
+      expect(g3.map((t) => t.id).toSet(), {'tip_lop3_001', 'tip_lop3_002'});
       expect(g3.firstWhere((t) => t.id == 'tip_lop3_002').figure?['kind'],
           'rectangle');
     });
@@ -268,11 +346,42 @@ void main() {
       // Ghi lại không lỗi, vẫn 1 id.
       await appDb.markTipsShown(['tip_lop3_001']);
       expect(await appDb.recentShownTipIds(), {'tip_lop3_001'});
-      final id2 = await appDb.createProfile(
-          name: 'Bé hai', grade: 5, gender: 'boy');
+      final id2 =
+          await appDb.createProfile(name: 'Bé hai', grade: 5, gender: 'boy');
       appDb.activeProfileId = id2;
       expect(await appDb.recentShownTipIds(), isEmpty);
     });
+
+    test('migration v26 → v27 thêm tip_read_seconds, giữ dữ liệu cũ', () async {
+      // Dựng DB v26 tối thiểu: settings chưa có cột cấu hình Tip,
+      // có sẵn dữ liệu cũ (tắt âm thanh) để kiểm tra không bị mất.
+      await appDb.close();
+      final v26Path = '${tempDir.path}/v26.db';
+      final v26 = await openDatabase(
+        v26Path,
+        version: 26,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE settings(
+              id INTEGER PRIMARY KEY,
+              sound_on INTEGER NOT NULL DEFAULT 1
+            )''');
+          await db.insert('settings', {'id': 1, 'sound_on': 0});
+        },
+      );
+      await v26.close();
+
+      AppDatabase.testDatabasePath = v26Path;
+      final upgraded = await appDb.db;
+      expect(await upgraded.getVersion(), 27);
+      // Mặc định tự động (-1), dữ liệu cũ còn nguyên.
+      expect(await appDb.tipReadSeconds(), tipReadSecondsAuto);
+      expect(await appDb.isSoundOn(), isFalse);
+
+      await appDb.setTipReadSeconds(15);
+      expect(await appDb.tipReadSeconds(), 15);
+      await appDb.setTipReadSeconds(0);
+      expect(await appDb.tipReadSeconds(), 0);
+    });
   });
 }
-

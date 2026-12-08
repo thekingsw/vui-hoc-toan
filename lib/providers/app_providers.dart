@@ -13,6 +13,7 @@ import '../game/map/map_theme_logic.dart';
 import '../game/shop/shop_items.dart';
 import '../models/question.dart';
 
+import '../services/asset_pack_service.dart';
 import '../services/avatar_logic.dart';
 import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
@@ -29,6 +30,10 @@ import '../services/sound_service.dart';
 
 /// Database singleton.
 final databaseProvider = Provider<AppDatabase>((ref) => AppDatabase.instance);
+
+/// Dịch vụ gói asset (splash dùng qua provider để test thay được).
+final assetPackServiceProvider = Provider<AssetPackService>(
+    (ref) => AssetPackService(ref.watch(databaseProvider)));
 
 // --- Hồ sơ bé (Đợt 4) ---
 
@@ -61,8 +66,10 @@ Future<void> switchProfile(WidgetRef ref, int id) async {
   db.activeProfileId = id;
   await db.saveActiveProfileId(id);
   ref.read(activeProfileIdProvider.notifier).state = id;
-  // Chốt ngày cho bé mới chọn (nhiệm vụ + chuỗi của bé đó).
-  await ref.read(questServiceProvider).ensureToday();
+  // Chốt ngày cho bé mới chọn (nhiệm vụ + chuỗi của bé đó) và giữ
+  // kết quả để Home chào đúng bé vừa chọn lúc mở app.
+  ref.read(dayStartInfoProvider.notifier).state =
+      await ref.read(questServiceProvider).ensureToday();
   ref.read(progressRefreshProvider.notifier).state++;
   final profile = await db.profileById(id);
   checkAndUpdateData(null, db, profile?.grade ?? 5, profile?.name ?? '')
@@ -82,9 +89,8 @@ Future<void> switchProfile(WidgetRef ref, int id) async {
 /// danh sách đảo. Trả về kết quả để màn hình báo cho bé/phụ huynh.
 Future<DataUpdateResult> syncDataForActiveProfile(WidgetRef ref) async {
   final profile = await ref.read(activeProfileProvider.future);
-  final result = await checkAndUpdateData(
-      null, ref.read(databaseProvider), profile?.grade ?? 5,
-      profile?.name ?? '');
+  final result = await checkAndUpdateData(null, ref.read(databaseProvider),
+      profile?.grade ?? 5, profile?.name ?? '');
   if (result.newBottleMessages > 0) {
     ref.read(progressRefreshProvider.notifier).state++;
   }
@@ -158,9 +164,14 @@ final allowSkipProvider = StateProvider<bool>((ref) => false);
 /// F6: phụ huynh bật tính giờ cho mini game (mặc định tắt).
 final minigameTimerProvider = StateProvider<bool>((ref) => false);
 
+/// Thời gian chờ đóng popup Tip do phụ huynh cấu hình:
+/// -1 = tự động, 0 = không chờ, >0 = cố định số giây.
+/// Splash nạp từ settings; Góc phụ huynh đổi thì cập nhật cả DB.
+final tipReadSecondsProvider = StateProvider<int>((ref) => -1);
+
 /// Dịch vụ nhiệm vụ ngày + chuỗi ngày (F2).
-final questServiceProvider = Provider<QuestService>(
-    (ref) => QuestService(ref.read(databaseProvider)));
+final questServiceProvider =
+    Provider<QuestService>((ref) => QuestService(ref.read(databaseProvider)));
 
 /// Kết quả chốt ngày lúc mở app (chuỗi đứt / khiên đã dùng) — màn
 /// hình chính đọc một lần để linh vật nói đúng câu rồi xóa.
@@ -233,8 +244,7 @@ final islandsProvider = FutureProvider<Map<String, IslandData>>((ref) async {
       await DataLoader().loadAll(islandOrderIdsForGrade(grade), grade: grade);
   if (result.errors.isNotEmpty) {
     // Debug mode: báo rõ lỗi dữ liệu thay vì im lặng.
-    throw StateError(
-        'Lỗi dữ liệu:\n${result.errors.join('\n')}');
+    throw StateError('Lỗi dữ liệu:\n${result.errors.join('\n')}');
   }
   return result.islands;
 });
@@ -273,7 +283,8 @@ final viewedLessonsProvider =
 /// Cảm xúc linh vật hiện tại.
 enum MascotMood { neutral, happy, sad, excited, think }
 
-final mascotMoodProvider = StateProvider<MascotMood>((ref) => MascotMood.neutral);
+final mascotMoodProvider =
+    StateProvider<MascotMood>((ref) => MascotMood.neutral);
 
 /// Sự kiện phản ứng linh vật (F9 mục 3.3): các màn phát sự kiện,
 /// `OutfitMascot` đang hiển thị lắng nghe và chạy trạng thái.
@@ -408,8 +419,7 @@ final companionDefsProvider = FutureProvider<List<Companion>>((ref) async {
 });
 
 /// Cấp từng bạn đồng hành (F7 mục 7C.5).
-final companionLevelsProvider =
-    FutureProvider<Map<String, int>>((ref) async {
+final companionLevelsProvider = FutureProvider<Map<String, int>>((ref) async {
   ref.watch(progressRefreshProvider);
   return ref.watch(databaseProvider).companionLevels();
 });
@@ -433,8 +443,7 @@ final profileAvatarIdProvider = FutureProvider<String?>((ref) async {
 });
 
 /// Avatar đã chọn của mọi hồ sơ — cho bảng «Đổi bé».
-final profileAvatarIdsProvider =
-    FutureProvider<Map<int, String?>>((ref) async {
+final profileAvatarIdsProvider = FutureProvider<Map<int, String?>>((ref) async {
   ref.watch(progressRefreshProvider);
   return ref.watch(databaseProvider).profileAvatarIds();
 });

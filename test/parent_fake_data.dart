@@ -31,8 +31,7 @@ class ParentFakeDb implements AppDatabase {
   Future<int> dueReviewCount({int? profileId}) async => 5;
 
   @override
-  Future<Map<String, List<(int, bool)>>> skillWindows(
-      {int? profileId}) async {
+  Future<Map<String, List<(int, bool)>>> skillWindows({int? profileId}) async {
     // Cửa sổ 20 câu/kỹ năng: yếu nhất là diện tích/chu vi (20%),
     // rồi số thập phân (30%), đổi đơn vị (60%).
     const seed = <String, int>{
@@ -66,6 +65,16 @@ class ParentFakeDb implements AppDatabase {
 
   @override
   Future<List<ChildProfile>> profiles() async => _cannedProfiles;
+
+  int tipReadSecondsValue = -1;
+
+  @override
+  Future<int> tipReadSeconds() async => tipReadSecondsValue;
+
+  @override
+  Future<void> setTipReadSeconds(int seconds) async {
+    tipReadSecondsValue = seconds;
+  }
 }
 
 const List<ChildProfile> _cannedProfiles = [
@@ -108,8 +117,8 @@ Future<void> loadTestFonts() async {
     ('Baloo2', 'assets/fonts/Baloo2.ttf'),
   ]) {
     final loader = FontLoader(e.$1);
-    loader.addFont(
-        File(e.$2).readAsBytes().then((b) => ByteData.view(b.buffer)));
+    loader
+        .addFont(File(e.$2).readAsBytes().then((b) => ByteData.view(b.buffer)));
     await loader.load();
   }
   // MaterialIcons nằm trong SDK Flutter đang chạy test — tìm theo đường
@@ -120,23 +129,33 @@ Future<void> loadTestFonts() async {
   final iconsPath = _materialIconsPath();
   if (iconsPath != null) {
     final icons = FontLoader('MaterialIcons');
-    icons.addFont(File(iconsPath)
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
+    icons.addFont(
+        File(iconsPath).readAsBytes().then((b) => ByteData.view(b.buffer)));
     await icons.load();
   }
 }
 
-/// Tìm MaterialIcons-Regular.otf trong SDK Flutter đang chạy test:
-/// Dart chạy test nằm ở <flutter>/bin/cache/dart-sdk/bin/dart nên đi
-/// lên 3 cấp là tới <flutter>/bin/cache.
+/// Tìm MaterialIcons-Regular.otf trong SDK Flutter đang chạy test,
+/// không gán cứng đường dẫn máy: đi lên từ file thực thi đang chạy
+/// (dart hoặc flutter_tester, vị trí khác nhau tùy cách chạy) và
+/// thử cả FLUTTER_ROOT nếu có.
 String? _materialIconsPath() {
-  final fromSdk =
-      '${File(Platform.resolvedExecutable).parent.parent.parent.path}/artifacts/material_fonts/MaterialIcons-Regular.otf';
-  const legacyDev =
-      '/home/hatch/workspace/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
-  for (final p in [fromSdk, legacyDev]) {
-    if (File(p).existsSync()) return p;
+  const relative = 'artifacts/material_fonts/MaterialIcons-Regular.otf';
+  final candidates = <String>[];
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null && flutterRoot.isNotEmpty) {
+    candidates.add('$flutterRoot/bin/cache/$relative');
+  }
+  var dir = File(Platform.resolvedExecutable).parent;
+  for (var i = 0; i < 8; i++) {
+    candidates.add('${dir.path}/$relative');
+    candidates.add('${dir.path}/bin/cache/$relative');
+    final parent = dir.parent;
+    if (parent.path == dir.path) break;
+    dir = parent;
+  }
+  for (final candidate in candidates) {
+    if (File(candidate).existsSync()) return candidate;
   }
   return null;
 }

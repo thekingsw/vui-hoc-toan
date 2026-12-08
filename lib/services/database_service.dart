@@ -99,11 +99,11 @@ class AppDatabase {
   }
 
   Future<Database> _open() async {
-    final path = testDatabasePath ??
-        p.join(await getDatabasesPath(), 'toan_lop_5.db');
+    final path =
+        testDatabasePath ?? p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 26,
+      version: 27,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -136,8 +136,8 @@ class AppDatabase {
         }
         // v5: hình minh họa (figure) cho thẻ học + câu hỏi hình học.
         if (oldVersion < 5) {
-          await db.execute(
-              'ALTER TABLE content_cards ADD COLUMN figure_json TEXT');
+          await db
+              .execute('ALTER TABLE content_cards ADD COLUMN figure_json TEXT');
           await db.execute(
               'ALTER TABLE content_questions ADD COLUMN figure_json TEXT');
         }
@@ -164,8 +164,8 @@ class AppDatabase {
         }
         // v8: biểu thức calc để sinh câu biến thể khi ôn lại.
         if (oldVersion < 8) {
-          await db.execute(
-              'ALTER TABLE content_questions ADD COLUMN calc TEXT');
+          await db
+              .execute('ALTER TABLE content_questions ADD COLUMN calc TEXT');
         }
         // v9: F1 — công tắc nhạc nền + rung.
         if (oldVersion < 9) {
@@ -200,15 +200,13 @@ class AppDatabase {
         }
         // v15: F7 mục 7C — ước mơ (món đang mơ) + ống heo + đảo của tớ.
         if (oldVersion < 15) {
-          await db.execute(
-              'ALTER TABLE settings ADD COLUMN wish_item_id TEXT');
+          await db.execute('ALTER TABLE settings ADD COLUMN wish_item_id TEXT');
           await _createShop7cTables(db);
         }
         // v16: F7 mục 7C.4–7C.5 — chủ đề bản đồ đang dùng + bạn
         // đồng hành (cấp từng bạn + bạn đang đi theo).
         if (oldVersion < 16) {
-          await db.execute(
-              'ALTER TABLE settings ADD COLUMN map_theme_id TEXT');
+          await db.execute('ALTER TABLE settings ADD COLUMN map_theme_id TEXT');
           await db.execute(
               'ALTER TABLE settings ADD COLUMN active_companion_id TEXT');
           await _createCompanionTable(db);
@@ -225,10 +223,8 @@ class AppDatabase {
         // lớp 5. Kiểm tra cột trước khi thêm vì đường nâng cấp từ
         // < v4 đã tạo bảng kèm cột này qua _createContentTables.
         if (oldVersion < 18) {
-          final cols = await db.rawQuery(
-              "PRAGMA table_info(content_islands)");
-          final hasGrade =
-              cols.any((c) => c['name'] == 'grade');
+          final cols = await db.rawQuery("PRAGMA table_info(content_islands)");
+          final hasGrade = cols.any((c) => c['name'] == 'grade');
           if (!hasGrade) {
             await db.execute(
                 'ALTER TABLE content_islands ADD COLUMN grade INTEGER NOT NULL DEFAULT 5');
@@ -240,8 +236,7 @@ class AppDatabase {
         // < v17 tạo profile_settings ở khối v17 (chưa có cột này);
         // DB thiếu hẳn bảng (schema rút gọn) thì tạo luôn kèm cột.
         if (oldVersion < 19) {
-          final cols = await db.rawQuery(
-              "PRAGMA table_info(profile_settings)");
+          final cols = await db.rawQuery("PRAGMA table_info(profile_settings)");
           if (cols.isEmpty) {
             await db.execute('''
               CREATE TABLE IF NOT EXISTS profile_settings(
@@ -262,12 +257,11 @@ class AppDatabase {
         // nâng cấp từ < v17 tạo streak_state qua _v17Bodies
         // (đã kèm 2 cột này).
         if (oldVersion < 20) {
-          final cols =
-              await db.rawQuery("PRAGMA table_info(streak_state)");
+          final cols = await db.rawQuery("PRAGMA table_info(streak_state)");
           if (cols.isNotEmpty) {
             if (!cols.any((c) => c['name'] == 'month')) {
-              await db.execute(
-                  'ALTER TABLE streak_state ADD COLUMN month TEXT');
+              await db
+                  .execute('ALTER TABLE streak_state ADD COLUMN month TEXT');
             }
             if (!cols.any((c) => c['name'] == 'missed_days')) {
               await db.execute(
@@ -278,19 +272,16 @@ class AppDatabase {
         // v21: cấu hình season mini game (Châu rơi Noel) tải từ
         // Soạn bài, lưu nguyên JSON trong settings.
         if (oldVersion < 21) {
-          final cols =
-              await db.rawQuery("PRAGMA table_info(settings)");
-          if (cols.isNotEmpty &&
-              !cols.any((c) => c['name'] == 'season_json')) {
-            await db.execute(
-                'ALTER TABLE settings ADD COLUMN season_json TEXT');
+          final cols = await db.rawQuery("PRAGMA table_info(settings)");
+          if (cols.isNotEmpty && !cols.any((c) => c['name'] == 'season_json')) {
+            await db
+                .execute('ALTER TABLE settings ADD COLUMN season_json TEXT');
           }
         }
         // v22: phase event — version gói asset đã tải về máy
         // (0 = chưa tải lần nào, app hiện màn tải asset).
         if (oldVersion < 22) {
-          final cols =
-              await db.rawQuery("PRAGMA table_info(settings)");
+          final cols = await db.rawQuery("PRAGMA table_info(settings)");
           if (cols.isNotEmpty &&
               !cols.any((c) => c['name'] == 'asset_pack_version')) {
             await db.execute(
@@ -303,8 +294,7 @@ class AppDatabase {
         // đường nâng cấp từ < v17 tạo bảng qua _v17Bodies (đã kèm
         // 2 cột này).
         if (oldVersion < 23) {
-          final cols =
-              await db.rawQuery("PRAGMA table_info(minigame_stats)");
+          final cols = await db.rawQuery("PRAGMA table_info(minigame_stats)");
           if (cols.isNotEmpty) {
             if (!cols.any((c) => c['name'] == 'win_streak')) {
               await db.execute(
@@ -323,10 +313,8 @@ class AppDatabase {
         // cấp từ < v17 tạo streak_state qua _v17Bodies (đã kèm
         // cột này).
         if (oldVersion < 24) {
-          final cols =
-              await db.rawQuery("PRAGMA table_info(streak_state)");
-          if (cols.isNotEmpty &&
-              !cols.any((c) => c['name'] == 'cycle')) {
+          final cols = await db.rawQuery("PRAGMA table_info(streak_state)");
+          if (cols.isNotEmpty && !cols.any((c) => c['name'] == 'cycle')) {
             await db.execute(
                 'ALTER TABLE streak_state ADD COLUMN cycle INTEGER NOT NULL DEFAULT 0');
           }
@@ -363,6 +351,17 @@ class AppDatabase {
               shown_at INTEGER NOT NULL,
               PRIMARY KEY(profile_id, tip_id)
             )''');
+        }
+        // v27: thời gian chờ đóng popup Tip do phụ huynh cấu hình
+        // trong Góc phụ huynh (-1 tự động, 0 không chờ, >0 cố định
+        // số giây cho cả popup).
+        if (oldVersion < 27) {
+          final cols = await db.rawQuery("PRAGMA table_info(settings)");
+          if (cols.isNotEmpty &&
+              !cols.any((c) => c['name'] == 'tip_read_seconds')) {
+            await db.execute(
+                'ALTER TABLE settings ADD COLUMN tip_read_seconds INTEGER NOT NULL DEFAULT -1');
+          }
         }
       },
       onCreate: (db, version) async {
@@ -611,7 +610,8 @@ class AppDatabase {
         parent_pin_hash TEXT NOT NULL,
         active_profile_id INTEGER NOT NULL DEFAULT 1,
         season_json TEXT,
-        asset_pack_version INTEGER NOT NULL DEFAULT 0
+        asset_pack_version INTEGER NOT NULL DEFAULT 0,
+        tip_read_seconds INTEGER NOT NULL DEFAULT -1
       )''');
     for (final e in _v17Bodies.entries) {
       await db.execute(_v17TableSql(e.key, e.value));
@@ -674,7 +674,8 @@ class AppDatabase {
       await db.execute('ALTER TABLE new_$table RENAME TO $table');
     }
     // streak_state / piggy_state cũ dùng id=1 làm khóa.
-    await db.execute(_v17TableSql('new_streak_state', _v17Bodies['streak_state']!));
+    await db
+        .execute(_v17TableSql('new_streak_state', _v17Bodies['streak_state']!));
     await db.execute(
       'INSERT INTO new_streak_state(profile_id, current, best, last_active, shields, run_start) '
       'SELECT 1, current, best, last_active, shields, run_start '
@@ -682,17 +683,18 @@ class AppDatabase {
     );
     await db.execute('DROP TABLE streak_state');
     await db.execute('ALTER TABLE new_streak_state RENAME TO streak_state');
-    await db.rawInsert(
-        'INSERT OR IGNORE INTO streak_state(profile_id) VALUES(1)');
-    await db.execute(_v17TableSql('new_piggy_state', _v17Bodies['piggy_state']!));
+    await db
+        .rawInsert('INSERT OR IGNORE INTO streak_state(profile_id) VALUES(1)');
+    await db
+        .execute(_v17TableSql('new_piggy_state', _v17Bodies['piggy_state']!));
     await db.execute(
       'INSERT INTO new_piggy_state(profile_id, balance, last_interest_week) '
       'SELECT 1, balance, last_interest_week FROM piggy_state WHERE id = 1',
     );
     await db.execute('DROP TABLE piggy_state');
     await db.execute('ALTER TABLE new_piggy_state RENAME TO piggy_state');
-    await db.rawInsert(
-        'INSERT OR IGNORE INTO piggy_state(profile_id) VALUES(1)');
+    await db
+        .rawInsert('INSERT OR IGNORE INTO piggy_state(profile_id) VALUES(1)');
   }
 
   /// Bảng F7 mục 7C (v15): ống heo + cấp công trình đảo của tớ.
@@ -708,8 +710,7 @@ class AppDatabase {
         building_id TEXT PRIMARY KEY,
         level INTEGER NOT NULL DEFAULT 0
       )''');
-    await db.rawInsert(
-        'INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
+    await db.rawInsert('INSERT OR IGNORE INTO piggy_state(id) VALUES(1)');
   }
 
   /// Bảng bạn đồng hành (v16, F7 mục 7C.5): cấp từng bạn.
@@ -792,8 +793,7 @@ class AppDatabase {
         shields INTEGER NOT NULL DEFAULT 0,
         run_start TEXT
       )''');
-    await db.rawInsert(
-        'INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
+    await db.rawInsert('INSERT OR IGNORE INTO streak_state(id) VALUES(1)');
   }
 
   /// Bảng nội dung (v4): đảo/bài/thẻ/câu đồng bộ từ app Soạn bài.
@@ -854,8 +854,7 @@ class AppDatabase {
   /// Mọi hồ sơ, theo thứ tự tạo.
   Future<List<ChildProfile>> profiles() async {
     final d = await db;
-    final rows =
-        await d.query('profiles', orderBy: 'created_at ASC, id ASC');
+    final rows = await d.query('profiles', orderBy: 'created_at ASC, id ASC');
     return rows.map(ChildProfile.fromMap).toList();
   }
 
@@ -903,8 +902,7 @@ class AppDatabase {
       });
       await txn.insert('profile', {'id': id, 'name': cleanName, 'coins': 0});
       await txn.rawInsert(
-          'INSERT OR IGNORE INTO profile_settings(profile_id) VALUES(?)',
-          [id]);
+          'INSERT OR IGNORE INTO profile_settings(profile_id) VALUES(?)', [id]);
       await txn.rawInsert(
           'INSERT OR IGNORE INTO piggy_state(profile_id, balance) VALUES(?, 0)',
           [id]);
@@ -950,8 +948,8 @@ class AppDatabase {
       for (final table in _profileDataTables) {
         await txn.delete(table, where: 'profile_id = ?', whereArgs: [id]);
       }
-      await txn.delete('profile_settings',
-          where: 'profile_id = ?', whereArgs: [id]);
+      await txn
+          .delete('profile_settings', where: 'profile_id = ?', whereArgs: [id]);
       await txn.delete('profile', where: 'id = ?', whereArgs: [id]);
       await txn.delete('profiles', where: 'id = ?', whereArgs: [id]);
       return true;
@@ -1005,7 +1003,12 @@ class AppDatabase {
       'VALUES(?, ?, ?, 1, ?) '
       'ON CONFLICT(profile_id, island_id, lesson_id) DO UPDATE SET '
       'practice_done = 1, last_played = excluded.last_played',
-      [activeProfileId, islandId, lessonId, DateTime.now().millisecondsSinceEpoch],
+      [
+        activeProfileId,
+        islandId,
+        lessonId,
+        DateTime.now().millisecondsSinceEpoch
+      ],
     );
   }
 
@@ -1020,8 +1023,8 @@ class AppDatabase {
       whereArgs: [activeProfileId, islandId, lessonId],
       limit: 1,
     );
-    final firstTime = before.isEmpty ||
-        ((before.first['lesson_viewed'] as int?) ?? 0) == 0;
+    final firstTime =
+        before.isEmpty || ((before.first['lesson_viewed'] as int?) ?? 0) == 0;
     await d.rawInsert(
       'INSERT INTO progress(profile_id, island_id, lesson_id, lesson_viewed) '
       'VALUES(?, ?, ?, 1) '
@@ -1098,7 +1101,8 @@ class AppDatabase {
       where: 'profile_id = ? AND island_id = ?',
       whereArgs: [activeProfileId, islandId],
     );
-    final old = current.isEmpty ? 0 : (current.first['best_stars'] as int? ?? 0);
+    final old =
+        current.isEmpty ? 0 : (current.first['best_stars'] as int? ?? 0);
     final best = stars > old ? stars : old;
     // UPSERT: giữ nguyên unlocked_by_parent + completed_at.
     await d.rawInsert(
@@ -1141,7 +1145,13 @@ class AppDatabase {
       'VALUES(?, ?, ?, 1, ?, ?) '
       'ON CONFLICT(profile_id, island_id) DO UPDATE SET '
       'unlocked = 1, last_played = excluded.last_played',
-      [activeProfileId, nextIslandId, best, byParent, DateTime.now().millisecondsSinceEpoch],
+      [
+        activeProfileId,
+        nextIslandId,
+        best,
+        byParent,
+        DateTime.now().millisecondsSinceEpoch
+      ],
     );
   }
 
@@ -1179,8 +1189,7 @@ class AppDatabase {
   /// - skill_stats theo tag chính của câu (kỹ năng yếu nhất cho gợi ý học);
   /// - review_box: sai → vào hộp 1, hẹn ôn sau 1 ngày; đúng trong lượt
   ///   ôn (mode 'review') → lên hộp / tốt nghiệp.
-  Future<void> logAnswer(
-      String questionId, bool correct, String mode) async {
+  Future<void> logAnswer(String questionId, bool correct, String mode) async {
     final d = await db;
     final now = DateTime.now().millisecondsSinceEpoch;
     await d.insert('answer_log', {
@@ -1562,6 +1571,25 @@ class AppDatabase {
     );
   }
 
+  /// Thời gian chờ đóng popup Tip do phụ huynh cấu hình:
+  /// -1 = tự động theo độ dài tip, 0 = không chờ, >0 = cố định
+  /// số giây cho cả popup.
+  Future<int> tipReadSeconds() async {
+    final d = await db;
+    final rows = await d.query('settings', columns: ['tip_read_seconds']);
+    if (rows.isEmpty) return -1;
+    return (rows.first['tip_read_seconds'] as num?)?.toInt() ?? -1;
+  }
+
+  Future<void> setTipReadSeconds(int seconds) async {
+    final d = await db;
+    await d.update(
+      'settings',
+      {'tip_read_seconds': seconds < -1 ? -1 : seconds},
+      where: 'id = 1',
+    );
+  }
+
   /// Kỷ lục các mini game: game_id -> (số lượt, điểm cao nhất, ngày chơi gần nhất).
   Future<Map<String, ({int plays, int bestScore, String? lastPlayed})>>
       minigameStats() async {
@@ -1915,8 +1943,7 @@ class AppDatabase {
           where: 'profile_id = ?',
           whereArgs: [activeProfileId],
           limit: 1);
-      final balance =
-          rows.isEmpty ? 0 : (rows.first['balance'] as int? ?? 0);
+      final balance = rows.isEmpty ? 0 : (rows.first['balance'] as int? ?? 0);
       final moved = amount > balance ? balance : amount;
       if (moved <= 0) return 0;
       await txn.rawUpdate(
@@ -1980,8 +2007,7 @@ class AppDatabase {
           where: 'profile_id = ? AND building_id = ?',
           whereArgs: [activeProfileId, buildingId],
           limit: 1);
-      final level =
-          rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
+      final level = rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
       final next = level + 1;
       await txn.rawUpdate(
         'UPDATE profile SET coins = coins - ? WHERE id = ?',
@@ -2005,8 +2031,7 @@ class AppDatabase {
       _setProfileSetting('map_theme_id', themeId);
 
   /// Bạn đồng hành đang đi theo thuyền (null = chưa có bạn nào).
-  Future<String?> activeCompanionId() =>
-      _profileSetting('active_companion_id');
+  Future<String?> activeCompanionId() => _profileSetting('active_companion_id');
 
   Future<void> setActiveCompanionId(String? companionId) =>
       _setProfileSetting('active_companion_id', companionId);
@@ -2027,8 +2052,7 @@ class AppDatabase {
       columns: ['profile_id', 'avatar_id'],
     );
     return {
-      for (final r in rows)
-        r['profile_id'] as int: r['avatar_id'] as String?,
+      for (final r in rows) r['profile_id'] as int: r['avatar_id'] as String?,
     };
   }
 
@@ -2062,8 +2086,7 @@ class AppDatabase {
           where: 'profile_id = ? AND companion_id = ?',
           whereArgs: [activeProfileId, companionId],
           limit: 1);
-      final level =
-          rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
+      final level = rows.isEmpty ? 0 : ((rows.first['level'] as int?) ?? 0);
       final next = level + 1;
       await txn.rawUpdate(
         'UPDATE profile SET coins = coins - ? WHERE id = ?',
@@ -2261,8 +2284,7 @@ class AppDatabase {
     if (coins > 0 && !claimed) {
       final got = await claimReward('bottle:$id', coins);
       await d.update('bottle_messages', {'claimed': 1},
-          where: 'profile_id = ? AND id = ?',
-          whereArgs: [activeProfileId, id]);
+          where: 'profile_id = ? AND id = ?', whereArgs: [activeProfileId, id]);
       return got ? coins : 0;
     }
     return 0;
@@ -2271,8 +2293,7 @@ class AppDatabase {
   // --- Huy hiệu (F4) ---
 
   /// Cửa sổ 20 câu gần nhất theo kỹ năng: skill -> [(atMs, ok)] cũ→mới.
-  Future<Map<String, List<(int, bool)>>> skillWindows(
-      {int? profileId}) async {
+  Future<Map<String, List<(int, bool)>>> skillWindows({int? profileId}) async {
     final d = await db;
     final rows = await d.query(
       'skill_window',
@@ -2374,8 +2395,7 @@ class AppDatabase {
           'skill': t.skill,
           'title': t.title,
           'body': t.body,
-          'figure_json':
-              t.figure == null ? null : jsonEncode(t.figure),
+          'figure_json': t.figure == null ? null : jsonEncode(t.figure),
         });
       }
     });
@@ -2410,9 +2430,8 @@ class AppDatabase {
   /// (mặc định 7 ngày) — để popup không lặp lại tip vừa hiện.
   Future<Set<String>> recentShownTipIds({int days = 7}) async {
     final d = await db;
-    final cutoff = DateTime.now()
-        .subtract(Duration(days: days))
-        .millisecondsSinceEpoch;
+    final cutoff =
+        DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch;
     final rows = await d.query(
       'tip_shown',
       columns: ['tip_id'],

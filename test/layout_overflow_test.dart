@@ -56,6 +56,10 @@ import 'package:toan_lop_5/services/quest_service.dart';
 import 'package:toan_lop_5/game/scene/node_done_badge.dart';
 import 'package:toan_lop_5/widgets/profile_picker.dart';
 import 'package:toan_lop_5/screens/parent_screen.dart';
+import 'package:toan_lop_5/screens/profile_picker_screen.dart';
+import 'package:toan_lop_5/services/tip_logic.dart';
+import 'package:toan_lop_5/widgets/data_update_banner.dart';
+import 'package:toan_lop_5/widgets/tip_dialog.dart';
 import 'package:toan_lop_5/services/database_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'parent_fake_data.dart';
@@ -1493,6 +1497,9 @@ void main() {
           await scrollTo(tester, find.text('Hồ sơ & Cài đặt'));
           await tester.tap(find.text('Hồ sơ & Cài đặt'));
           await settle(tester);
+          await scrollTo(tester, find.text('Thời gian đọc mẹo hay'));
+          expect(find.text('Thời gian đọc mẹo hay'), findsOneWidget);
+          expect(find.text('Tự động'), findsOneWidget);
           await scrollTo(tester, find.text('Cộng xu thử nghiệm'));
           await tester.tap(find.text('Cộng xu thử nghiệm'));
           await settle(tester);
@@ -1577,6 +1584,151 @@ void main() {
               of: find.text('Vuốt lên xem thêm'),
               matching: find.byType(AnimatedOpacity)));
           expect(hint.opacity, 0);
+        });
+      }
+    }
+  });
+  // Chọn bé lúc vào app + popup Tip đồng hồ tổng + banner cập
+  // nhật (anh yêu cầu 08/12 tối): không tràn ở mọi cỡ màn × chữ.
+  group('Chọn bé + Tip + banner cập nhật', () {
+    for (final s in _sizes.entries) {
+      for (final k in _textScales) {
+        testWidgets('ProfilePickerScreen · ${s.key} · chữ x$k không tràn',
+            (tester) async {
+          tester.view.devicePixelRatio = 3.0;
+          tester.view.physicalSize = s.value * 3.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.runAsync(loadTestFonts);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                avatarDefsProvider.overrideWith(
+                  (ref) async => const [
+                    AvatarDef(id: 'fox_girl', name: 'Cáo bé gái', price: 0),
+                    AvatarDef(id: 'fox_boy', name: 'Cáo bé trai', price: 0),
+                  ],
+                ),
+                profileAvatarIdsProvider.overrideWith((ref) async => const {}),
+              ],
+              child: MaterialApp(
+                theme: ThemeData(fontFamily: 'Nunito'),
+                builder: (context, c) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(k)),
+                  child: c!,
+                ),
+                home: const ProfilePickerScreen(
+                  profiles: [
+                    ChildProfile(
+                      id: 1,
+                      name: 'Nguyễn Trần Phương Anh',
+                      grade: 3,
+                      gender: genderGirl,
+                      createdAt: 1,
+                    ),
+                    ChildProfile(
+                      id: 2,
+                      name: 'Nguyễn Trần Đức Anh',
+                      grade: 5,
+                      gender: genderBoy,
+                      createdAt: 2,
+                    ),
+                  ],
+                  lastUsedProfileId: 1,
+                ),
+              ),
+            ),
+          );
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(find.text('Ai đang học nào?'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('DailyTipDialog · ${s.key} · chữ x$k không tràn',
+            (tester) async {
+          tester.view.devicePixelRatio = 3.0;
+          tester.view.physicalSize = s.value * 3.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.runAsync(loadTestFonts);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(fontFamily: 'Nunito'),
+              builder: (context, c) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(k)),
+                child: c!,
+              ),
+              home: const Scaffold(
+                body: DailyTipDialog(
+                  tips: [
+                    DailyTip(
+                      id: 't1',
+                      grade: 5,
+                      skill: 'doi_don_vi',
+                      title: 'Đổi đơn vị đo độ dài thật nhanh',
+                      body: 'Muốn đổi từ mét sang xăng-ti-mét, con nhân '
+                          'với 100. Muốn đổi ngược lại, con chia cho 100. '
+                          'Nhớ kiểm tra lại đơn vị ở đáp án nhé!',
+                    ),
+                    DailyTip(
+                      id: 't2',
+                      grade: 5,
+                      skill: 'doi_don_vi',
+                      title: 'Mẹo hai',
+                      body: 'Nội dung mẹo hai.',
+                    ),
+                  ],
+                  configuredReadSeconds: 20,
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(find.text('Đóng (20 giây)'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          // Hết giờ để timer không còn treo khi test kết thúc.
+          await tester.pump(const Duration(seconds: 20));
+          expect(find.text('Đóng'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('DataUpdateNoticeBanner · ${s.key} · chữ x$k không tràn',
+            (tester) async {
+          tester.view.devicePixelRatio = 3.0;
+          tester.view.physicalSize = s.value * 3.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.runAsync(loadTestFonts);
+          final container = ProviderContainer();
+          addTearDown(container.dispose);
+          container.read(dataUpdateNoticeProvider.notifier).state =
+              'Có bài học mới vừa được cập nhật! Con mở đảo để xem nhé.';
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: ThemeData(fontFamily: 'Nunito'),
+                builder: (context, c) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(k)),
+                  child: c!,
+                ),
+                home: const Scaffold(
+                  body: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: DataUpdateNoticeBanner(),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(find.byType(DataUpdateNoticeBanner), findsOneWidget);
+          expect(tester.takeException(), isNull);
         });
       }
     }

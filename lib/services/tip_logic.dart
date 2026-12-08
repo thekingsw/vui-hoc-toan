@@ -90,9 +90,7 @@ List<DailyTip> parseTips(Object? json) {
         continue;
       }
       final body = e['body'];
-      if (body is! String ||
-          body.trim().isEmpty ||
-          body.trim().length > 200) {
+      if (body is! String || body.trim().isEmpty || body.trim().length > 200) {
         continue;
       }
       Map<String, dynamic>? figure;
@@ -123,9 +121,36 @@ int readSecondsFor(String body) {
   return math.min(45, math.max(8, seconds));
 }
 
+/// Giá trị cấu hình phụ huynh: tự động theo độ dài các tip.
+const int tipReadSecondsAuto = -1;
+
+/// Trần thời gian chờ ở chế độ tự động cho cả popup.
+const int tipReadSecondsAutoCap = 60;
+
+/// Tổng thời gian chờ đóng popup Tip theo cấu hình phụ huynh:
+/// - [configuredSeconds] < 0: tự động, cộng ước tính từng tip
+///   rồi kẹp trần [tipReadSecondsAutoCap] giây.
+/// - [configuredSeconds] = 0: không chờ, đóng ngay.
+/// - [configuredSeconds] > 0: cố định đúng số giây đó cho cả popup.
+///
+/// Đồng hồ này là MỘT đồng hồ tổng của popup, không phụ thuộc bé
+/// đang đứng ở trang tip nào.
+int tipPopupReadSeconds({
+  required List<DailyTip> tips,
+  required int configuredSeconds,
+}) {
+  if (configuredSeconds >= 0) return configuredSeconds;
+  final total = tips.fold<int>(0, (sum, tip) => sum + readSecondsFor(tip.body));
+  return math.min(tipReadSecondsAutoCap, total);
+}
+
 /// Chọn tip hiện trong popup lần mở app này (tối đa [count] tip).
 ///
 /// - Chỉ tip đúng lớp [grade].
+/// - Chỉ tip thuộc kỹ năng đã mở khóa ([allowedSkills] — kỹ năng
+///   có câu hỏi trong các đảo bé đã mở; null = không chặn, giữ
+///   hành vi cũ cho test). Anh chốt 08/12/2026: tip chỉ hiện tới
+///   phần đã mở khóa, không hiện trước phần bé chưa học tới.
 /// - Bỏ tip đã hiện trong 7 ngày gần nhất ([shownRecentIds]).
 /// - Ưu tiên tip thuộc kỹ năng yếu nhất của bé ([weakestSkill],
 ///   null = chưa có dữ liệu yếu) rồi tới các tip còn lại.
@@ -136,12 +161,16 @@ List<DailyTip> pickDailyTips({
   required int grade,
   String? weakestSkill,
   Set<String> shownRecentIds = const {},
+  Set<String>? allowedSkills,
   int count = 3,
   math.Random? random,
 }) {
   final rng = random ?? math.Random();
   final pool = all
-      .where((t) => t.grade == grade && !shownRecentIds.contains(t.id))
+      .where((t) =>
+          t.grade == grade &&
+          !shownRecentIds.contains(t.id) &&
+          (allowedSkills == null || allowedSkills.contains(t.skill)))
       .toList();
   if (pool.isEmpty) return const [];
   final weak = <DailyTip>[];

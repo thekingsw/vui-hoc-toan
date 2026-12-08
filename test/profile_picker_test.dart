@@ -1,0 +1,230 @@
+// Test chọn hồ sơ ngay lúc vào app: từ 2 hồ sơ hiện màn
+// «Ai đang học nào?» và chỉ chốt nhiệm vụ cho bé được chọn;
+// 1 hồ sơ vào thẳng như cũ.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:toan_lop_5/providers/app_providers.dart';
+import 'package:toan_lop_5/screens/profile_picker_screen.dart';
+import 'package:toan_lop_5/screens/splash_screen.dart';
+import 'package:toan_lop_5/services/asset_pack_service.dart';
+import 'package:toan_lop_5/services/avatar_logic.dart';
+import 'package:toan_lop_5/services/database_service.dart';
+import 'package:toan_lop_5/services/profile_logic.dart';
+import 'package:toan_lop_5/services/quest_service.dart';
+import 'package:toan_lop_5/services/sound_service.dart';
+
+const _q = ChildProfile(
+  id: 1,
+  name: 'Q',
+  grade: 3,
+  gender: genderGirl,
+  createdAt: 1,
+);
+const _p = ChildProfile(
+  id: 2,
+  name: 'P',
+  grade: 5,
+  gender: genderBoy,
+  createdAt: 2,
+);
+
+class _FakeSqfliteDb implements Database {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      Future<List<Map<String, Object?>>>.value(const []);
+}
+
+class _FakeDb implements AppDatabase {
+  _FakeDb(this._profiles, this.savedId);
+
+  final List<ChildProfile> _profiles;
+  int? savedId;
+
+  @override
+  int activeProfileId = 1;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+
+  @override
+  Future<Database> get db async => _FakeSqfliteDb();
+
+  @override
+  Future<List<ChildProfile>> profiles() async => _profiles;
+
+  @override
+  Future<int?> savedActiveProfileId() async => savedId;
+
+  @override
+  Future<void> saveActiveProfileId(int id) async => savedId = id;
+
+  @override
+  Future<ChildProfile?> profileById(int id) async {
+    for (final profile in _profiles) {
+      if (profile.id == id) return profile;
+    }
+    return null;
+  }
+
+  @override
+  Future<bool> isSoundOn() async => true;
+
+  @override
+  Future<bool> isReduceEffects() async => false;
+
+  @override
+  Future<bool> isMusicEnabled() async => true;
+
+  @override
+  Future<bool> isHapticsEnabled() async => true;
+
+  @override
+  Future<bool> isAllowSkipQuestion() async => false;
+
+  @override
+  Future<bool> isMinigameTimer() async => false;
+
+  @override
+  Future<int> tipReadSeconds() async => 10;
+}
+
+class _FakeQuestService extends QuestService {
+  _FakeQuestService(this._fakeDb) : super(_fakeDb);
+
+  final _FakeDb _fakeDb;
+  final List<int> ensureTodayFor = [];
+
+  @override
+  Future<DayStartInfo> ensureToday() async {
+    ensureTodayFor.add(_fakeDb.activeProfileId);
+    return const DayStartInfo();
+  }
+}
+
+class _FakeAssetPackService extends AssetPackService {
+  _FakeAssetPackService(super.db);
+
+  @override
+  Future<bool> prepareForSplash() async => true;
+}
+
+class _FakeSoundService implements SoundService {
+  @override
+  bool enabled = true;
+
+  @override
+  bool musicEnabled = true;
+
+  @override
+  Future<void> playTap() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+Future<ProviderContainer> _pumpSplash(
+  WidgetTester tester, {
+  required _FakeDb fakeDb,
+  required _FakeQuestService fakeQuest,
+}) async {
+  tester.view.devicePixelRatio = 1.0;
+  tester.view.physicalSize = const Size(360, 800);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final container = ProviderContainer(
+    overrides: [
+      databaseProvider.overrideWithValue(fakeDb),
+      questServiceProvider.overrideWithValue(fakeQuest),
+      assetPackServiceProvider.overrideWithValue(
+        _FakeAssetPackService(fakeDb),
+      ),
+      soundServiceProvider.overrideWithValue(_FakeSoundService()),
+      profilesProvider.overrideWith((ref) async => fakeDb._profiles),
+      avatarDefsProvider.overrideWith(
+        (ref) async => const [
+          AvatarDef(id: 'fox_girl', name: 'Cáo bé gái', price: 0),
+          AvatarDef(id: 'fox_boy', name: 'Cáo bé trai', price: 0),
+        ],
+      ),
+      profileAvatarIdsProvider.overrideWith((ref) async => const {}),
+      islandsProvider.overrideWith((ref) async => const {}),
+    ],
+  );
+  addTearDown(container.dispose);
+
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        home: SplashScreen(
+          homeBuilder: (_) => const Scaffold(
+            body: Center(child: Text('Home giả')),
+          ),
+        ),
+      ),
+    ),
+  );
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  return container;
+}
+
+void main() {
+  testWidgets(
+      '2 hồ sơ: hiện màn chọn bé, chưa chốt nhiệm vụ; chọn P thì '
+      'vào đúng hồ sơ P', (tester) async {
+    final fakeDb = _FakeDb(const [_q, _p], 1);
+    final fakeQuest = _FakeQuestService(fakeDb);
+    final container = await _pumpSplash(
+      tester,
+      fakeDb: fakeDb,
+      fakeQuest: fakeQuest,
+    );
+
+    expect(find.byType(ProfilePickerScreen), findsOneWidget);
+    expect(find.text('Ai đang học nào?'), findsOneWidget);
+    expect(find.text('Q'), findsOneWidget);
+    expect(find.text('P'), findsOneWidget);
+    expect(find.text('Lần trước'), findsOneWidget);
+    // Chưa chọn bé thì chưa chốt chuỗi/nhiệm vụ cho ai.
+    expect(fakeQuest.ensureTodayFor, isEmpty);
+    expect(container.read(tipReadSecondsProvider), 10);
+
+    await tester.tap(find.byKey(const ValueKey('profile-choice-2')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Home giả'), findsOneWidget);
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+    expect(fakeDb.activeProfileId, 2);
+    expect(fakeDb.savedId, 2);
+    expect(container.read(activeProfileIdProvider), 2);
+    // Nhiệm vụ/chuỗi chốt đúng cho bé vừa chọn (P, lớp 5) — popup
+    // Tip ở Home lọc theo hồ sơ này.
+    expect(fakeQuest.ensureTodayFor, [2]);
+    final active = await container.read(activeProfileProvider.future);
+    expect(active?.id, 2);
+    expect(active?.grade, 5);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('1 hồ sơ: vào thẳng, không hiện màn chọn bé', (tester) async {
+    final fakeDb = _FakeDb(const [_q], 1);
+    final fakeQuest = _FakeQuestService(fakeDb);
+    final container = await _pumpSplash(
+      tester,
+      fakeDb: fakeDb,
+      fakeQuest: fakeQuest,
+    );
+
+    expect(find.byType(ProfilePickerScreen), findsNothing);
+    expect(find.text('Home giả'), findsOneWidget);
+    expect(container.read(activeProfileIdProvider), 1);
+    expect(fakeQuest.ensureTodayFor, [1]);
+    expect(tester.takeException(), isNull);
+  });
+}

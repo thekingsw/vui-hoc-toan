@@ -36,10 +36,8 @@ const _numberStyle = TextStyle(
     fontSize: 18,
     fontWeight: FontWeight.bold,
     color: GameColors.ink);
-const _captionStyle = TextStyle(
-    fontFamily: 'Nunito',
-    fontSize: 13,
-    color: GameColors.ink);
+const _captionStyle =
+    TextStyle(fontFamily: 'Nunito', fontSize: 13, color: GameColors.ink);
 
 /// Định dạng số có phân tách hàng nghìn (1.234.567), theo luật skill.
 String _formatNumber(int value) {
@@ -130,9 +128,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
     final messenger = ScaffoldMessenger.of(context);
     // Chỉ tải đảo thuộc lớp của hồ sơ đang chọn (Đợt 4 bước 2).
     final profile = await ref.read(activeProfileProvider.future);
-    final result = await checkAndUpdateData(
-        null, ref.read(databaseProvider), profile?.grade ?? 5,
-        profile?.name ?? '');
+    final result = await checkAndUpdateData(null, ref.read(databaseProvider),
+        profile?.grade ?? 5, profile?.name ?? '');
     if (!mounted) return;
     setState(() {
       _checkingData = false;
@@ -247,8 +244,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
             onPick: (id) => setState(() => _viewProfileId = id),
           ),
           const SizedBox(height: 16),
-          _SummaryCard(
-              key: ValueKey('summary-$viewId'), profileId: viewId),
+          _SummaryCard(key: ValueKey('summary-$viewId'), profileId: viewId),
           const SizedBox(height: 16),
           SegmentedButton<int>(
             segments: const <ButtonSegment<int>>[
@@ -282,8 +278,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
               onSeeAll: () => setState(() => _tab = _tabSkills),
             ),
             const SizedBox(height: 16),
-            _DueReviewRow(
-                key: ValueKey('due-$viewId'), profileId: viewId),
+            _DueReviewRow(key: ValueKey('due-$viewId'), profileId: viewId),
             const SizedBox(height: 16),
             _IslandUnlockTile(
               key: ValueKey('islands-$viewId'),
@@ -291,8 +286,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
               grade: viewGrade,
             ),
             const SizedBox(height: 16),
-            _QuestOverview(
-                key: ValueKey('quest-$viewId'), profileId: viewId),
+            _QuestOverview(key: ValueKey('quest-$viewId'), profileId: viewId),
           ],
           if (_tab == _tabSkills)
             _SkillAccuracyTable(
@@ -301,6 +295,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
             const _ProfileManager(),
             const SizedBox(height: 16),
             _buildSettingsCard(soundOn),
+            const SizedBox(height: 16),
+            _buildTipReadCard(),
             const SizedBox(height: 16),
             _GrantCoinsCard(
               key: ValueKey('grant-$viewId'),
@@ -369,8 +365,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Rung', style: _bodyStyle),
-            subtitle: const Text(
-                'Rung nhẹ khi chạm đáp án, trả lời đúng/sai',
+            subtitle: const Text('Rung nhẹ khi chạm đáp án, trả lời đúng/sai',
                 style: _captionStyle),
             value: ref.watch(hapticsOnProvider),
             onChanged: (value) async {
@@ -381,8 +376,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title:
-                const Text('Cho phép bỏ qua câu hỏi', style: _bodyStyle),
+            title: const Text('Cho phép bỏ qua câu hỏi', style: _bodyStyle),
             subtitle: const Text(
                 'Hiện nút «Câu tiếp» để xem trước câu hỏi mà không '
                 'cần trả lời — câu bỏ qua không tính sai, không ghi '
@@ -431,6 +425,59 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const EmoteTestScreen()),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Thời gian chờ đóng popup «Mẹo hay hôm nay» lúc mở app.
+  /// -1 = tự động theo độ dài mẹo (tối đa 60 giây), 0 = không
+  /// chờ, >0 = cố định số giây cho cả popup.
+  Widget _buildTipReadCard() {
+    final selected = ref.watch(tipReadSecondsProvider);
+    const options = <(int, String)>[
+      (-1, 'Tự động'),
+      (0, 'Không chờ'),
+      (5, '5 giây'),
+      (10, '10 giây'),
+      (15, '15 giây'),
+      (20, '20 giây'),
+      (30, '30 giây'),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _parentCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Thời gian đọc mẹo hay', style: _titleStyle),
+          const SizedBox(height: 4),
+          const Text(
+            'Thời gian chờ trước khi đóng được popup mẹo lúc mở app. '
+            'Tự động tính theo độ dài mẹo, tối đa 60 giây.',
+            style: _captionStyle,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in options)
+                ChoiceChip(
+                  label: Text(option.$2, style: _bodyStyle),
+                  selected: selected == option.$1,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  onSelected: (_) async {
+                    ref.read(tipReadSecondsProvider.notifier).state = option.$1;
+                    await ref
+                        .read(databaseProvider)
+                        .setTipReadSeconds(option.$1);
+                  },
+                ),
+            ],
           ),
         ],
       ),
@@ -503,8 +550,7 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                           if (err != null) ...[
                             const SizedBox(height: 8),
                             Text(err!,
-                                style:
-                                    const TextStyle(color: Colors.red)),
+                                style: const TextStyle(color: Colors.red)),
                           ],
                         ],
                       ),
@@ -518,11 +564,10 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                             final a = c1.text.trim();
                             final b = c2.text.trim();
                             if (!RegExp(r'^\d{4}$').hasMatch(a)) {
-                              setLocal(
-                                  () => err = 'PIN phải gồm đúng 4 số.');
+                              setLocal(() => err = 'PIN phải gồm đúng 4 số.');
                             } else if (a != b) {
-                              setLocal(() =>
-                                  err = 'Hai lần nhập chưa khớp nhau.');
+                              setLocal(
+                                  () => err = 'Hai lần nhập chưa khớp nhau.');
                             } else {
                               Navigator.of(ctx).pop(a);
                             }
@@ -597,13 +642,12 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
                   ref.read(progressRefreshProvider.notifier).state++;
                   setState(() {});
                   messenger.showSnackBar(
-                    SnackBar(
-                        content: Text('Đã reset tiến độ của $viewName.')),
+                    SnackBar(content: Text('Đã reset tiến độ của $viewName.')),
                   );
                 }
               },
-              child: const Text('Reset tiến độ',
-                  style: TextStyle(fontSize: 19)),
+              child:
+                  const Text('Reset tiến độ', style: TextStyle(fontSize: 19)),
             ),
           ),
         ],
@@ -740,13 +784,10 @@ class _SummaryCardState extends ConsumerState<_SummaryCard> {
       future: _future,
       builder: (context, snap) {
         final coins = snap.hasData ? snap.data![0] as int : null;
-        final activity = snap.hasData
-            ? snap.data![1] as ({int total, int correct})
-            : null;
-        final streak =
-            snap.hasData ? snap.data![2] as StreakState : null;
-        final quests =
-            snap.hasData ? snap.data![3] as List<QuestView> : null;
+        final activity =
+            snap.hasData ? snap.data![1] as ({int total, int correct}) : null;
+        final streak = snap.hasData ? snap.data![2] as StreakState : null;
+        final quests = snap.hasData ? snap.data![3] as List<QuestView> : null;
         final accuracy = activity == null || activity.total == 0
             ? null
             : (activity.correct * 100 / activity.total).round();
@@ -872,8 +913,7 @@ class _SkillRow extends StatelessWidget {
             ),
             if (isWeakest)
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: GameColors.accent,
                   borderRadius: BorderRadius.circular(10),
@@ -886,8 +926,7 @@ class _SkillRow extends StatelessWidget {
                         color: Colors.white)),
               ),
             const SizedBox(width: 8),
-            Text('${(accuracy * 100).round()}%',
-                style: _numberStyle),
+            Text('${(accuracy * 100).round()}%', style: _numberStyle),
           ],
         ),
         const SizedBox(height: 4),
@@ -897,9 +936,7 @@ class _SkillRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(5),
           color: accuracy >= 0.8
               ? GameColors.correct
-              : (accuracy >= 0.6
-                  ? GameColors.accent
-                  : GameColors.wrongSoft),
+              : (accuracy >= 0.6 ? GameColors.accent : GameColors.wrongSoft),
           backgroundColor: GameColors.fog,
         ),
         const SizedBox(height: 10),
@@ -986,8 +1023,8 @@ class _TopSkillsState extends ConsumerState<_TopSkills> {
               else
                 for (var i = 0; i < top.length; i++)
                   _SkillRow(
-                    name: skills?[top[i].$1]?.name ??
-                        prettySkillName(top[i].$1),
+                    name:
+                        skills?[top[i].$1]?.name ?? prettySkillName(top[i].$1),
                     accuracy: top[i].$2,
                     total: top[i].$3,
                     isWeakest: i == 0,
@@ -1136,8 +1173,7 @@ class _IslandUnlockTileState extends ConsumerState<_IslandUnlockTile> {
                   for (final meta in catalogForGrade(widget.grade))
                     Row(
                       children: [
-                        Expanded(
-                            child: Text(meta.title, style: _bodyStyle)),
+                        Expanded(child: Text(meta.title, style: _bodyStyle)),
                         for (var i = 0; i < 3; i++)
                           Icon(
                             Icons.star,
@@ -1148,15 +1184,12 @@ class _IslandUnlockTileState extends ConsumerState<_IslandUnlockTile> {
                           ),
                         const SizedBox(width: 4),
                         Switch(
-                          value: progress[meta.id]?.unlocked ??
-                              meta.order == 1,
+                          value: progress[meta.id]?.unlocked ?? meta.order == 1,
                           onChanged: (value) async {
                             final db = ref.read(databaseProvider);
                             await db.setParentUnlock(meta.id, value,
                                 profileId: widget.profileId);
-                            ref
-                                .read(progressRefreshProvider.notifier)
-                                .state++;
+                            ref.read(progressRefreshProvider.notifier).state++;
                             setState(() => _future = _load());
                           },
                         ),
@@ -1325,12 +1358,11 @@ class _ProfileManager extends ConsumerWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                    builder: (_) => const CreateProfileScreen()),
+                MaterialPageRoute(builder: (_) => const CreateProfileScreen()),
               ),
               icon: const Icon(Icons.person_add_outlined),
-              label: const Text('Thêm hồ sơ bé',
-                  style: TextStyle(fontSize: 17)),
+              label:
+                  const Text('Thêm hồ sơ bé', style: TextStyle(fontSize: 17)),
             ),
           ),
         ],
@@ -1386,8 +1418,8 @@ class _SkillAccuracyTableState extends ConsumerState<_SkillAccuracyTable> {
       builder: (context, snap) {
         if (!snap.hasData) return const SizedBox.shrink();
         final skills = snap.data![0] as Map<String, SkillInfo>;
-        final rows = _windowSkillRows(
-            snap.data![1] as Map<String, List<(int, bool)>>);
+        final rows =
+            _windowSkillRows(snap.data![1] as Map<String, List<(int, bool)>>);
         if (rows.isEmpty) return const SizedBox.shrink();
         final weakest = rows.first.$1;
         return Card(

@@ -8,11 +8,16 @@ import '../widgets/asset_download_view.dart';
 import '../widgets/mascot.dart';
 import 'create_profile_screen.dart';
 import 'home_screen.dart';
+import 'profile_picker_screen.dart';
 
 /// Màn hình chờ: khởi tạo DB, nạp dữ liệu, rồi vào Home.
 /// Nếu dữ liệu lỗi ở debug mode thì hiện lỗi rõ ràng.
 class SplashScreen extends ConsumerStatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.homeBuilder});
+
+  /// Màn vào sau splash/chọn bé. Null = Home thật; test tiêm màn
+  /// giả để kiểm chứng luồng chọn hồ sơ không dựng cả bản đồ.
+  final WidgetBuilder? homeBuilder;
 
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
@@ -54,28 +59,60 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       final musicOn = await db.isMusicEnabled();
       ref.read(musicOnProvider.notifier).state = musicOn;
       ref.read(soundServiceProvider).musicEnabled = musicOn;
-      ref.read(hapticsOnProvider.notifier).state =
-          await db.isHapticsEnabled();
+      ref.read(hapticsOnProvider.notifier).state = await db.isHapticsEnabled();
       ref.read(allowSkipProvider.notifier).state =
           await db.isAllowSkipQuestion();
       ref.read(minigameTimerProvider.notifier).state =
           await db.isMinigameTimer();
-      // F2: chốt chuỗi + 3 nhiệm vụ hôm nay (chỉ khi đã có hồ sơ;
-      // cài mới chưa có hồ sơ thì chốt sau khi tạo hồ sơ lần đầu).
-      if (activeId != null) {
-        ref.read(dayStartInfoProvider.notifier).state =
-            await ref.read(questServiceProvider).ensureToday();
-      }
+      ref.read(tipReadSecondsProvider.notifier).state =
+          await db.tipReadSeconds();
+      // Chưa chốt chuỗi/nhiệm vụ ở đây: có từ 2 hồ sơ thì phải
+      // chờ bé chọn đúng hồ sơ của mình rồi mới chốt cho bé đó
+      // (switchProfile trong màn chọn bé). Một hồ sơ thì chốt ở
+      // nhánh vào thẳng bên dưới.
       // Phase event: gói asset (ảnh + nhạc) trên máy đã đủ dùng thì
       // vào Home NGAY, kiểm tra/tải gói mới chạy nền (không chờ
       // mạng — trước đây mỗi lần mở app đều chờ manifest từ máy
       // 92, ngoài mạng Tailscale là splash treo hàng chục giây).
       // Chưa có gói dùng được (cài mới / gói hỏng) mới ở lại màn
       // tải chờ tải xong.
-      final assetService = AssetPackService(db);
+      final assetService = ref.read(assetPackServiceProvider);
       if (!await assetService.prepareForSplash()) {
         final ok = await _downloadAssets(assetService);
         if (!ok) return; // ở lại màn tải, chờ bấm Thử lại
+      }
+      if (!mounted) return;
+      // Từ 2 hồ sơ trở lên: hiện màn chọn bé ngay lúc vào app.
+      // Chọn xong switchProfile chốt nhiệm vụ/chuỗi + kiểm tra dữ
+      // liệu theo đúng lớp của bé đó rồi mới vào Home (popup Tip
+      // ở Home cũng theo bé vừa chọn).
+      if (profiles.length >= 2 && activeId != null) {
+        // Giữ Navigator trước khi thay splash: callback chọn bé
+        // chạy lúc splash đã unmounted, không dùng context của nó.
+        final navigator = Navigator.of(context);
+        navigator.pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => ProfilePickerScreen(
+              profiles: profiles,
+              lastUsedProfileId: activeId,
+              onSelected: widget.homeBuilder == null
+                  ? null
+                  : () {
+                      navigator.pushReplacement(
+                        MaterialPageRoute(builder: widget.homeBuilder!),
+                      );
+                    },
+            ),
+          ),
+        );
+        return;
+      }
+      // Một hồ sơ: vào thẳng như cũ, chốt chuỗi + nhiệm vụ hôm nay
+      // cho bé đó. Chưa có hồ sơ thì tạo hồ sơ lần đầu (switchProfile
+      // trong màn tạo sẽ chốt ngày).
+      if (activeId != null) {
+        ref.read(dayStartInfoProvider.notifier).state =
+            await ref.read(questServiceProvider).ensureToday();
       }
       await ref.read(islandsProvider.future);
       // Kiểm tra bài học mới ở nền, không chặn vào app. Có bản mới thì
@@ -105,9 +142,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       // bản đồ. Nâng cấp từ bản cũ thì migration đã tự tạo hồ sơ 1.
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => profiles.isEmpty
+          builder: (context) => profiles.isEmpty
               ? const CreateProfileScreen(isFirst: true)
-              : const HomeScreen(),
+              : (widget.homeBuilder?.call(context) ?? const HomeScreen()),
         ),
       );
     } catch (e) {
@@ -141,8 +178,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _retryAssets() async {
-    final db = ref.read(databaseProvider);
-    final ok = await _downloadAssets(AssetPackService(db));
+    final ok = await _downloadAssets(ref.read(assetPackServiceProvider));
     if (ok && mounted) _init();
   }
 

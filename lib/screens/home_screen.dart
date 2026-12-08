@@ -31,6 +31,7 @@ import '../services/skill_logic.dart';
 import '../services/scoring.dart';
 import '../theme/game_theme.dart';
 import '../widgets/bottle_widget.dart';
+import '../widgets/data_update_banner.dart';
 import '../widgets/grade_waiting_view.dart';
 import '../widgets/home_dock.dart';
 import '../widgets/home_hud.dart';
@@ -108,10 +109,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       // trước khi bé chơi). Không có tip thì bỏ qua im lặng.
       final profile = await ref.read(activeProfileProvider.future);
       if (mounted && profile != null) {
+        final islands = await ref.read(islandsProvider.future);
+        if (!mounted) return;
         await maybeShowDailyTips(
           context: context,
           db: ref.read(databaseProvider),
           grade: profile.grade,
+          islands: islands,
         );
       }
     });
@@ -321,20 +325,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final islandsAsync = ref.watch(islandsProvider);
     final progressAsync = ref.watch(islandProgressProvider);
     final reduceEffects = ref.watch(reduceEffectsProvider);
-    ref.listen<String?>(dataUpdateNoticeProvider, (prev, next) {
-      if (next == null) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(next)),
-      );
-      ref.read(dataUpdateNoticeProvider.notifier).state = null;
-    });
+    // Thông báo cập nhật dữ liệu hiện bằng banner nổi
+    // (DataUpdateNoticeBanner) tới khi bấm đóng, không dùng
+    // SnackBar tự tắt nữa.
     ref.listen<String?>(pendingSailProvider, (prev, next) {
       if (next != null && _layout != null) _startSail(next);
     });
     // Mốc chuỗi vừa chạm sau một lượt chơi (F2.5).
     ref.listen<int>(progressRefreshProvider, (prev, next) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _checkMilestone());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkMilestone());
     });
     // Icon app theo event (1.27.13): theme đổi (mở/hết event) thì
     // đổi icon launcher cho khớp (lúc mở app áp dụng ở initState).
@@ -395,8 +394,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       );
     } else {
       messenger.showSnackBar(
-        SnackBar(
-            content: Text('Chưa có bài học mới cho lớp $grade.')),
+        SnackBar(content: Text('Chưa có bài học mới cho lớp $grade.')),
       );
     }
   }
@@ -406,6 +404,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildWaiting(BuildContext context, bool reduceEffects) {
     final grade = ref.watch(activeProfileProvider).valueOrNull?.grade ?? 5;
     final media = MediaQuery.of(context);
+    final hudHeight = media.padding.top + HomeHud.barHeight;
     final dockHeight = HomeDock.barHeight + media.padding.bottom;
     final coins = ref.watch(coinsProvider).maybeWhen(
           data: (c) => c,
@@ -417,11 +416,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final unfinishedQuests = unfinishedQuestCount(quests);
     final hasUnopenedBottle =
         (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
-    final hasUnseenBadge =
-        (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+    final hasUnseenBadge = (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
     final hasNewShopItems =
-        (ref.watch(newShopItemsProvider).value ?? const <String>{})
-            .isNotEmpty;
+        (ref.watch(newShopItemsProvider).value ?? const <String>{}).isNotEmpty;
     final hudAvatar = _hudAvatar();
 
     return Stack(
@@ -466,6 +463,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             profileColor: hudAvatar.color,
             onAvatarTap: _openProfileSwitch,
           ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          top: hudHeight + 8,
+          child: const DataUpdateNoticeBanner(),
         ),
         Positioned(
           bottom: 0,
@@ -523,8 +526,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       for (var i = 0; i < order.length; i++)
         order[i]: islandDisplayState(
           hasData: islands.containsKey(order[i]),
-          unlocked:
-              isIslandUnlocked(i, bestStars, parentUnlocked, order),
+          unlocked: isIslandUnlocked(i, bestStars, parentUnlocked, order),
           bestStars: bestStars[order[i]] ?? 0,
         ),
     };
@@ -542,8 +544,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
     final companionLevels =
         ref.watch(companionLevelsProvider).valueOrNull ?? const {};
-    final activeCompanionId =
-        ref.watch(activeCompanionIdProvider).valueOrNull;
+    final activeCompanionId = ref.watch(activeCompanionIdProvider).valueOrNull;
     final companionDefs =
         ref.watch(companionDefsProvider).valueOrNull ?? const <Companion>[];
     Companion? activeCompanion;
@@ -556,8 +557,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       activeCompanionLevel = 1;
     } else {
       for (final c in companionDefs) {
-        if (c.id == activeCompanionId &&
-            (companionLevels[c.id] ?? 0) > 0) {
+        if (c.id == activeCompanionId && (companionLevels[c.id] ?? 0) > 0) {
           activeCompanion = c;
           activeCompanionLevel = companionLevels[c.id] ?? 1;
         }
@@ -621,8 +621,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         final unfinishedQuests = unfinishedQuestCount(quests);
         final hasUnopenedBottle =
             (ref.watch(unopenedBottleProvider).value ?? 0) > 0;
-        final hasUnseenBadge =
-            (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
+        final hasUnseenBadge = (ref.watch(unseenBadgeProvider).value ?? 0) > 0;
         final hasNewShopItems =
             (ref.watch(newShopItemsProvider).value ?? const <String>{})
                 .isNotEmpty;
@@ -751,8 +750,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   child: CompanionSprite(
                                     companion: companion,
                                     level: activeCompanionLevel,
-                                    width: companion.kind ==
-                                            CompanionKind.fly
+                                    width: companion.kind == CompanionKind.fly
                                         ? 40
                                         : 44,
                                     faceRight: faceRight,
@@ -796,9 +794,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               left: 16,
               right: 16,
               top: hudHeight + 8,
-              child: _TodayCard(
-                currentIslandId: currentId,
-                islands: islands,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _TodayCard(
+                    currentIslandId: currentId,
+                    islands: islands,
+                  ),
+                  if (ref.watch(dataUpdateNoticeProvider) != null) ...[
+                    const SizedBox(height: 8),
+                    const DataUpdateNoticeBanner(),
+                  ],
+                ],
               ),
             ),
             Positioned(
@@ -843,14 +850,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             // Tuyết rơi theo event (phase event) — phủ bản đồ,
             // không chặn chạm; giảm hiệu ứng thì tắt.
             if (!reduceEffects &&
-                (ref.watch(eventThemeProvider).valueOrNull?.snowfall ??
-                    false))
+                (ref.watch(eventThemeProvider).valueOrNull?.snowfall ?? false))
               const Positioned.fill(child: Snowfall()),
             // Xe tuần lộc bay qua đảo theo event: chu kỳ 25–35 giây,
             // không chặn chạm; giảm hiệu ứng thì tắt.
             if (!reduceEffects &&
-                ref.watch(eventThemeProvider).valueOrNull?.reindeer !=
-                    null)
+                ref.watch(eventThemeProvider).valueOrNull?.reindeer != null)
               Positioned.fill(
                 child: ReindeerFlyby(
                   assetPath:
@@ -951,9 +956,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               AnimatedBuilder(
                 animation: _sail,
                 builder: (context, _) {
-                  final opacity = isSailTarget
-                      ? (1 - _sail.value).clamp(0.0, 1.0)
-                      : 1.0;
+                  final opacity =
+                      isSailTarget ? (1 - _sail.value).clamp(0.0, 1.0) : 1.0;
                   return Opacity(
                     opacity: opacity,
                     child: Container(
@@ -1132,8 +1136,7 @@ class _TodayCard extends ConsumerWidget {
         title = 'Hôm nay học: ${nextLesson.title}';
         subtitle = 'Bài tiếp theo trên đảo ${data.title}.';
         onTap = () {
-          final meta =
-              islandCatalog.firstWhere((m) => m.id == currentIslandId);
+          final meta = islandCatalog.firstWhere((m) => m.id == currentIslandId);
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => IslandScreen(meta: meta, data: data),
@@ -1144,8 +1147,7 @@ class _TodayCard extends ConsumerWidget {
         title = 'Đảo này học xong rồi!';
         subtitle = 'Thử thách để mở đảo mới nhé.';
         onTap = () {
-          final meta =
-              islandCatalog.firstWhere((m) => m.id == currentIslandId);
+          final meta = islandCatalog.firstWhere((m) => m.id == currentIslandId);
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => IslandScreen(meta: meta, data: data),
@@ -1194,55 +1196,55 @@ class _TodayCard extends ConsumerWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: const BoxDecoration(
-                    color: GameColors.seaDeep,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.school,
-                      color: Colors.white, size: 26),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: 'Baloo2',
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: GameColors.ink,
-                        ),
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: const BoxDecoration(
+                        color: GameColors.seaDeep,
+                        shape: BoxShape.circle,
                       ),
-                      Text(
-                        weak != null && due == 0
-                            ? '$subtitle Cần luyện thêm: ${prettySkillName(weak.skill)}.'
-                            : subtitle,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: GameColors.ink.withOpacity(0.72),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: const BoxDecoration(
-                      color: GameColors.accent,
-                      shape: BoxShape.circle,
+                      child: const Icon(Icons.school,
+                          color: Colors.white, size: 26),
                     ),
-                    child: const Icon(Icons.arrow_forward,
-                        size: 18, color: Colors.white),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              fontFamily: 'Baloo2',
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: GameColors.ink,
+                            ),
+                          ),
+                          Text(
+                            weak != null && due == 0
+                                ? '$subtitle Cần luyện thêm: ${prettySkillName(weak.skill)}.'
+                                : subtitle,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: GameColors.ink.withOpacity(0.72),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: GameColors.accent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.arrow_forward,
+                          size: 18, color: Colors.white),
+                    ),
+                  ],
                 ),
               ),
               if (cardDecor != null)
@@ -1356,8 +1358,7 @@ class _SeaBackdropPainter extends CustomPainter {
   final String themeId;
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      _drawSeaBase(canvas, size, themeId);
+  void paint(Canvas canvas, Size size) => _drawSeaBase(canvas, size, themeId);
 
   @override
   bool shouldRepaint(_SeaBackdropPainter old) => old.themeId != themeId;

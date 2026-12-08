@@ -1,9 +1,10 @@
 // Popup "Tip of the day" — hiện 1 lần mỗi lần mở app, sau splash.
 //
-// - PageView 1–3 tip, nút Trước/Sau + chấm trang.
-// - Không cho tắt ngay: mỗi tip có đồng hồ đọc ước tính
-//   [readSecondsFor]; nút đóng chỉ bật khi đã đọc hết mọi tip
-//   (hiện đếm ngược trên nút). Nút back cũng bị chặn tới lúc đó.
+// - 1–3 tip, nút Trước/Sau + chấm trang.
+// - MỘT đồng hồ tổng cho cả popup (theo cấu hình phụ huynh):
+//   chạy liên tục bất kể bé chuyển trang Trước/Sau. Nút đóng
+//   hiện đếm ngược và chỉ bật khi đồng hồ tổng hết giờ; nút
+//   back cũng bị chặn tới lúc đó. Cấu hình 0 giây thì đóng ngay.
 // - Hình minh họa vẽ bằng code qua FigureView (kind đã có sẵn).
 // - Không dùng emoji làm icon.
 
@@ -11,8 +12,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../data/island_catalog.dart';
+import '../models/question.dart';
 import '../services/database_service.dart';
 import '../services/review_logic.dart';
+import '../services/scoring.dart';
 import '../services/skill_logic.dart';
 import '../services/tip_logic.dart';
 import '../theme/game_theme.dart';
@@ -27,13 +31,47 @@ void resetTipPopupSessionForTest() {
   _shownThisSession = false;
 }
 
+/// Kỹ năng đã mở khóa của bé: kỹ năng có câu hỏi trong các đảo
+/// đã mở (đảo đầu luôn mở; đảo sau mở khi đảo trước ≥1 sao hoặc
+/// phụ huynh mở tay — đúng luật [isIslandUnlocked] ở bản đồ).
+/// Tip chỉ hiện cho các kỹ năng này (anh chốt 08/12/2026).
+Future<Set<String>> unlockedTipSkills({
+  required AppDatabase db,
+  required int grade,
+  required Map<String, IslandData> islands,
+}) async {
+  final order = islandOrderIdsForGrade(grade);
+  final progress = await db.allIslandProgress();
+  final bestStars = <String, int>{
+    for (final id in order) id: progress[id]?.bestStars ?? 0,
+  };
+  final parentUnlocked = <String>{
+    for (final id in order)
+      if (progress[id]?.unlockedByParent ?? false) id,
+  };
+  final skills = <String>{};
+  for (var i = 0; i < order.length; i++) {
+    if (!isIslandUnlocked(i, bestStars, parentUnlocked, order)) continue;
+    final island = islands[order[i]];
+    if (island == null) continue;
+    for (final q in island.questions) {
+      for (final tag in q.tags) {
+        skills.add(skillForTag(tag));
+      }
+    }
+  }
+  return skills;
+}
+
 /// Đọc tip + kỹ năng yếu của bé rồi hiện popup nếu có tip để hiện.
 /// Trả về true nếu đã hiện popup. Im lặng bỏ qua khi không có tip
-/// (chưa sync / đã hiện hết tip trong 7 ngày qua).
+/// (chưa sync / đã hiện hết tip trong 7 ngày qua / chưa mở khóa
+/// kỹ năng nào có tip).
 Future<bool> maybeShowDailyTips({
   required BuildContext context,
   required AppDatabase db,
   required int grade,
+  required Map<String, IslandData> islands,
 }) async {
   if (_shownThisSession) return false;
   final all = await db.loadTips(grade: grade);
@@ -41,29 +79,47 @@ Future<bool> maybeShowDailyTips({
   final stats = await db.skillStats();
   final weakest = weakestSkill(stats);
   final shownRecent = await db.recentShownTipIds();
+  final allowedSkills =
+      await unlockedTipSkills(db: db, grade: grade, islands: islands);
   final tips = pickDailyTips(
     all: all,
     grade: grade,
     weakestSkill: weakest?.skill,
     shownRecentIds: shownRecent,
+    allowedSkills: allowedSkills,
   );
   if (tips.isEmpty) return false;
+  // Đọc cấu hình thời gian chờ ngay lúc hiện popup (phụ huynh có
+  // thể vừa đổi trong Góc phụ huynh ở phiên trước).
+  final configuredReadSeconds = await db.tipReadSeconds();
   _shownThisSession = true;
   if (!context.mounted) return false;
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => DailyTipDialog(tips: tips),
+    builder: (_) => DailyTipDialog(
+      tips: tips,
+      configuredReadSeconds: configuredReadSeconds,
+    ),
   );
   await db.markTipsShown(tips.map((t) => t.id));
   return true;
 }
 
-/// Popup tip — stateful vì đồng hồ đọc chạy theo từng trang.
+/// Popup tip — stateful vì MỘT đồng hồ tổng đếm ngược cho cả
+/// popup. Chuyển trang Trước/Sau không dừng, không chạy lại và
+/// không đổi đồng hồ này.
 class DailyTipDialog extends StatefulWidget {
-  const DailyTipDialog({super.key, required this.tips});
+  const DailyTipDialog({
+    super.key,
+    required this.tips,
+    this.configuredReadSeconds = tipReadSecondsAuto,
+  });
 
   final List<DailyTip> tips;
+
+  /// Cấu hình phụ huynh: -1 tự động, 0 không chờ, >0 cố định giây.
+  final int configuredReadSeconds;
 
   @override
   State<DailyTipDialog> createState() => _DailyTipDialogState();
@@ -71,28 +127,30 @@ class DailyTipDialog extends StatefulWidget {
 
 class _DailyTipDialogState extends State<DailyTipDialog> {
   int _index = 0;
-
-  /// Các trang đã đọc hết giờ.
-  final _done = <int>{};
   int _remaining = 0;
   Timer? _timer;
+
+  bool get _canClose => _remaining <= 0;
 
   @override
   void initState() {
     super.initState();
-    _remaining = readSecondsFor(widget.tips[0].body);
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_remaining <= 1) {
-        _timer?.cancel();
+    _remaining = tipPopupReadSeconds(
+      tips: widget.tips,
+      configuredSeconds: widget.configuredReadSeconds,
+    );
+    if (_remaining > 0) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
         setState(() {
-          _remaining = 0;
-          _done.add(_index);
+          _remaining -= 1;
+          if (_remaining <= 0) {
+            _remaining = 0;
+            _timer?.cancel();
+          }
         });
-      } else {
-        setState(() => _remaining -= 1);
-      }
-    });
+      });
+    }
   }
 
   @override
@@ -101,41 +159,17 @@ class _DailyTipDialogState extends State<DailyTipDialog> {
     super.dispose();
   }
 
-  void _startTimerFor(int index) {
-    _timer?.cancel();
-    if (_done.contains(index)) {
-      _remaining = 0;
-      return;
-    }
-    _remaining = readSecondsFor(widget.tips[index].body);
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_remaining <= 1) {
-        _timer?.cancel();
-        setState(() {
-          _remaining = 0;
-          _done.add(_index);
-        });
-      } else {
-        setState(() => _remaining -= 1);
-      }
-    });
-  }
-
-  bool get _allDone => _done.length >= widget.tips.length;
-
   void _goTo(int index) {
     if (index < 0 || index >= widget.tips.length) return;
+    // Chỉ đổi trang; đồng hồ tổng vẫn chạy liên tục.
     setState(() => _index = index);
-    _startTimerFor(index);
   }
 
   @override
   Widget build(BuildContext context) {
-    final closeLabel =
-        _allDone ? 'Đóng' : 'Đóng ($_remaining giây)';
+    final closeLabel = _canClose ? 'Đóng' : 'Đóng ($_remaining giây)';
     return PopScope(
-      canPop: _allDone,
+      canPop: _canClose,
       child: Dialog(
         insetPadding: const EdgeInsets.all(20),
         shape: RoundedRectangleBorder(
@@ -220,35 +254,34 @@ class _DailyTipDialogState extends State<DailyTipDialog> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (_index < widget.tips.length - 1)
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => _goTo(_index + 1),
-                          icon: const Icon(Icons.chevron_right),
-                          label: const Text('Sau'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                          ),
-                        ),
-                      )
-                    else
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _allDone
-                              ? () => Navigator.of(context).pop()
-                              : null,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                          ),
-                          child: Text(closeLabel),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _index < widget.tips.length - 1
+                            ? () => _goTo(_index + 1)
+                            : null,
+                        icon: const Icon(Icons.chevron_right),
+                        label: const Text('Sau'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
                         ),
                       ),
+                    ),
                   ],
                 ),
-                if (!_allDone) ...[
+                const SizedBox(height: 8),
+                FilledButton(
+                  key: const ValueKey('tip-close-button'),
+                  onPressed:
+                      _canClose ? () => Navigator.of(context).pop() : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
+                  child: Text(closeLabel),
+                ),
+                if (!_canClose) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Đọc hết mẹo này để mở nút đóng nhé!',
+                    'Đọc các mẹo nhé, nút đóng sẽ mở khi hết giờ!',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
