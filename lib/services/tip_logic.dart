@@ -48,6 +48,7 @@ class DailyTip {
     required this.skill,
     required this.title,
     required this.body,
+    this.islandOrder = 99,
     this.figure,
   });
 
@@ -56,6 +57,11 @@ class DailyTip {
   final String skill;
   final String title;
   final String body;
+
+  /// Thứ tự đảo bé phải HOÀN THÀNH trước khi tip được hiện
+  /// (anh chốt 09/12/2026: gắn tip theo thứ tự đảo đã hoàn thành,
+  /// không lọt chương trình). 99 = chưa gán, không bao giờ hiện.
+  final int islandOrder;
 
   /// Map figure gốc (vd {"kind": "rectangle", "l": 12, "w": 8}).
   /// null = tip không có hình.
@@ -95,6 +101,10 @@ List<DailyTip> parseTips(Object? json) {
       if (body is! String || body.trim().isEmpty || body.trim().length > 90) {
         continue;
       }
+      // Thiếu island_order (dữ liệu cũ) thì coi như chưa gán: ẩn,
+      // không lọt chương trình.
+      final orderRaw = e['island_order'];
+      final islandOrder = orderRaw is num ? orderRaw.toInt() : 99;
       Map<String, dynamic>? figure;
       final figRaw = e['figure'];
       if (figRaw != null) {
@@ -109,6 +119,7 @@ List<DailyTip> parseTips(Object? json) {
         skill: skill,
         title: title.trim(),
         body: body.trim(),
+        islandOrder: islandOrder,
         figure: figure,
       ));
     }
@@ -150,10 +161,12 @@ int tipPopupReadSeconds({
 /// Chọn tip hiện trong popup lần mở app này (tối đa [count] tip).
 ///
 /// - Chỉ tip đúng lớp [grade].
-/// - Chỉ tip thuộc kỹ năng đã mở khóa ([allowedSkills] — kỹ năng
-///   có câu hỏi trong các đảo bé đã mở; null = không chặn, giữ
-///   hành vi cũ cho test). Anh chốt 08/12/2026: tip chỉ hiện tới
-///   phần đã mở khóa, không hiện trước phần bé chưa học tới.
+/// - Chỉ tip thuộc đảo bé ĐÃ HOÀN THÀNH: islandOrder của tip ≤
+///   [completedIslandOrder] (thứ tự đảo cao nhất bé đã hoàn
+///   thành). Anh chốt 09/12/2026 thay luật kỹ năng đã mở khóa
+///   08/12 — kỹ năng gộp quá rộng (tỉ số + phần trăm chung mã)
+///   nên tip học kỳ 2 lọt vào học kỳ 1. Bé chưa hoàn thành đảo
+///   nào vẫn xem được tip đảo 1 (ôn tập đầu năm).
 /// - Bỏ tip đã hiện trong 7 ngày gần nhất ([shownRecentIds]).
 /// - Ưu tiên tip thuộc kỹ năng yếu nhất của bé ([weakestSkill],
 ///   null = chưa có dữ liệu yếu) rồi tới các tip còn lại.
@@ -162,18 +175,19 @@ int tipPopupReadSeconds({
 List<DailyTip> pickDailyTips({
   required List<DailyTip> all,
   required int grade,
+  required int completedIslandOrder,
   String? weakestSkill,
   Set<String> shownRecentIds = const {},
-  Set<String>? allowedSkills,
   int count = 3,
   math.Random? random,
 }) {
   final rng = random ?? math.Random();
+  final maxOrder = math.max(1, completedIslandOrder);
   final pool = all
       .where((t) =>
           t.grade == grade &&
           !shownRecentIds.contains(t.id) &&
-          (allowedSkills == null || allowedSkills.contains(t.skill)))
+          t.islandOrder <= maxOrder)
       .toList();
   if (pool.isEmpty) return const [];
   final weak = <DailyTip>[];

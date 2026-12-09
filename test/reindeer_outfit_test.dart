@@ -228,7 +228,7 @@ void main() {
 
       AppDatabase.testDatabasePath = v27Path;
       final upgraded = await appDb.db;
-      expect(await upgraded.getVersion(), 28);
+      expect(await upgraded.getVersion(), 29);
 
       appDb.activeProfileId = 1;
       expect(await appDb.ownedItemIds(),

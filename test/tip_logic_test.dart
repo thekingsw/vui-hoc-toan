@@ -16,6 +16,7 @@ const sampleTipsJson = {
       'grade': 3,
       'skill': 'so_tu_nhien',
       'title': 'Nhân với 10, 100, 1000',
+      'island_order': 2,
       'body':
           'Nhân với 10, 100: viết thêm 1, 2 chữ số 0 bên phải. Ví dụ: 35 × 100 = 3 500.',
     },
@@ -24,6 +25,7 @@ const sampleTipsJson = {
       'grade': 3,
       'skill': 'dien_tich_chu_vi',
       'title': 'Chu vi hình chữ nhật',
+      'island_order': 9,
       'body':
           'Chu vi chữ nhật = (dài + rộng) × 2. Ví dụ: (12 + 8) × 2 = 40 cm.',
       'figure': {'kind': 'rectangle', 'l': 12, 'w': 8, 'unit': 'cm'},
@@ -35,6 +37,7 @@ const sampleTipsJson = {
       'grade': 5,
       'skill': 'nhan_chia_thap_phan',
       'title': 'Chia số thập phân cho 10',
+      'island_order': 4,
       'body':
           'Chia thập phân cho 10: chuyển dấu phẩy sang trái 1 chữ số. Ví dụ: 23,5 : 10 = 2,35.',
     },
@@ -43,6 +46,7 @@ const sampleTipsJson = {
       'grade': 5,
       'skill': 'dien_tich_chu_vi',
       'title': 'Diện tích hình tam giác',
+      'island_order': 5,
       'body':
           'Diện tích tam giác = đáy × cao : 2. Ví dụ: 10 × 6 : 2 = 30 cm².',
       'figure': {'kind': 'triangle', 'base': 10, 'height': 6, 'unit': 'cm'},
@@ -231,10 +235,12 @@ void main() {
     });
 
     test('chỉ lấy đúng lớp, tối đa 3 tip', () {
-      final picked = pickDailyTips(all: all, grade: 3, random: Random(7));
+      final picked = pickDailyTips(
+          all: all, grade: 3, completedIslandOrder: 16, random: Random(7));
       expect(picked.length, 2);
       expect(picked.every((t) => t.grade == 3), isTrue);
-      final picked5 = pickDailyTips(all: all, grade: 5, random: Random(7));
+      final picked5 = pickDailyTips(
+          all: all, grade: 5, completedIslandOrder: 16, random: Random(7));
       expect(picked5.length, 2);
       expect(picked5.every((t) => t.grade == 5), isTrue);
     });
@@ -243,6 +249,7 @@ void main() {
       final picked = pickDailyTips(
         all: all,
         grade: 3,
+        completedIslandOrder: 16,
         weakestSkill: 'dien_tich_chu_vi',
         random: Random(7),
       );
@@ -254,6 +261,7 @@ void main() {
       final picked = pickDailyTips(
         all: all,
         grade: 3,
+        completedIslandOrder: 16,
         shownRecentIds: {'tip_lop3_001'},
         random: Random(7),
       );
@@ -265,37 +273,38 @@ void main() {
         pickDailyTips(
           all: all,
           grade: 5,
+          completedIslandOrder: 16,
           shownRecentIds: {'tip_lop5_001', 'tip_lop5_002'},
         ),
         isEmpty,
       );
     });
 
-    test('chỉ hiện tip kỹ năng đã mở khóa (anh chốt 08/12)', () {
-      // Bé mới mở đảo đầu: chỉ có kỹ năng so_tu_nhien; tip chu vi
-      // (dien_tich_chu_vi, đảo sau) không được hiện.
+    test('chỉ hiện tip thuộc đảo đã hoàn thành (anh chốt 09/12)', () {
+      // Bé hoàn thành tới đảo 2: tip chu vi (đảo 9) không được hiện
+      // dù kỹ năng nghe quen.
       final picked = pickDailyTips(
         all: all,
         grade: 3,
-        allowedSkills: {'so_tu_nhien'},
+        completedIslandOrder: 2,
         random: Random(7),
       );
       expect(picked.map((t) => t.id).toList(), ['tip_lop3_001']);
     });
 
-    test('chưa mở khóa kỹ năng nào có tip thì không hiện popup', () {
+    test('chưa hoàn thành đảo nào chỉ xem tip đảo 1', () {
       expect(
-        pickDailyTips(all: all, grade: 3, allowedSkills: const {}),
+        pickDailyTips(all: all, grade: 3, completedIslandOrder: 0),
         isEmpty,
       );
     });
 
-    test('kỹ năng yếu nhất chưa mở khóa thì không lấy tip yếu', () {
+    test('kỹ năng yếu nhất thuộc đảo chưa hoàn thành thì không lấy', () {
       final picked = pickDailyTips(
         all: all,
         grade: 3,
+        completedIslandOrder: 2,
         weakestSkill: 'dien_tich_chu_vi',
-        allowedSkills: {'so_tu_nhien'},
         random: Random(7),
       );
       expect(picked.map((t) => t.id).toList(), ['tip_lop3_001']);
@@ -336,6 +345,7 @@ void main() {
       expect(g3.map((t) => t.id).toSet(), {'tip_lop3_001', 'tip_lop3_002'});
       expect(g3.firstWhere((t) => t.id == 'tip_lop3_002').figure?['kind'],
           'rectangle');
+      expect(g3.firstWhere((t) => t.id == 'tip_lop3_002').islandOrder, 9);
     });
 
     test('sync lại thay toàn bộ kho tip', () async {
@@ -379,7 +389,7 @@ void main() {
 
       AppDatabase.testDatabasePath = v26Path;
       final upgraded = await appDb.db;
-      expect(await upgraded.getVersion(), 28);
+      expect(await upgraded.getVersion(), 29);
       // Mặc định tự động (-1), dữ liệu cũ còn nguyên.
       expect(await appDb.tipReadSeconds(), tipReadSecondsAuto);
       expect(await appDb.isSoundOn(), isFalse);

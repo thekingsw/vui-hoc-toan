@@ -103,7 +103,7 @@ class AppDatabase {
         testDatabasePath ?? p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 28,
+      version: 29,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -380,6 +380,17 @@ class AppDatabase {
                 "DELETE FROM owned_items WHERE item_id = 'hat_reindeer'");
           }
         }
+        // v29: tip gắn thứ tự đảo đã hoàn thành (anh chốt
+        // 09/12/2026). Tip cũ chưa có thứ tự đảo thì 99 = ẩn,
+        // sync tips.json mới sẽ ghi lại đúng thứ tự.
+        if (oldVersion < 29) {
+          final cols = await db.rawQuery("PRAGMA table_info(tips)");
+          if (cols.isNotEmpty &&
+              !cols.any((c) => c['name'] == 'island_order')) {
+            await db.execute(
+                'ALTER TABLE tips ADD COLUMN island_order INTEGER NOT NULL DEFAULT 99');
+          }
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
@@ -590,6 +601,7 @@ class AppDatabase {
         skill TEXT NOT NULL,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
+        island_order INTEGER NOT NULL DEFAULT 99,
         figure_json TEXT
       )''');
     await db.execute('''
@@ -2412,6 +2424,7 @@ class AppDatabase {
           'skill': t.skill,
           'title': t.title,
           'body': t.body,
+          'island_order': t.islandOrder,
           'figure_json': t.figure == null ? null : jsonEncode(t.figure),
         });
       }
@@ -2435,6 +2448,7 @@ class AppDatabase {
           skill: r['skill'] as String,
           title: r['title'] as String,
           body: r['body'] as String,
+          islandOrder: (r['island_order'] as num?)?.toInt() ?? 99,
           figure: r['figure_json'] == null
               ? null
               : Map<String, dynamic>.from(

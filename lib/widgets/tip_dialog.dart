@@ -16,7 +16,6 @@ import '../data/island_catalog.dart';
 import '../models/question.dart';
 import '../services/database_service.dart';
 import '../services/review_logic.dart';
-import '../services/scoring.dart';
 import '../services/skill_logic.dart';
 import '../services/tip_logic.dart';
 import '../theme/game_theme.dart';
@@ -31,42 +30,30 @@ void resetTipPopupSessionForTest() {
   _shownThisSession = false;
 }
 
-/// Kỹ năng đã mở khóa của bé: kỹ năng có câu hỏi trong các đảo
-/// đã mở (đảo đầu luôn mở; đảo sau mở khi đảo trước ≥1 sao hoặc
-/// phụ huynh mở tay — đúng luật [isIslandUnlocked] ở bản đồ).
-/// Tip chỉ hiện cho các kỹ năng này (anh chốt 08/12/2026).
-Future<Set<String>> unlockedTipSkills({
+/// Thứ tự đảo cao nhất bé ĐÃ HOÀN THÀNH (boss ≥ 1 sao) trong lớp
+/// [grade]; chưa hoàn thành đảo nào thì 0. Tip chỉ hiện khi thứ tự
+/// đảo gắn với tip ≤ số này (anh chốt 09/12/2026) — phụ huynh mở
+/// tay đảo không tính là đã học.
+Future<int> completedIslandOrder({
   required AppDatabase db,
   required int grade,
-  required Map<String, IslandData> islands,
 }) async {
-  final order = islandOrderIdsForGrade(grade);
   final progress = await db.allIslandProgress();
-  final bestStars = <String, int>{
-    for (final id in order) id: progress[id]?.bestStars ?? 0,
-  };
-  final parentUnlocked = <String>{
-    for (final id in order)
-      if (progress[id]?.unlockedByParent ?? false) id,
-  };
-  final skills = <String>{};
-  for (var i = 0; i < order.length; i++) {
-    if (!isIslandUnlocked(i, bestStars, parentUnlocked, order)) continue;
-    final island = islands[order[i]];
-    if (island == null) continue;
-    for (final q in island.questions) {
-      for (final tag in q.tags) {
-        skills.add(skillForTag(tag));
-      }
+  var completed = 0;
+  for (final meta in islandCatalog) {
+    if (meta.grade != grade) continue;
+    if ((progress[meta.id]?.bestStars ?? 0) >= 1 &&
+        meta.order > completed) {
+      completed = meta.order;
     }
   }
-  return skills;
+  return completed;
 }
 
 /// Đọc tip + kỹ năng yếu của bé rồi hiện popup nếu có tip để hiện.
 /// Trả về true nếu đã hiện popup. Im lặng bỏ qua khi không có tip
-/// (chưa sync / đã hiện hết tip trong 7 ngày qua / chưa mở khóa
-/// kỹ năng nào có tip).
+/// (chưa sync / đã hiện hết tip trong 7 ngày qua / tip thuộc đảo
+/// bé chưa hoàn thành).
 Future<bool> maybeShowDailyTips({
   required BuildContext context,
   required AppDatabase db,
@@ -79,14 +66,13 @@ Future<bool> maybeShowDailyTips({
   final stats = await db.skillStats();
   final weakest = weakestSkill(stats);
   final shownRecent = await db.recentShownTipIds();
-  final allowedSkills =
-      await unlockedTipSkills(db: db, grade: grade, islands: islands);
+  final completed = await completedIslandOrder(db: db, grade: grade);
   final tips = pickDailyTips(
     all: all,
     grade: grade,
+    completedIslandOrder: completed,
     weakestSkill: weakest?.skill,
     shownRecentIds: shownRecent,
-    allowedSkills: allowedSkills,
   );
   if (tips.isEmpty) return false;
   // Đọc cấu hình thời gian chờ ngay lúc hiện popup (phụ huynh có
