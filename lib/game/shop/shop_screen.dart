@@ -950,9 +950,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
         },
       ));
     }
-    // Thuyền + cờ + món event slot khác (vd mũ tuần lộc slot
-    // 'hat'): trước đây lưới chỉ duyệt thuyền/cờ nên mũ tuần lộc
-    // không hiện ở tab nào dù là 1 trong 6 món Noel.
+    // Thuyền + cờ + món event slot khác: lưới duyệt cả món event
+    // ngoài thuyền/cờ để món Noel nào cũng hiện ở tab Noel.
     final gridItems = items
         .where((i) => i.slot == 'boat' || i.slot == 'flag' || i.event != null)
         .toList();

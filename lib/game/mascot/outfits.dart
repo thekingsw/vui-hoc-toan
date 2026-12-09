@@ -39,6 +39,16 @@ class Outfit {
   /// Id lưu trong owned_items.
   String get ownedId => 'outfit_$id';
 
+  /// Bộ nguyên con (art riêng, không cấu thành từ món lẻ):
+  /// mặc vào là cởi hết phụ kiện (mũ/kính/khăn/áo choàng/thú
+  /// cưng) — không vẽ chồng lên bộ, cả xem trước lẫn đã trang
+  /// bị. Phụ kiện vẫn giữ trạng thái trang bị trong DB, đổi lại
+  /// bộ thường (có parts) hoặc không mặc thì hiện lại như cũ.
+  /// Anh chốt 08/12/2026 khi chuyển Mũ tuần lộc thành bộ
+  /// Cáo tuần lộc: đồ riêng lẻ chồng lên bộ nguyên con xấu,
+  /// không ăn nhập.
+  bool get isFullBody => id != 'none' && parts.isEmpty;
+
   String assetFor(MascotMood mood) {
     final key = switch (mood) {
       MascotMood.happy || MascotMood.excited => 'happy',

@@ -73,11 +73,11 @@ void main() {
       final item = parseShopItems({
         'items': [
           {
-            'id': 'hat_reindeer',
-            'name': 'Mũ tuần lộc',
+            'id': 'hat_noel_sample',
+            'name': 'Mũ Noel mẫu',
             'slot': 'hat',
             'price': 90,
-            'asset': 'assets/images/items/hat_reindeer.webp',
+            'asset': 'assets/images/items/hat_noel_sample.webp',
             'anchor': {'x': 0.5, 'y': -0.21, 'scale': 0.48},
             'event': 'noel',
           },
@@ -175,12 +175,24 @@ void main() {
           'assets/images/outfits/outfit_snow_princess_sad.webp');
     });
 
-    test('món lẻ Noel: mũ/thuyền/cờ đúng slot + giá', () {
-      final hat = items.singleWhere((i) => i.id == 'hat_reindeer');
-      expect(hat.event, 'noel');
-      expect(hat.slot, 'hat');
-      expect(hat.price, 90);
-      expect(hat.asset, 'assets/images/items/hat_reindeer.webp');
+    test('bộ Cáo tuần lộc thay Mũ tuần lộc: đúng giá/event/giới tính', () {
+      // Anh chốt 08/12/2026: mũ riêng xấu, chuyển thành bộ
+      // nguyên con, không bán mũ riêng nữa.
+      expect(items.where((i) => i.id == 'hat_reindeer'), isEmpty);
+      final reindeer = outfits.singleWhere((o) => o.id == 'reindeer');
+      expect(reindeer.name, 'Cáo tuần lộc');
+      expect(reindeer.price, 180);
+      expect(reindeer.rarity, 'common');
+      expect(reindeer.gender, 'all');
+      expect(reindeer.event, 'noel');
+      expect(reindeer.parts, isEmpty);
+      expect(reindeer.isFullBody, isTrue);
+      expect(reindeer.ownedId, 'outfit_reindeer');
+      expect(reindeer.assetFor(MascotMood.happy),
+          'assets/images/outfits/outfit_reindeer_happy.webp');
+    });
+
+    test('món lẻ Noel: thuyền/cờ đúng slot + giá', () {
       final boat = items.singleWhere((i) => i.id == 'boat_sleigh');
       expect(boat.event, 'noel');
       expect(boat.slot, 'boat');
@@ -225,10 +237,10 @@ void main() {
         for (final t in themes) t.id,
         for (final c in companions) c.id,
       };
-      // 15 món lẻ + 17 bộ + 4 chủ đề + 4 bạn = 40 id duy nhất.
+      // 14 món lẻ + 18 bộ + 4 chủ đề + 4 bạn = 40 id duy nhất.
       expect(ids, hasLength(40));
       expect(ids, containsAll([
-        'hat_reindeer',
+        'outfit_reindeer',
         'boat_sleigh',
         'flag_tree',
         'outfit_snow_princess',
@@ -241,7 +253,8 @@ void main() {
       final art = <String>{
         for (final mood in ['happy', 'neutral', 'sad', 'think'])
           'assets/images/outfits/outfit_snow_princess_$mood.webp',
-        'assets/images/items/hat_reindeer.webp',
+        for (final mood in ['happy', 'neutral', 'sad', 'think'])
+          'assets/images/outfits/outfit_reindeer_$mood.webp',
         'assets/images/items/boat_sleigh.webp',
         'assets/images/items/flag_tree.webp',
         'assets/images/companions/companion_reindeer.webp',

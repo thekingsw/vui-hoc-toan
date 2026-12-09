@@ -175,6 +175,16 @@
       "emote": "cheer",
       "gender": "girl",
       "event": "noel"
+    },
+    {
+      "id": "reindeer",
+      "name": "Cáo tuần lộc",
+      "parts": [],
+      "price": 180,
+      "rarity": "common",
+      "emote": "cheer",
+      "gender": "all",
+      "event": "noel"
     }
   ]
 }

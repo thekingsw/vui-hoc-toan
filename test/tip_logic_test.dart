@@ -379,7 +379,7 @@ void main() {
 
       AppDatabase.testDatabasePath = v26Path;
       final upgraded = await appDb.db;
-      expect(await upgraded.getVersion(), 27);
+      expect(await upgraded.getVersion(), 28);
       // Mặc định tự động (-1), dữ liệu cũ còn nguyên.
       expect(await appDb.tipReadSeconds(), tipReadSecondsAuto);
       expect(await appDb.isSoundOn(), isFalse);

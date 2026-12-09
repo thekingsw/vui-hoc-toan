@@ -1,7 +1,8 @@
 // Dữ liệu giả cho test màn Cửa hàng thật (ShopScreen): danh mục
 // đọc từ assets/config trên đĩa (đúng dữ liệu app), trạng thái bé
 // theo ảnh mock phương án C anh duyệt 08/12 — 149 xu, mặc Du lịch
-// biển + thuyền vàng, ước mơ Ngầu lòi (còn 51 xu), event Noel mở
+// biển + thuyền vàng + mũ thuyền trưởng + khăn đỏ đang đeo, ước mơ Ngầu
+// lòi (còn 51 xu), event Noel mở
 // đến 2/1, chưa xem món nào nên mọi thẻ đều có nhãn «Mới».
 import 'dart:convert';
 import 'dart:io';
@@ -30,7 +31,12 @@ final shopTestThemes = parseMapThemes(_config('map_themes.json'));
 final shopTestCompanions = parseCompanions(_config('companions.json'));
 final shopTestAvatars = parseAvatars(_config('avatars.json'));
 
-const shopTestOwned = {'outfit_voyage', 'boat_gold'};
+const shopTestOwned = {
+  'outfit_voyage',
+  'boat_gold',
+  'hat_captain',
+  'scarf_red',
+};
 
 /// 6 món Noel là món «Mới» (bé chưa xem); còn lại đã xem hết —
 /// seen rỗng hẳn thì logic coi là lần đầu vào shop, không món
@@ -39,7 +45,7 @@ const shopTestNewIds = {
   'outfit_snow_princess',
   'boat_sleigh',
   'flag_tree',
-  'hat_reindeer',
+  'outfit_reindeer',
   'noel_night',
   'reindeer',
 };

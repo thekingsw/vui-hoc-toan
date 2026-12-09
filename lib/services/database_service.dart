@@ -103,7 +103,7 @@ class AppDatabase {
         testDatabasePath ?? p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 27,
+      version: 28,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -361,6 +361,23 @@ class AppDatabase {
               !cols.any((c) => c['name'] == 'tip_read_seconds')) {
             await db.execute(
                 'ALTER TABLE settings ADD COLUMN tip_read_seconds INTEGER NOT NULL DEFAULT -1');
+          }
+        }
+        // v28: Mũ tuần lộc (hat_reindeer) chuyển thành bộ nguyên
+        // con Cáo tuần lộc (outfit_reindeer) — anh chê mũ riêng
+        // xấu, không ăn nhập (08/12/2026). Hồ sơ đã mua mũ thì
+        // tự sở hữu bộ, mũ đang đội thì gỡ (xóa hẳn dòng mũ).
+        if (oldVersion < 28) {
+          final cols = await db.rawQuery("PRAGMA table_info(owned_items)");
+          if (cols.any((c) => c['name'] == 'profile_id')) {
+            await db.execute('''
+              INSERT OR IGNORE INTO owned_items
+                (profile_id, item_id, equipped, acquired_at)
+              SELECT profile_id, 'outfit_reindeer', 0, acquired_at
+              FROM owned_items WHERE item_id = 'hat_reindeer'
+            ''');
+            await db.execute(
+                "DELETE FROM owned_items WHERE item_id = 'hat_reindeer'");
           }
         }
       },

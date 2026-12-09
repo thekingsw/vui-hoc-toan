@@ -138,9 +138,9 @@ void main() {
             File('assets/config/outfits.json').readAsStringSync())
         as Map<String, dynamic>);
 
-    test('đủ 17 bộ: 6 chung + 9 nữ + 2 nam, giá trong thang 120–450', () {
-      expect(outfits, hasLength(17));
-      expect(outfits.where((o) => o.gender == 'all'), hasLength(6));
+    test('đủ 18 bộ: 7 chung + 9 nữ + 2 nam, giá trong thang 120–450', () {
+      expect(outfits, hasLength(18));
+      expect(outfits.where((o) => o.gender == 'all'), hasLength(7));
       expect(outfits.where((o) => o.gender == 'girl'), hasLength(9));
       expect(outfits.where((o) => o.gender == 'boy'), hasLength(2));
       for (final o in outfits) {
@@ -149,16 +149,16 @@ void main() {
       }
     });
 
-    test('hồ sơ girl thấy 15 bộ (không có 2 bộ nam), boy thấy 8 bộ', () {
+    test('hồ sơ girl thấy 16 bộ (không có 2 bộ nam), boy thấy 9 bộ', () {
       final girl = outfitsForGender(outfits, 'girl');
-      expect(girl, hasLength(15));
+      expect(girl, hasLength(16));
       expect(girl.every((o) => o.gender != 'boy'), isTrue);
       expect(girl.map((o) => o.id),
           isNot(contains('halloween')));
       expect(girl.map((o) => o.id), isNot(contains('christmas')));
       expect(girl.map((o) => o.id), contains('snow_princess'));
       final boy = outfitsForGender(outfits, 'boy');
-      expect(boy, hasLength(8));
+      expect(boy, hasLength(9));
       expect(boy.map((o) => o.id), containsAll(['halloween', 'christmas']));
       expect(boy.every((o) => o.gender != 'girl'), isTrue);
       for (final id in [
@@ -196,6 +196,8 @@ void main() {
         for (final mood in ['happy', 'neutral', 'sad', 'think']) ...[
           'assets/images/outfits/outfit_snow_princess_$mood.webp',
           'assets/images/outfits/outfit_snow_princess_$mood.webp.b64',
+          'assets/images/outfits/outfit_reindeer_$mood.webp',
+          'assets/images/outfits/outfit_reindeer_$mood.webp.b64',
         ],
       });
     });

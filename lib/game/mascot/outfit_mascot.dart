@@ -375,7 +375,12 @@ class OutfitMascotState extends ConsumerState<OutfitMascot>
     final anchors =
         ref.watch(mascotAnchorsProvider).valueOrNull ??
             fallbackMascotAnchors;
-    final accessories = widget.accessories ?? _equippedAccessories(ref);
+    // Bộ nguyên con: cởi hết phụ kiện, không vẽ chồng (xem
+    // Outfit.isFullBody). Trạng thái trang bị trong DB giữ
+    // nguyên nên đổi bộ thường là phụ kiện hiện lại.
+    final accessories = outfit.isFullBody
+        ? const <ShopItem>[]
+        : widget.accessories ?? _equippedAccessories(ref);
 
     Widget accessoryLayer(ShopItem item, MascotMood mood) {
       final canvas = size * 1.3;

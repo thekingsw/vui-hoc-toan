@@ -1,6 +1,8 @@
-// Mũ tuần lộc hiện trên sân khấu + huy hiệu Noel không che cáo
+// Phụ kiện hiện trên sân khấu + huy hiệu Noel không che cáo
 // (anh chụp ảnh báo 08/12/2026: chọn mũ mà cáo không đội, huy
-// hiệu đỏ đè đầu/vương miện cáo).
+// hiệu đỏ đè đầu/vương miện cáo). Mũ tuần lộc sau đó đã chuyển
+// thành bộ Cáo tuần lộc (xem reindeer_outfit_test.dart); test
+// phụ kiện dùng mũ thuyền trưởng.
 import 'dart:convert';
 import 'dart:io';
 
@@ -29,9 +31,9 @@ void main() {
 
   group('phụ kiện gắn lên linh vật', () {
     final items = parseShopItems(_config('shop_items.json'));
-    final hat = items.firstWhere((i) => i.id == 'hat_reindeer');
+    final hat = items.firstWhere((i) => i.id == 'hat_captain');
 
-    test('mũ tuần lộc đọc đúng fit từ config thật', () {
+    test('mũ thuyền trưởng đọc đúng fit từ config thật', () {
       expect(hat.slot, 'hat');
       expect(hat.isMascotItem, isTrue);
       expect(hat.fitMount, 'hat');
@@ -56,18 +58,18 @@ void main() {
     test('equippedLoadout gồm mũ đang trang bị', () {
       final outfits = parseOutfits(_config('outfits.json'));
       final loadout =
-          equippedLoadout({'hat_reindeer', 'boat_gold'}, outfits, items);
-      expect(loadout.accessories.map((a) => a.id), ['hat_reindeer']);
+          equippedLoadout({'hat_captain', 'boat_gold'}, outfits, items);
+      expect(loadout.accessories.map((a) => a.id), ['hat_captain']);
       expect(loadout.boat?.id, 'boat_gold');
     });
 
     test('withAccessory thay món cùng slot, restore về món đã trang bị',
         () {
-      final captainHat = items.firstWhere((i) => i.id == 'hat_captain');
-      var loadout = const Loadout(outfit: noneOutfit).withAccessory(captainHat);
-      loadout = loadout.withAccessory(hat);
-      expect(loadout.accessories.map((a) => a.id), ['hat_reindeer']);
-      loadout = loadout.restoreAccessorySlot('hat', captainHat);
+      final strawHat = items.firstWhere((i) => i.id == 'hat_straw');
+      var loadout = const Loadout(outfit: noneOutfit).withAccessory(hat);
+      loadout = loadout.withAccessory(strawHat);
+      expect(loadout.accessories.map((a) => a.id), ['hat_straw']);
+      loadout = loadout.restoreAccessorySlot('hat', hat);
       expect(loadout.accessories.map((a) => a.id), ['hat_captain']);
       loadout = loadout.restoreAccessorySlot('hat', null);
       expect(loadout.accessories, isEmpty);
@@ -80,9 +82,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.runAsync(loadTestFonts);
+    // Nạp trước catalog/trang bị như app thật (màn chính đã watch
+    // các provider này trước khi vào cửa hàng) — không thì sân
+    // khấu chốt bộ xem trước rỗng ở khung hình đầu.
+    final container = ProviderContainer(overrides: shopTestOverrides());
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      await container.read(equippedItemsProvider.future);
+      await container.read(ownedItemsProvider.future);
+      await container.read(outfitsProvider.future);
+      await container.read(shopItemsProvider.future);
+    });
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: shopTestOverrides(),
+      UncontrolledProviderScope(
+        container: container,
         child: MaterialApp(
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(
@@ -101,32 +114,55 @@ void main() {
     }
   }
 
-  Finder hatOnStage() => find.descendant(
+  Finder accessoryOnStage(String itemId) => find.descendant(
         of: find.byType(OutfitMascot),
         matching: find.byWidgetPredicate(
-            (w) => w is GameImage && w.assetPath.contains('hat_reindeer')),
+            (w) => w is GameImage && w.assetPath.contains(itemId)),
       );
 
-  testWidgets('chọn mũ tuần lộc ở tab Noel thì cáo đội mũ trên sân khấu',
-      (tester) async {
+  Finder outfitArtOnStage(String outfitId) => find.descendant(
+        of: find.byType(OutfitMascot),
+        matching: find.byWidgetPredicate((w) =>
+            w is Image &&
+            ((w.image is FileImage &&
+                    (w.image as FileImage)
+                        .file
+                        .path
+                        .contains('outfit_$outfitId')) ||
+                (w.image is AssetImage &&
+                    (w.image as AssetImage)
+                        .assetName
+                        .contains('outfit_$outfitId')))),
+      );
+
+  testWidgets(
+      'chọn Cáo tuần lộc ở tab Noel: cáo mặc bộ, mũ/khăn bị cởi; '
+      'bỏ chọn phụ kiện hiện lại', (tester) async {
     await pumpShop(tester);
+    // Bé đang mặc Du lịch biển + đội mũ thuyền trưởng + khăn đỏ.
+    expect(accessoryOnStage('hat_captain'), findsOneWidget);
+    expect(accessoryOnStage('scarf_red'), findsOneWidget);
     await tester.tap(find.text('Noel').first);
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(hatOnStage(), findsNothing);
-    await tester.tap(find.text('Mũ tuần lộc'));
+    expect(find.text('Mũ tuần lộc'), findsNothing);
+    await tester.tap(find.text('Cáo tuần lộc'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.takeException(), isNull);
-    expect(hatOnStage(), findsOneWidget);
-    // Bỏ chọn: mũ rời đầu cáo (chưa mua/trang bị).
-    await tester.tap(find.text('Mũ tuần lộc'));
-    for (var i = 0; i < 4; i++) {
+    expect(outfitArtOnStage('reindeer'), findsOneWidget);
+    expect(accessoryOnStage('hat_captain'), findsNothing);
+    expect(accessoryOnStage('scarf_red'), findsNothing);
+    // Bỏ chọn: về bộ đang mặc, mũ/khăn hiện lại như cũ.
+    await tester.tap(find.text('Cáo tuần lộc'));
+    for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(hatOnStage(), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(accessoryOnStage('hat_captain'), findsOneWidget);
+    expect(accessoryOnStage('scarf_red'), findsOneWidget);
   });
 
   testWidgets('huy hiệu Noel không giao vùng cáo ở 360x800', (tester) async {
@@ -146,7 +182,7 @@ void main() {
       ProviderScope(
         overrides: [
           equippedItemsProvider
-              .overrideWith((ref) async => {'hat_reindeer'}),
+              .overrideWith((ref) async => {'hat_captain'}),
           shopItemsProvider.overrideWith((ref) async => shopTestItems),
           outfitsProvider.overrideWith((ref) async => shopTestOutfits),
         ],
@@ -161,6 +197,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.takeException(), isNull);
-    expect(hatOnStage(), findsOneWidget);
+    expect(accessoryOnStage('hat_captain'), findsOneWidget);
   });
 }
