@@ -1350,14 +1350,14 @@ class AppDatabase {
   }
 
   /// Thống kê kỹ năng của hồ sơ đang chọn, chỉ gồm kỹ năng thuộc
-  /// lớp của bé: skill phải là tag đầu của ít nhất một câu trong
-  /// các đảo có grade = lớp của hồ sơ (content_questions →
-  /// content_lessons → content_islands.grade). Dữ liệu bẩn đã ghi
-  /// trước đây (vd kỹ năng lớp 5 lọt vào hồ sơ lớp 3 qua mini game)
-  /// vì thế không còn hiện ở gợi ý «Cần luyện thêm», nhiệm vụ
-  /// weak_skill và bảng phụ huynh. Không xóa dữ liệu, chỉ lọc khi
-  /// đọc. Chưa tải nội dung lớp này (tập kỹ năng hợp lệ rỗng) thì
-  /// trả nguyên như cũ — chưa có căn cứ để lọc.
+  /// chương trình lớp của bé (bảng cứng [skillsForGrade], không
+  /// phụ thuộc nội dung đã tải). Dữ liệu bẩn đã ghi trước đây (vd
+  /// kỹ năng lớp 5 lọt vào hồ sơ lớp 3 qua mini game) vì thế không
+  /// còn hiện ở gợi ý «Cần luyện thêm», nhiệm vụ weak_skill và
+  /// bảng phụ huynh. Không xóa dữ liệu, chỉ lọc khi đọc. (Bản cũ
+  /// lọc theo câu hỏi đã tải và trả nguyên khi chưa tải nội dung
+  /// lớp này — chính là đường lọt nhiệm vụ «Số thập phân» cho Q
+  /// lớp 3 ngày 09/12/2026.)
   Future<List<SkillStat>> skillStats({int? profileId}) async {
     final pid = profileId ?? activeProfileId;
     final d = await db;
@@ -1381,44 +1381,8 @@ class AppDatabase {
     final grade = pid == activeProfileId
         ? await activeProfileGrade()
         : normalizeGrade((await profileById(pid))?.grade);
-    final allowed = await _skillsForGrade(grade);
-    if (allowed.isEmpty) return stats;
-    final allowedGrouped = allowed.map(skillForTag).toSet();
-    return stats.where((s) => allowedGrouped.contains(s.skill)).toList();
-  }
-
-  /// Tập tag đầu (kỹ năng chính) của mọi câu thuộc đảo có grade =
-  /// [grade]. Rỗng khi chưa tải nội dung lớp này hoặc bảng nội
-  /// dung chưa sẵn sàng.
-  Future<Set<String>> _skillsForGrade(int grade) async {
-    final d = await db;
-    try {
-      final rows = await d.rawQuery(
-        'SELECT q.tags_json AS tags_json '
-        'FROM content_questions q '
-        'JOIN content_lessons l ON q.lesson_id = l.lesson_id '
-        'JOIN content_islands i ON l.island_id = i.island_id '
-        'WHERE i.grade = ? AND q.tags_json IS NOT NULL',
-        [grade],
-      );
-      final skills = <String>{};
-      for (final r in rows) {
-        final raw = r['tags_json'] as String?;
-        if (raw == null || raw.isEmpty) continue;
-        try {
-          final tags = jsonDecode(raw);
-          if (tags is List && tags.isNotEmpty) {
-            final first = '${tags.first}';
-            if (first.isNotEmpty) skills.add(first);
-          }
-        } catch (_) {
-          continue;
-        }
-      }
-      return skills;
-    } catch (_) {
-      return const <String>{};
-    }
+    final allowed = skillsForGrade(grade);
+    return stats.where((s) => allowed.contains(s.skill)).toList();
   }
 
   /// Hoạt động gần đây cho bảng phụ huynh: (tổng câu đã làm, số câu đúng)
@@ -2164,12 +2128,37 @@ class AppDatabase {
   }
 
   Future<void> insertQuest(
-      String date, String questId, int target, String? extra) async {
+      String date, String questId, int target, String? extra,
+      {int? profileId}) async {
     final d = await db;
     await d.rawInsert(
       'INSERT OR IGNORE INTO daily_quest(profile_id, date, quest_id, target, extra) '
       'VALUES(?, ?, ?, ?, ?)',
-      [activeProfileId, date, questId, target, extra],
+      [profileId ?? activeProfileId, date, questId, target, extra],
+    );
+  }
+
+  /// Đổi kỹ năng gắn với nhiệm vụ weak_skill (tự sửa nhiệm vụ đã
+  /// chốt sai lớp) và đặt lại tiến độ về 0.
+  Future<void> updateQuestExtra(
+      String date, String questId, String? extra,
+      {int? profileId}) async {
+    final d = await db;
+    await d.update(
+      'daily_quest',
+      {'extra': extra, 'progress': 0},
+      where: 'profile_id = ? AND date = ? AND quest_id = ?',
+      whereArgs: [profileId ?? activeProfileId, date, questId],
+    );
+  }
+
+  Future<void> deleteQuest(String date, String questId,
+      {int? profileId}) async {
+    final d = await db;
+    await d.delete(
+      'daily_quest',
+      where: 'profile_id = ? AND date = ? AND quest_id = ?',
+      whereArgs: [profileId ?? activeProfileId, date, questId],
     );
   }
 

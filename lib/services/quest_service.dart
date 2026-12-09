@@ -110,11 +110,14 @@ class QuestService {
   Future<DayStartInfo> ensureToday() async {
     final today = _today;
     const info = DayStartInfo();
+    // Chốt đúng hồ sơ lúc bắt đầu: bé đổi hồ sơ giữa chừng không
+    // làm nhiệm vụ của bé này tính theo số liệu của bé kia.
+    final pid = _db.activeProfileId;
 
-    final existing = await _db.questsForDate(today);
+    final existing = await _db.questsForDate(today, profileId: pid);
     if (existing.isEmpty) {
       final due = await _db.dueReviewCount();
-      final stats = await _db.skillStats();
+      final stats = await _db.skillStats(profileId: pid);
       final weak = weakestSkill(stats);
       final unviewed = await _db.hasUnviewedLesson();
       final defs = pickDailyQuests(
@@ -124,7 +127,29 @@ class QuestService {
         hasUnviewedLesson: unviewed,
       );
       for (final def in defs) {
-        await _db.insertQuest(today, def.id, def.target, def.extra);
+        await _db.insertQuest(today, def.id, def.target, def.extra,
+            profileId: pid);
+      }
+    } else {
+      // Tự sửa nhiệm vụ weak_skill đã chốt với kỹ năng ngoài
+      // chương trình lớp của bé (vụ Q lớp 3 bị giao «Số thập
+      // phân» 09/12/2026): đổi sang kỹ năng yếu nhất đúng lớp,
+      // không có thì bỏ nhiệm vụ đó.
+      final profile = await _db.profileById(pid);
+      final allowed = skillsForGrade(profile?.grade ?? 5);
+      for (final row in existing) {
+        if (row['quest_id'] != 'weak_skill') continue;
+        final extra = row['extra'] as String?;
+        if (extra != null && allowed.contains(skillForTag(extra))) {
+          continue;
+        }
+        final weak = weakestSkill(await _db.skillStats(profileId: pid));
+        if (weak != null) {
+          await _db.updateQuestExtra(today, 'weak_skill', weak.skill,
+              profileId: pid);
+        } else {
+          await _db.deleteQuest(today, 'weak_skill', profileId: pid);
+        }
       }
     }
     return info;

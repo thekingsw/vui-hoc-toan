@@ -108,6 +108,37 @@ const skillDisplayNames = <String, String>{
   'thong_ke': 'Thống kê',
 };
 
+/// Kỹ năng chuẩn thuộc chương trình từng lớp — bảng cứng, không
+/// phụ thuộc nội dung đã tải về máy. Lọc thống kê/nhiệm vụ theo
+/// bảng này để kỹ năng lớp khác (dữ liệu bẩn từ mini game, hồ sơ
+/// cũ) không lọt sang bé (vụ Q lớp 3 bị giao nhiệm vụ «Số thập
+/// phân» 09/12/2026: lọc cũ dựa vào câu hỏi đã tải, chưa tải
+/// nội dung lớp 3 thì trả nguyên không lọc).
+Set<String> skillsForGrade(int grade) => switch (grade) {
+      3 => const {
+          'so_tu_nhien',
+          'phan_so',
+          'doi_don_vi',
+          'dien_tich_chu_vi',
+          'hinh_hoc',
+          'toan_loi_van',
+          'thoi_gian_van_toc',
+          'thong_ke',
+        },
+      4 => const {
+          'so_tu_nhien',
+          'phan_so',
+          'doi_don_vi',
+          'dien_tich_chu_vi',
+          'hinh_hoc',
+          'toan_loi_van',
+          'ti_so',
+          'thoi_gian_van_toc',
+          'thong_ke',
+        },
+      _ => skillDisplayNames.keys.toSet(),
+    };
+
 /// Tên hiển thị của kỹ năng: 13 mã chuẩn tra [skillDisplayNames]
 /// (tiếng Việt có dấu, khớp skills.json); mã lạ ngoài 13 mã thì
 /// rút từ tag như cũ: bỏ gạch dưới, viết hoa chữ đầu.

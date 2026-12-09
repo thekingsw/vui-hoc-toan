@@ -194,11 +194,17 @@ void main() {
     expect(raw.map((r) => r['skill']).toSet(), {'so_tu_nhien'});
   });
 
-  test('chưa tải nội dung lớp này: skillStats trả nguyên như cũ', () async {
+  test('chưa tải nội dung lớp này: vẫn lọc theo bảng kỹ năng của lớp',
+      () async {
+    // Vụ Q lớp 3 bị giao nhiệm vụ «Số thập phân» 09/12/2026: bản
+    // cũ chưa tải nội dung thì trả nguyên không lọc, kỹ năng bẩn
+    // lọt vào nhiệm vụ weak_skill.
     await appDb.db;
     final lop3Id =
         await appDb.createProfile(name: 'Quýt', grade: 3, gender: 'girl');
     await _seedSkill(appDb, lop3Id, 'phan_so', correct: 8, wrong: 2);
+    await _seedSkill(appDb, lop3Id, 'so_sanh_so_thap_phan',
+        correct: 0, wrong: 9);
 
     appDb.activeProfileId = lop3Id;
     final skills = await appDb.skillStats();
