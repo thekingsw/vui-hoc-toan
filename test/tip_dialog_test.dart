@@ -9,6 +9,7 @@ import 'package:toan_lop_5/providers/app_providers.dart';
 import 'package:toan_lop_5/screens/parent_screen.dart';
 import 'package:toan_lop_5/services/database_service.dart';
 import 'package:toan_lop_5/services/tip_logic.dart';
+import 'package:toan_lop_5/widgets/fraction_view.dart';
 import 'package:toan_lop_5/widgets/tip_dialog.dart';
 
 import 'parent_fake_data.dart';
@@ -205,6 +206,32 @@ void main() {
       expect(container.read(tipReadSecondsProvider), 10);
       expect(fakeDb.tipReadSecondsValue, 10);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('tip chứa phân số render qua RichMathText, không hiện 1/2',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: DailyTipDialog(
+              tips: [
+                DailyTip(
+                  id: 'tf',
+                  grade: 5,
+                  skill: 'phan_so',
+                  title: 'Nhớ 1/2 nhé',
+                  body: 'Một nửa viết là 1/2, ba phần tư là 3/4.',
+                ),
+              ],
+              configuredReadSeconds: 0,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(RichMathText), findsNWidgets(2));
+      expect(find.textContaining('1/2'), findsNothing);
+      expect(find.textContaining('3/4'), findsNothing);
     });
   });
 }

@@ -20,6 +20,7 @@ import '../services/skill_logic.dart';
 import '../services/tip_logic.dart';
 import '../theme/game_theme.dart';
 import 'figure_view.dart';
+import 'fraction_view.dart';
 
 /// Cờ phiên: popup chỉ hiện 1 lần mỗi lần mở app (process sống
 /// thì cờ giữ nguyên; mở app lại thì cờ về false).
@@ -307,15 +308,9 @@ class _TipPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          tip.title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
+        RichMathText(tip.title, fontSize: 18, fontWeight: FontWeight.w800),
         const SizedBox(height: 8),
-        Text(
-          tip.body,
-          style: const TextStyle(fontSize: 16, height: 1.5),
-        ),
+        RichMathText(tip.body, fontSize: 16),
         if (tip.figure != null) ...[
           const SizedBox(height: 4),
           FigureView(figure: tip.figure!),
