@@ -36,9 +36,11 @@ class SoundService with WidgetsBindingObserver {
       : _sfx = [AudioPlayer(), AudioPlayer(), AudioPlayer()],
         _waves = AudioPlayer(),
         _music = AudioPlayer() {
-    for (final p in _sfx) {
-      p.setPlayerMode(PlayerMode.lowLatency);
-    }
+    // KHÔNG dùng PlayerMode.lowLatency cho SFX: trên Android chế độ
+    // đó nạp file vào SoundPool mỗi lần play() mà không giải phóng,
+    // phát khoảng 7–8 tiếng liên tiếp (mini game càng nhanh) là
+    // hết tiếng hẳn (anh báo 10/12/2026). Chế độ thường + stop()
+    // trước mỗi lần phát dùng lại được vô hạn.
     WidgetsBinding.instance.addObserver(this);
     _preload();
   }
@@ -177,9 +179,14 @@ class SoundService with WidgetsBindingObserver {
     _nextSfx = (_nextSfx + 1) % _sfx.length;
     if (file == 'coin.ogg') _coinPlayer = idx;
     try {
+      await _sfx[idx].stop();
       await _sfx[idx].play(AssetSource('sounds/$file'));
     } catch (_) {
-      // Bỏ qua lỗi âm thanh.
+      // Kênh này kẹt thì thay kênh mới, lần phát sau lại có tiếng.
+      try {
+        await _sfx[idx].dispose();
+      } catch (_) {}
+      _sfx[idx] = AudioPlayer();
     }
     final bigMs = _bigDurationsMs[file];
     if (bigMs != null) {
