@@ -145,18 +145,24 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea>
     final q = widget.question;
     setState(() {
       if (correct) {
-        _combo++;
-        if (_combo >= 3) widget.onCombo?.call(_combo);
-        final milestone = comboMilestoneReached(_combo);
-        if (milestone != null) {
-          widget.onComboMilestone?.call(milestone);
-          if (!widget.reduceEffects && milestone == 3) {
-            _sparkleCtrl.forward(from: 0);
-          }
-          if (milestone == 5 &&
-              widget.onComboChestTap != null &&
-              !_chestShown) {
-            _chestShown = true;
+        // Luật điểm lần đầu (13/12/2026): đúng sau khi đã sai/thử lại
+        // vẫn được khen + qua câu, nhưng không tăng combo (combo kéo
+        // theo rương xu ở mốc 5) — chỉ đúng ngay lần đầu mới tính.
+        final firstAttempt = _wrongCount == 0;
+        if (firstAttempt) {
+          _combo++;
+          if (_combo >= 3) widget.onCombo?.call(_combo);
+          final milestone = comboMilestoneReached(_combo);
+          if (milestone != null) {
+            widget.onComboMilestone?.call(milestone);
+            if (!widget.reduceEffects && milestone == 3) {
+              _sparkleCtrl.forward(from: 0);
+            }
+            if (milestone == 5 &&
+                widget.onComboChestTap != null &&
+                !_chestShown) {
+              _chestShown = true;
+            }
           }
         }
         if (widget.isFinalQuestion && !widget.reduceEffects) {
@@ -310,7 +316,7 @@ class _QuestionPlayAreaState extends State<QuestionPlayArea>
             if (_settled && !_lastCorrect) ...[
               const SizedBox(height: 12),
               _infoBox(
-                'Đáp án đúng là: ${q.answerText ?? ''}${q.unit != null ? ' ${q.unit}' : ''}. Đừng buồn, mình học từ câu này nhé!',
+                'Đáp án đúng là: ${q.answerDisplay}${q.unit != null ? ' ${q.unit}' : ''}. Đừng buồn, mình học từ câu này nhé!',
                 GameColors.wrongSoft,
               ),
             ],

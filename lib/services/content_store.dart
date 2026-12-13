@@ -155,14 +155,16 @@ class ContentStore {
         }
       }
       for (final q in questions) {
-        // Đợt C: answer có thể là List (order/drag_unit) → lưu dạng JSON;
-        // dữ liệu phụ pairs/items/bank/column gộp vào extra_json.
+        // Đợt C: answer có thể là List (order/drag_unit, và
+        // true_false_3 là List<bool>) → lưu dạng JSON;
+        // dữ liệu phụ pairs/items/bank/column/statements gộp vào extra_json.
         final rawAnswer = q['answer'];
         final extra = <String, dynamic>{
           if (q['pairs'] != null) 'pairs': q['pairs'],
           if (q['items'] != null) 'items': q['items'],
           if (q['bank'] != null) 'bank': q['bank'],
           if (q['column'] != null) 'column': q['column'],
+          if (q['statements'] != null) 'statements': q['statements'],
         };
         await txn.insert('content_questions', {
           'id': q['id'] as String,

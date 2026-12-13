@@ -65,6 +65,7 @@ bool numbersEqual(String a, String b, {double epsilon = 1e-9}) {
 /// Chấm 1 câu. [userInput] là đáp án bé chọn / nhập (chuỗi).
 /// - mcq / true_false: so chuỗi sau khi trim.
 /// - fill_number: so giá trị số, chấp nhận cả ',' và '.'.
+/// - true_false_3: "Đ|S|Đ" — đúng cả 3 ý mới đúng (all-or-nothing).
 bool checkAnswer(Question q, String userInput) {
   final input = userInput.trim();
   if (input.isEmpty) return false;
@@ -72,6 +73,15 @@ bool checkAnswer(Question q, String userInput) {
   // - match: "trái=phải|trái=phải|..." (chấm theo tập hợp cặp)
   // - order / drag_unit: các mục nối bằng "|"
   switch (q.type) {
+    case QuestionType.trueFalse3:
+      final expected = q.answerBools;
+      if (expected == null) return false;
+      final got = input.split('|').map((s) => s.trim()).toList();
+      if (got.length != expected.length) return false;
+      for (var i = 0; i < expected.length; i++) {
+        if (got[i] != (expected[i] ? 'Đ' : 'S')) return false;
+      }
+      return true;
     case QuestionType.match:
       final pairs = q.pairs;
       if (pairs == null || pairs.isEmpty) return false;
@@ -109,8 +119,28 @@ bool checkAnswer(Question q, String userInput) {
     case QuestionType.match:
     case QuestionType.order:
     case QuestionType.dragUnit:
+    case QuestionType.trueFalse3:
       return false;
   }
+}
+
+/// Ghi kết quả theo luật điểm lần đầu (anh chốt 13/12/2026): mỗi câu
+/// trong lượt chỉ lần trả lời đầu tiên mới tính điểm/xu/combo; bấm lại
+/// sau khi sai là để học, không ghi đè kết quả lần đầu.
+class FirstAttemptResults {
+  final Map<int, bool> _results = {};
+
+  /// Ghi một lần trả lời cho câu thứ [index]. Trả về true nếu đây là
+  /// lần trả lời đầu tiên của câu đó (lần duy nhất được tính điểm).
+  bool record(int index, bool correct) {
+    if (_results.containsKey(index)) return false;
+    _results[index] = correct;
+    return true;
+  }
+
+  bool contains(int index) => _results.containsKey(index);
+  bool? operator [](int index) => _results[index];
+  int get correctCount => _results.values.where((ok) => ok).length;
 }
 
 /// Sao Quiz: số câu đúng trên 10 câu.
@@ -157,7 +187,8 @@ List<Question> selectPracticeQuestions(
 /// Chọn câu cho Quiz cấp đảo: rút phân tầng đúng tỉ lệ kho boss, rồi xáo trộn.
 /// Kho lớp 5 (8 mức 1 + 12 mức 2) -> 4 mức 1 + 6 mức 2.
 /// Kho lớp 3 có mức 3 (6/8/6) -> 3 mức 1 + 4 mức 2 + 3 mức 3.
-/// Nếu kho thiếu câu ở 1 mức thì bù bằng mức còn lại.
+/// Thang mới 5 cấp: câu cấp 4–5 gộp vào nhóm khó (≥3) để không bị
+/// bỏ sót khi rút câu. Nếu kho thiếu câu ở 1 mức thì bù bằng mức còn lại.
 List<Question> selectQuizQuestions(
   List<Question> bossPool, {
   int easyCount = 4,
@@ -170,7 +201,7 @@ List<Question> selectQuizQuestions(
   final medium =
       bossPool.where((q) => q.difficulty == 2).toList()..shuffle(rng);
   final hard =
-      bossPool.where((q) => q.difficulty == 3).toList()..shuffle(rng);
+      bossPool.where((q) => q.difficulty >= 3).toList()..shuffle(rng);
   final picked = <Question>[];
   final int target;
   if (hard.isEmpty) {
@@ -187,7 +218,7 @@ List<Question> selectQuizQuestions(
   final remaining = [
     ...easy.skip(picked.where((q) => q.difficulty == 1).length),
     ...medium.skip(picked.where((q) => q.difficulty == 2).length),
-    ...hard.skip(picked.where((q) => q.difficulty == 3).length),
+    ...hard.skip(picked.where((q) => q.difficulty >= 3).length),
   ]..shuffle(rng);
   while (picked.length < target && remaining.isNotEmpty) {
     picked.add(remaining.removeAt(0));

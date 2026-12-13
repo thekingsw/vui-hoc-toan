@@ -547,6 +547,8 @@ String _typeName(QuestionType t) {
       return 'fill_number';
     case QuestionType.trueFalse:
       return 'true_false';
+    case QuestionType.trueFalse3:
+      return 'true_false_3';
     case QuestionType.match:
       return 'match';
     case QuestionType.order:

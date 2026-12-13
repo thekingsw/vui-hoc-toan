@@ -283,7 +283,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
             RichMathText(q.prompt, fontSize: 16),
             const SizedBox(height: 4),
             RichMathText(
-              'Đáp án: ${q.answerText ?? ''}${q.unit != null ? ' ${q.unit}' : ''}',
+              'Đáp án: ${q.answerDisplay}${q.unit != null ? ' ${q.unit}' : ''}',
               fontSize: 16,
               fontWeight: FontWeight.bold,
               color: Colors.green,

@@ -1,7 +1,16 @@
 // Models cho dữ liệu câu hỏi — bám schema mục 6 của SPEC.
 // Loader bỏ qua mọi trường lạ (calc, verified, source...).
 
-enum QuestionType { mcq, fillNumber, trueFalse, match, order, dragUnit, columnCalc }
+enum QuestionType {
+  mcq,
+  fillNumber,
+  trueFalse,
+  trueFalse3,
+  match,
+  order,
+  dragUnit,
+  columnCalc
+}
 
 QuestionType? parseQuestionType(String raw) {
   switch (raw) {
@@ -11,6 +20,8 @@ QuestionType? parseQuestionType(String raw) {
       return QuestionType.fillNumber;
     case 'true_false':
       return QuestionType.trueFalse;
+    case 'true_false_3':
+      return QuestionType.trueFalse3;
     case 'match':
       return QuestionType.match;
     case 'order':
@@ -24,16 +35,37 @@ QuestionType? parseQuestionType(String raw) {
   }
 }
 
-/// Các loại câu app hỗ trợ (Đợt C mở thêm match/order/drag_unit/column_calc).
+/// Các loại câu app hỗ trợ (Đợt C mở thêm match/order/drag_unit/column_calc;
+/// đợt mới 13/12/2026 mở thêm true_false_3 — Đ/S 3 ý, đúng cả 3 mới điểm).
 const Set<QuestionType> mvpQuestionTypes = {
   QuestionType.mcq,
   QuestionType.fillNumber,
   QuestionType.trueFalse,
+  QuestionType.trueFalse3,
   QuestionType.match,
   QuestionType.order,
   QuestionType.dragUnit,
   QuestionType.columnCalc,
 };
+
+/// Tên cấp độ khó thang 5 cấp (đợt mới 13/12/2026).
+/// Câu cũ chỉ có cấp 1–3, câu mới gắn 1–5.
+String difficultyLabel(int difficulty) {
+  switch (difficulty) {
+    case 1:
+      return 'Nhận biết';
+    case 2:
+      return 'Thông hiểu';
+    case 3:
+      return 'Vận dụng';
+    case 4:
+      return 'Vận dụng cao';
+    case 5:
+      return 'Thử thách';
+    default:
+      return 'Cấp $difficulty';
+  }
+}
 
 class Question {
   Question({
@@ -44,6 +76,7 @@ class Question {
     required this.prompt,
     this.options,
     required this.answerRaw,
+    this.statements,
     this.pairs,
     this.items,
     this.bank,
@@ -64,8 +97,12 @@ class Question {
   final List<String>? options;
 
   /// mcq / fill_number / true_false: String. order / drag_unit: List<String>.
+  /// true_false_3: List<bool> 3 phần tử (true = Đúng).
   /// match: không có answer, dùng [pairs].
   final dynamic answerRaw;
+
+  /// true_false_3: đúng 3 ý để bé điền Đ/S từng ý.
+  final List<String>? statements;
 
   /// match (giai đoạn 2): các cặp [trái, phải].
   final List<List<String>>? pairs;
@@ -95,6 +132,32 @@ class Question {
   List<String>? get answerList =>
       answerRaw is List ? List<String>.from(answerRaw as List) : null;
 
+  /// true_false_3: đáp án 3 ý dạng bool; null nếu dữ liệu không hợp lệ.
+  List<bool>? get answerBools {
+    final raw = answerRaw;
+    if (raw is! List || raw.length != 3) return null;
+    final out = <bool>[];
+    for (final e in raw) {
+      if (e is! bool) return null;
+      out.add(e);
+    }
+    return out;
+  }
+
+  /// Đáp án đúng dạng chữ để hiện cho bé xem lại (chốt sai / màn kết quả).
+  /// true_false_3 hiện theo từng ý, các loại còn lại như cũ.
+  String get answerDisplay {
+    if (type == QuestionType.trueFalse3) {
+      final bools = answerBools;
+      if (bools == null) return '';
+      return [
+        for (var i = 0; i < bools.length; i++)
+          'Ý ${i + 1}: ${bools[i] ? 'Đúng' : 'Sai'}',
+      ].join(', ');
+    }
+    return answerText ?? '';
+  }
+
   factory Question.fromJson(Map<String, dynamic> json) {
     final type = parseQuestionType(json['type'] as String? ?? '');
     if (type == null) {
@@ -116,6 +179,9 @@ class Question {
           ? List<String>.from((json['options'] as List).map((e) => '$e'))
           : null,
       answerRaw: json['answer'],
+      statements: json['statements'] is List
+          ? List<String>.from((json['statements'] as List).map((e) => '$e'))
+          : null,
       pairs: pairs,
       items: json['items'] is List
           ? List<String>.from((json['items'] as List).map((e) => '$e'))

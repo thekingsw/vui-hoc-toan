@@ -84,8 +84,8 @@ List<String> validateIslandJson(
       err('question $id: type $type chưa hỗ trợ ở giai đoạn 1');
     }
     final difficulty = (q['difficulty'] as num?)?.toInt();
-    if (difficulty == null || difficulty < 1 || difficulty > 3) {
-      err('question $id: difficulty phải là 1, 2 hoặc 3');
+    if (difficulty == null || difficulty < 1 || difficulty > 5) {
+      err('question $id: difficulty phải từ 1 đến 5');
     }
     final prompt = q['prompt'] as String?;
     if (prompt == null || prompt.isEmpty) {
@@ -129,6 +129,20 @@ List<String> validateIslandJson(
         final answer = q['answer'];
         if (answer != 'Đúng' && answer != 'Sai') {
           err('question $id (true_false): answer phải là "Đúng" hoặc "Sai"');
+        }
+        break;
+      case QuestionType.trueFalse3:
+        final statements = q['statements'];
+        if (statements is! List ||
+            statements.length != 3 ||
+            statements.any((s) => s is! String || s.trim().isEmpty)) {
+          err('question $id (true_false_3): cần đúng 3 statements không rỗng');
+        }
+        final answer = q['answer'];
+        if (answer is! List ||
+            answer.length != 3 ||
+            answer.any((a) => a is! bool)) {
+          err('question $id (true_false_3): answer phải là 3 giá trị true/false');
         }
         break;
       case QuestionType.match:

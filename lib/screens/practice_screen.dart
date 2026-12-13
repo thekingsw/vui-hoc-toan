@@ -39,7 +39,10 @@ class PracticeScreen extends ConsumerStatefulWidget {
 class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   List<Question>? _questions;
   int _index = 0;
-  final Map<int, bool> _results = {};
+
+  /// Kết quả tính điểm: chỉ lần trả lời đầu tiên của mỗi câu
+  /// (luật 13/12/2026); thử lại sau khi sai không ghi đè, không xu.
+  final FirstAttemptResults _results = FirstAttemptResults();
   int _combo = 0;
   bool _settled = false;
   bool _loading = true;
@@ -134,7 +137,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     for (var i = 0; i < questions.length; i++) {
       // Câu bị bỏ qua bằng công tắc phụ huynh: không ghi log,
       // không tính sai, không đụng combo/nhiệm vụ.
-      if (!_results.containsKey(i)) continue;
+      if (!_results.contains(i)) continue;
       final ok = _results[i] ?? false;
       if (ok) {
         correct++;
@@ -268,21 +271,25 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                   ref.read(hapticServiceProvider).fire(HapticEvent.tap);
                 },
                 onAnswered: (correct, input) {
-                  setState(() => _results[_index] = correct);
+                  // Chỉ lần trả lời đầu tiên mới tính điểm/combo/xu;
+                  // đúng ở lần thử lại vẫn khen nhưng không thêm gì.
+                  final firstAttempt = _results.record(_index, correct);
+                  setState(() {});
                   final sound = ref.read(soundServiceProvider);
                   final haptic = ref.read(hapticServiceProvider);
                   if (correct) {
-                    _combo++;
+                    if (firstAttempt) _combo++;
                     sound.playCorrect(combo: _combo);
                     haptic.fire(HapticEvent.correct);
                     ref.read(mascotMoodProvider.notifier).state =
                         MascotMood.happy;
                     fireMascotReaction(
                         ref,
-                        (_combo == 3 || _combo == 5 || _combo == 7)
+                        (firstAttempt &&
+                                (_combo == 3 || _combo == 5 || _combo == 7))
                             ? MascotState.cheer
                             : MascotState.happyHop);
-                    _claimFirstCorrect(q);
+                    if (firstAttempt) _claimFirstCorrect(q);
                   } else {
                     _combo = 0;
                     sound.playWrong();

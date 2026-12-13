@@ -68,6 +68,9 @@ class _QuestionViewState extends State<QuestionView> {
   late final List<String?> _unitPicks;
   int? _unitFocus;
 
+  /// true_false_3: lựa chọn Đ (true) / S (false) cho từng ý, null = chưa chọn.
+  final List<bool?> _tf3Picks = [null, null, null];
+
   @override
   void initState() {
     super.initState();
@@ -142,7 +145,7 @@ class _QuestionViewState extends State<QuestionView> {
           _feedbackBox('Đúng rồi, giỏi quá! 🎉', Colors.green),
         if (!widget.hideFeedback && _state == AnswerState.wrongFinal) ...[
           _feedbackBox(
-            'Đáp án đúng là: ${q.answerText ?? ''}${q.unit != null ? ' ${q.unit}' : ''}. Đừng buồn, mình học từ câu này nhé!',
+            'Đáp án đúng là: ${q.answerDisplay}${q.unit != null ? ' ${q.unit}' : ''}. Đừng buồn, mình học từ câu này nhé!',
             Colors.orange,
           ),
           if (q.explanation != null) ...[
@@ -228,6 +231,8 @@ class _QuestionViewState extends State<QuestionView> {
             Expanded(child: _boolButton('Sai', Colors.deepOrange)),
           ],
         );
+      case QuestionType.trueFalse3:
+        return _buildTrueFalse3(q);
       case QuestionType.fillNumber:
         final locked = _state == AnswerState.correct ||
             _state == AnswerState.wrongFinal;
@@ -696,6 +701,123 @@ class _QuestionViewState extends State<QuestionView> {
         const SizedBox(height: 12),
         _submitButton(_controller.text.isEmpty ? null : _controller.text),
         _retryButton(() => _controller.clear()),
+      ],
+    );
+  }
+
+  /// Đ/S 3 ý: mỗi ý một hàng, bé chọn Đúng hoặc Sai cho từng ý,
+  /// chọn đủ cả 3 mới bấm Trả lời được. Đúng cả 3 mới được điểm.
+  /// Chốt xong mới hiện dấu đúng/sai từng ý (lần thử lại chỉ hiện
+  /// gợi ý như các dạng khác, không lộ ý nào sai).
+  Widget _buildTrueFalse3(Question q) {
+    final statements = q.statements ?? const <String>[];
+    final complete =
+        statements.length == 3 && _tf3Picks.every((p) => p != null);
+    final input = complete
+        ? _tf3Picks.map((p) => p! ? 'Đ' : 'S').join('|')
+        : null;
+    final settled = _state == AnswerState.correct ||
+        _state == AnswerState.wrongFinal;
+    final expected = q.answerBools;
+    Widget toggle(int i, bool value, String label, Color color) {
+      final selected = _tf3Picks[i] == value;
+      final isExpected = settled && expected != null && expected[i] == value;
+      return Expanded(
+        child: SizedBox(
+          height: 52,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: selected
+                  ? color.withOpacity(0.25)
+                  : Colors.white,
+              foregroundColor: Colors.black87,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: isExpected
+                      ? Colors.green
+                      : (selected ? color : Colors.grey.shade400),
+                  width: isExpected || selected ? 2.5 : 1,
+                ),
+              ),
+            ),
+            onPressed: _locked
+                ? null
+                : () {
+                    widget.onSelect?.call();
+                    setState(() => _tf3Picks[i] = value);
+                  },
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight:
+                    selected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < statements.length; i++) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: settled && expected != null
+                    ? (_tf3Picks[i] == expected[i]
+                        ? Colors.green
+                        : Colors.deepOrange)
+                    : Colors.grey.shade400,
+                width: settled ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: RichMathText(
+                        '${i + 1}. ${statements[i]}',
+                        fontSize: 18,
+                      ),
+                    ),
+                    if (settled && expected != null)
+                      Icon(
+                        _tf3Picks[i] == expected[i]
+                            ? Icons.check_circle
+                            : Icons.cancel,
+                        color: _tf3Picks[i] == expected[i]
+                            ? Colors.green
+                            : Colors.deepOrange,
+                        size: 26,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    toggle(i, true, 'Đúng', Colors.green),
+                    const SizedBox(width: 10),
+                    toggle(i, false, 'Sai', Colors.deepOrange),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        _submitButton(input),
+        // Thử lại: giữ nguyên lựa chọn để bé sửa ý mình nghĩ sai.
+        _retryButton(() {}),
       ],
     );
   }
