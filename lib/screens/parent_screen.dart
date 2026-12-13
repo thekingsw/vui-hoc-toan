@@ -5,6 +5,7 @@ import '../providers/app_providers.dart';
 import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
 import '../services/database_service.dart';
+import '../services/focus_lock_service.dart';
 import '../services/quest_logic.dart';
 import '../services/quest_service.dart';
 import '../services/profile_logic.dart';
@@ -295,6 +296,8 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
             const _ProfileManager(),
             const SizedBox(height: 16),
             _buildSettingsCard(soundOn),
+            const SizedBox(height: 16),
+            const _FocusGuardCard(),
             const SizedBox(height: 16),
             _buildTipReadCard(),
             const SizedBox(height: 16),
@@ -1536,6 +1539,88 @@ class _QuestOverviewState extends ConsumerState<_QuestOverview> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Thẻ «Khóa cứng khi làm bài»: trạng thái gác cổng Trợ năng +
+/// nút mở Cài đặt để phụ huynh bật một lần (13/12/2026). Đang làm
+/// bài mà bé switch sang app máy tính thì app tự kéo về; ngoài
+/// giờ làm bài không can thiệp gì.
+class _FocusGuardCard extends StatefulWidget {
+  const _FocusGuardCard();
+
+  @override
+  State<_FocusGuardCard> createState() => _FocusGuardCardState();
+}
+
+class _FocusGuardCardState extends State<_FocusGuardCard>
+    with WidgetsBindingObserver {
+  bool? _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Quay lại từ Cài đặt Trợ năng thì kiểm tra lại trạng thái.
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final enabled = await FocusLockService.isGuardEnabled();
+    if (mounted) setState(() => _enabled = enabled);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = _enabled;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _parentCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Khóa cứng khi làm bài', style: _titleStyle),
+          const SizedBox(height: 8),
+          Text(
+            enabled == null
+                ? 'Đang kiểm tra trạng thái…'
+                : enabled
+                    ? 'Đã bật ✅ Đang làm bài mà bé switch sang app '
+                        'khác (máy tính…) là app tự kéo về. Ngoài giờ '
+                        'làm bài máy dùng bình thường.'
+                    : 'Chưa bật. Bật một lần trong Cài đặt Trợ năng: '
+                        'tìm «Đảo toán học — khóa khi làm bài» rồi gạt '
+                        'bật. Nếu công tắc bị mờ (app cài ngoài '
+                        'CH Play), vào Cài đặt → Ứng dụng → Đảo toán '
+                        'học → dấu ⋮ → «Cho phép cài đặt bị hạn chế» '
+                        'trước, rồi quay lại bật.',
+            style: _bodyStyle,
+          ),
+          if (enabled == false) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 52,
+              child: ElevatedButton(
+                onPressed: FocusLockService.openAccessibilitySettings,
+                child: const Text('Mở Cài đặt Trợ năng',
+                    style: TextStyle(fontSize: 17)),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

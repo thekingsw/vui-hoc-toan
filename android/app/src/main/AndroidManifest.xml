@@ -48,6 +48,22 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <!-- Gác cổng khóa cứng khi làm bài (13/12/2026): phụ huynh
+             bật một lần trong Cài đặt Trợ năng; đang làm bài mà app
+             khác lên tiền cảnh thì kéo app Toán về. Chỉ nghe đổi
+             cửa sổ, không đọc nội dung màn hình. -->
+        <service
+            android:name=".FocusGuardService"
+            android:exported="true"
+            android:label="Đảo toán học — khóa khi làm bài"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

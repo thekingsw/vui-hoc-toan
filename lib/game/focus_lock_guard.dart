@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/focus_lock_service.dart';
 
 /// Bọc màn làm bài (Luyện tập / Thi thử / Thử thách): đang khóa thì
-/// giữ màn hình sáng + ghim màn hình Android, nút Back / nút quay
+/// giữ màn hình sáng + gác cổng Trợ năng kéo app về nếu bé switch
+/// sang app khác, nút Back / nút quay
 /// lại trong app không thoát được — bấm vào là hiện ô nhập PIN của
 /// phụ huynh. Làm hết bài (màn tự chuyển sang kết quả) hoặc
 /// [locked] tắt (vd boss chạy thoát, hiện nút Làm lại/Ôn bài) thì
@@ -59,7 +60,33 @@ class _FocusLockGuardState extends State<FocusLockGuard> {
 
   void _enter() {
     _entered = true;
-    FocusLockService.enter();
+    FocusLockService.enter().then((guardEnabled) {
+      // Gác cổng chưa bật: nhắc một lần để phụ huynh biết mà bật
+      // trong Góc phụ huynh, bài vẫn làm tiếp được (khóa mềm Back).
+      if (!guardEnabled && mounted && widget.locked) {
+        _warnGuardOff();
+      }
+    });
+  }
+
+  Future<void> _warnGuardOff() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Khóa cứng chưa bật 🦊'),
+        content: const Text(
+          'Phụ huynh vào Góc phụ huynh → «Khóa cứng khi làm bài» '
+          'để bật một lần, bé sẽ không switch sang app máy tính '
+          'được nữa.',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Làm bài tiếp'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _exit() {

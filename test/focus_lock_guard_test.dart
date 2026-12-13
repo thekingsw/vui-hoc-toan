@@ -6,12 +6,17 @@ import 'package:toan_lop_5/game/focus_lock_guard.dart';
 void main() {
   const channel = MethodChannel('vn.tinker.toan_lop_5/focus_lock');
   final calls = <String>[];
+  var guardEnabled = true;
 
   setUp(() {
     calls.clear();
+    guardEnabled = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
+      if (call.method == 'enter' || call.method == 'isGuardEnabled') {
+        return guardEnabled;
+      }
       return null;
     });
   });
@@ -77,6 +82,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Vào bài'), findsOneWidget);
     expect(calls, contains('exit'));
+  });
+
+  testWidgets('gác cổng chưa bật: vào bài hiện nhắc bật khóa cứng',
+      (tester) async {
+    guardEnabled = false;
+    await tester.pumpWidget(app(locked: true));
+    await tester.tap(find.text('Vào bài'));
+    await tester.pumpAndSettle();
+    expect(find.text('Khóa cứng chưa bật 🦊'), findsOneWidget);
+    await tester.tap(find.text('Làm bài tiếp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Câu hỏi'), findsOneWidget);
   });
 
   testWidgets('không khóa: không gọi enter, Back thoát bình thường',

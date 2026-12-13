@@ -1,10 +1,11 @@
 package vn.tinker.toan_lop_5
 
-import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
+import android.provider.Settings
 import android.view.WindowManager
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -43,20 +44,37 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
-        // Khóa tập trung khi làm bài (13/12/2026): giữ màn hình sáng
-        // + ghim màn hình (screen pinning) để bé không switch sang
-        // app máy tính. startLockTask khi chưa phải device owner sẽ
-        // hiện hộp thoại xác nhận của Android; bé/phụ huynh từ chối
-        // thì chỉ còn giữ sáng màn hình + khóa Back phía Dart.
+        // Khóa cứng khi làm bài (13/12/2026): giữ màn hình sáng +
+        // bật cờ gác cổng cho FocusGuardService (Trợ năng). Không
+        // dùng ghim màn hình nữa: bé bỏ ghim được và mỗi lượt phải
+        // bấm xác nhận. enter trả về dịch vụ gác cổng đã được phụ
+        // huynh bật trong Cài đặt hay chưa.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.tinker.toan_lop_5/focus_lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "enter" -> {
-                        enterFocusLock()
-                        result.success(null)
+                        window.addFlags(
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        )
+                        FocusGuardState.active = true
+                        result.success(isFocusGuardEnabled())
                     }
                     "exit" -> {
-                        exitFocusLock()
+                        window.clearFlags(
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        )
+                        FocusGuardState.active = false
+                        result.success(null)
+                    }
+                    "isGuardEnabled" -> result.success(isFocusGuardEnabled())
+                    "openAccessibilitySettings" -> {
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                            )
+                        } catch (_: Exception) {
+                            // Không mở được Cài đặt thì bỏ qua.
+                        }
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -64,27 +82,18 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun enterFocusLock() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        try {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
-                startLockTask()
+    private fun isFocusGuardEnabled(): Boolean {
+        return try {
+            val enabled = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val mine = ComponentName(this, FocusGuardService::class.java)
+            enabled.split(':').any { entry ->
+                ComponentName.unflattenFromString(entry) == mine
             }
         } catch (_: Exception) {
-            // Ghim lỗi (vd máy không hỗ trợ) thì bỏ qua, không crash.
-        }
-    }
-
-    private fun exitFocusLock() {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        try {
-            val am = getSystemService(ActivityManager::class.java)
-            if (am?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
-                stopLockTask()
-            }
-        } catch (_: Exception) {
-            // Gỡ ghim lỗi thì bỏ qua, không crash.
+            false
         }
     }
 
