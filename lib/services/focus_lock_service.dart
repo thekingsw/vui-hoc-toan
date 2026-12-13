@@ -75,6 +75,8 @@ class LockStatus {
     required this.lastForegroundPkg,
     required this.overlayShown,
     required this.overlayCount,
+    required this.overlayHideCount,
+    required this.lastOverlayHiddenAtMs,
     required this.pullBackCount,
   });
 
@@ -86,6 +88,9 @@ class LockStatus {
         lastForegroundPkg: (map['lastForegroundPkg'] as String?) ?? '',
         overlayShown: map['overlayShown'] == true,
         overlayCount: (map['overlayCount'] as num?)?.toInt() ?? 0,
+        overlayHideCount: (map['overlayHideCount'] as num?)?.toInt() ?? 0,
+        lastOverlayHiddenAtMs:
+            (map['lastOverlayHiddenAtMs'] as num?)?.toInt() ?? 0,
         pullBackCount: (map['pullBackCount'] as num?)?.toInt() ?? 0,
       );
 
@@ -111,6 +116,12 @@ class LockStatus {
 
   /// Tổng số lần đã hiện màn che.
   final int overlayCount;
+
+  /// Tổng số lần đã gỡ màn che.
+  final int overlayHideCount;
+
+  /// Thời điểm gỡ màn che gần nhất (epoch ms, 0 = chưa gỡ).
+  final int lastOverlayHiddenAtMs;
 
   /// Tổng số lần thử kéo app về tự động.
   final int pullBackCount;

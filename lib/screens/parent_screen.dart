@@ -1616,11 +1616,22 @@ class _FocusGuardCardState extends State<_FocusGuardCard>
   String _statusLines(LockStatus s) {
     final pkg =
         s.lastForegroundPkg.isEmpty ? '(chưa ghi nhận)' : s.lastForegroundPkg;
+    final hiddenAt = s.lastOverlayHiddenAtMs > 0
+        ? DateTime.fromMillisecondsSinceEpoch(s.lastOverlayHiddenAtMs)
+        : null;
+    final hiddenText = hiddenAt == null
+        ? ''
+        : '\nGỡ màn che gần nhất: '
+            '${hiddenAt.hour.toString().padLeft(2, '0')}:'
+            '${hiddenAt.minute.toString().padLeft(2, '0')}:'
+            '${hiddenAt.second.toString().padLeft(2, '0')}';
     return 'Gác cổng: ${s.serviceRunning ? 'đang chạy' : 'chưa chạy'}'
         '${s.active ? ' · đang khóa (trong bài)' : ''}\n'
         'App tiền cảnh cuối: $pkg\n'
         'Số lần hiện màn che: ${s.overlayCount} · '
+        'số lần gỡ: ${s.overlayHideCount} · '
         'số lần kéo về: ${s.pullBackCount}'
+        '$hiddenText'
         '${s.overlayShown ? '\nMàn che đang hiện 🦊' : ''}';
   }
 
@@ -1642,7 +1653,8 @@ class _FocusGuardCardState extends State<_FocusGuardCard>
                     ? 'Đã sẵn sàng ✅ Đang làm bài mà bé switch sang '
                         'app khác (máy tính…) là màn che hiện và app '
                         'tự kéo về. Ngoài giờ làm bài máy dùng bình '
-                        'thường.'
+                        'thường. Nếu màn che kẹt, phụ huynh nhấn giữ '
+                        'màn che 5 giây để gỡ tạm thời.'
                     : 'Cần cấp một lần 2 quyền dưới đây (không dùng '
                         'Trợ năng nên app ngân hàng không kêu). Cấp '
                         'xong quay lại đây bấm «Kiểm tra lại».',

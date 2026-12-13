@@ -1,6 +1,7 @@
 package vn.tinker.toan_lop_5
 
 import android.app.ActivityManager
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,10 +17,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -28,8 +31,8 @@ import android.widget.TextView
 import android.widget.Toast
 
 /// Trạng thái khóa cứng dùng chung giữa MainActivity (bật/tắt khi
-/// vào/ra màn làm bài, đọc chẩn đoán cho Góc phụ huynh) và
-/// FocusLockService (gác cổng).
+/// vào/ra màn làm bài, báo app mình tiền cảnh, đọc chẩn đoán cho
+/// Góc phụ huynh) và FocusLockService (gác cổng).
 object FocusLockState {
     @Volatile
     var active: Boolean = false
@@ -50,12 +53,70 @@ object FocusLockState {
     @Volatile
     var overlayCount: Int = 0
 
+    /// Tổng số lần đã gỡ màn che.
+    @Volatile
+    var overlayHideCount: Int = 0
+
+    /// Thời điểm gỡ màn che gần nhất (epoch ms, 0 = chưa gỡ lần nào).
+    @Volatile
+    var lastOverlayHiddenAtMs: Long = 0
+
     /// Tổng số lần thử kéo app về tự động.
     @Volatile
     var pullBackCount: Int = 0
+
+    /// MainActivity đang resumed: app Toán tiền cảnh thật, tin cậy
+    /// hơn UsageStats (vốn cập nhật chậm trên máy Samsung).
+    @Volatile
+    var ownAppForeground: Boolean = false
+
+    /// Thời điểm (elapsedRealtime) MainActivity resume gần nhất.
+    @Volatile
+    var ownForegroundAtMs: Long = 0
+
+    /// Thời điểm (elapsedRealtime) sự kiện gói lạ lên tiền cảnh
+    /// gần nhất; so với ownForegroundAtMs để phân biệt sự kiện cũ.
+    @Volatile
+    var latestForeignAtMs: Long = 0
+
+    /// Mốc hết ân hạn không hiện lại màn che (elapsedRealtime):
+    /// sau khi bấm nút quay lại / nhấn giữ thoát khẩn / app vừa
+    /// về tiền cảnh, chờ UsageStats cập nhật kịp.
+    @Volatile
+    var graceUntilMs: Long = 0
+
+    /// Service đăng ký để MainActivity yêu cầu gỡ màn che ngay
+    /// (onResume / exit) thay vì chờ vòng quét 500ms.
+    @Volatile
+    var hideOverlayRequest: (() -> Unit)? = null
 }
 
-/// Gác cổng khóa cứng khi bé đang làm bài (cơ chế mới anh chốt
+/// Đã có quyền truy cập dữ liệu sử dụng (Usage Access) chưa.
+internal fun hasUsageAccess(context: Context): Boolean {
+    return try {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE)
+            as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        }
+        mode == AppOpsManager.MODE_ALLOWED
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/// Gác cổng khóa cứng khi bé đang làm bài (cơ chế anh chốt
 /// 13/12/2026, bỏ Trợ năng vì app ngân hàng chặn máy có dịch vụ
 /// Trợ năng): foreground service quét app tiền cảnh mỗi 500ms bằng
 /// UsageStats; app lạ lên tiền cảnh (máy tính, màn hình chính, đa
@@ -63,15 +124,28 @@ object FocusLockState {
 /// — lớp chặn chính, app lạ không dùng được — đồng thời thử kéo
 /// app Toán về tự động (bị máy chặn cũng không sao, màn che đã che).
 /// Bé bấm nút trên màn che (thao tác người dùng) là mở lại app Toán.
-/// Hết bài/PIN đúng (active tắt) hoặc service dừng là màn che gỡ
-/// ngay, không kẹt màn hình của phụ huynh. Cần phụ huynh cấp 2
-/// quyền một lần: vẽ trên ứng dụng khác + truy cập dữ liệu sử dụng.
+///
+/// Độ tin cậy (anh test thật tối 13/12: màn che lúc hiện mãi không
+/// đóng được): quyết định hiện/gỡ nằm ở OverlayDecision (thuần,
+/// có unit test) — ân hạn sau khi bấm nút, cờ app-mình-tiền-cảnh
+/// từ MainActivity.onResume thắng dữ liệu UsageStats cũ, chỉ một
+/// màn che duy nhất, thiếu 1 trong 2 quyền thì không che. Thoát
+/// khẩn cho phụ huynh: nhấn giữ màn che 5 giây. Hết bài/PIN đúng
+/// (active tắt) hoặc service dừng là màn che gỡ ngay.
 class FocusLockService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var overlayView: View? = null
     private var lastPullBackAt: Long = 0
     private var lastToastAt: Long = 0
+
+    // Sự kiện tiền cảnh mới nhất đã thấy (theo dõi theo timestamp
+    // để không bị sự kiện cũ trong cửa sổ truy vấn đánh lừa).
+    private var lastEventPkg: String = ""
+    private var lastEventAtWallMs: Long = 0
+    // Gói tiền cảnh "có nghĩa" gần nhất (bỏ qua bàn phím): bàn phím
+    // hiện trên app lạ không được làm mất dấu app lạ phía sau.
+    private var lastMeaningfulPkg: String = ""
 
     private val poll = object : Runnable {
         override fun run() {
@@ -83,25 +157,40 @@ class FocusLockService : Service() {
                     stopSelf()
                     return
                 }
-                val foreground = detectForegroundPackage()
-                if (foreground != null) {
-                    FocusLockState.lastForegroundPkg = foreground
+                val foregroundPkg = detectForegroundPackage()
+                val classification = classify(foregroundPkg)
+                if (classification == OverlayDecision.Foreground.FOREIGN &&
+                    lastEventAtWallMs > 0
+                ) {
+                    val eventElapsed = SystemClock.elapsedRealtime() -
+                        (System.currentTimeMillis() - lastEventAtWallMs)
+                    if (eventElapsed > FocusLockState.latestForeignAtMs) {
+                        FocusLockState.latestForeignAtMs = eventElapsed
+                    }
                 }
-                when {
-                    foreground == null -> {
-                        // Chưa nhận diện được (thiếu quyền Usage
-                        // Access?): giữ nguyên trạng thái màn che.
-                    }
-                    foreground == packageName ||
-                        isHardAllowedPackage(foreground) -> hideOverlay()
-                    isSoftAllowedPackage(foreground) -> {
-                        // Bàn phím/panel âm lượng: không tự nó là vi
-                        // phạm; app phía sau đã được xét ở vòng quét
-                        // trước/sau qua sự kiện tiền cảnh của nó.
-                    }
-                    else -> {
+                val action = OverlayDecision.decide(
+                    OverlayDecision.Input(
+                        active = true,
+                        overlayPermission = Settings.canDrawOverlays(
+                            this@FocusLockService
+                        ),
+                        usageAccess = hasUsageAccess(this@FocusLockService),
+                        foreground = classification,
+                        ownAppForeground = FocusLockState.ownAppForeground,
+                        ownForegroundAtMs = FocusLockState.ownForegroundAtMs,
+                        latestForeignAtMs = FocusLockState.latestForeignAtMs,
+                        nowMs = SystemClock.elapsedRealtime(),
+                        graceUntilMs = FocusLockState.graceUntilMs
+                    )
+                )
+                when (action) {
+                    OverlayDecision.Action.SHOW -> {
                         showOverlay()
-                        pullBack(foreground)
+                        pullBack(foregroundPkg ?: "")
+                    }
+                    OverlayDecision.Action.HIDE -> hideOverlay()
+                    OverlayDecision.Action.KEEP -> {
+                        // Bàn phím/chưa nhận diện: giữ nguyên.
                     }
                 }
             } catch (e: Exception) {
@@ -114,6 +203,7 @@ class FocusLockService : Service() {
     override fun onCreate() {
         super.onCreate()
         FocusLockState.serviceRunning = true
+        FocusLockState.hideOverlayRequest = { handler.post { hideOverlay() } }
         startForegroundWithNotification()
         handler.removeCallbacks(poll)
         handler.post(poll)
@@ -129,6 +219,7 @@ class FocusLockService : Service() {
     override fun onDestroy() {
         hideOverlay()
         handler.removeCallbacks(poll)
+        FocusLockState.hideOverlayRequest = null
         FocusLockState.serviceRunning = false
         Log.d(TAG, "service destroyed")
         super.onDestroy()
@@ -175,45 +266,68 @@ class FocusLockService : Service() {
         }
     }
 
-    /// App tiền cảnh hiện tại qua UsageStats: sự kiện
-    /// MOVE_TO_FOREGROUND gần nhất trong cửa sổ ngắn; không có sự
-    /// kiện mới thì giữ gói đã biết, dự phòng queryUsageStats.
-    /// Thiếu quyền Usage Access thì trả null (không đoán bừa).
+    /// Gói tiền cảnh hiện tại qua sự kiện MOVE_TO_FOREGROUND mới
+    /// nhất. Cửa sổ truy vấn hẹp (15 giây; lần đầu 60 giây để bắt
+    /// sự kiện trước khi service chạy), chỉ nhận sự kiện mới hơn
+    /// sự kiện đã thấy. Không có sự kiện mới thì giữ gói đã theo
+    /// dõi — OverlayDecision + cờ app-mình-tiền-cảnh + ân hạn sẽ
+    /// xử lý phần dữ liệu cũ, không đoán bừa bằng queryUsageStats.
+    /// Thiếu quyền Usage Access thì trả null.
     private fun detectForegroundPackage(): String? {
+        if (!hasUsageAccess(this)) return null
         val usm = getSystemService(Context.USAGE_STATS_SERVICE)
             as? UsageStatsManager ?: return null
-        val now = System.currentTimeMillis()
+        val nowWall = System.currentTimeMillis()
+        val windowMs =
+            if (lastEventAtWallMs == 0L) FIRST_EVENT_WINDOW_MS
+            else EVENT_WINDOW_MS
         try {
-            val events = usm.queryEvents(now - EVENT_WINDOW_MS, now)
+            val events = usm.queryEvents(nowWall - windowMs, nowWall)
             val event = UsageEvents.Event()
             var latestPkg: String? = null
-            var latestTime = 0L
+            var latestTime = lastEventAtWallMs
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
                 if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND &&
-                    event.timeStamp >= latestTime
+                    event.timeStamp > latestTime
                 ) {
                     latestTime = event.timeStamp
                     latestPkg = event.packageName
                 }
             }
-            if (latestPkg != null) return latestPkg
+            if (latestPkg != null) {
+                lastEventPkg = latestPkg
+                lastEventAtWallMs = latestTime
+                Log.d(TAG, "foreground event pkg=$latestPkg")
+            }
         } catch (e: Exception) {
             Log.w(TAG, "queryEvents failed", e)
         }
-        if (FocusLockState.lastForegroundPkg.isNotEmpty()) {
-            return FocusLockState.lastForegroundPkg
+        if (lastEventPkg.isEmpty()) return null
+        if (!isSoftAllowedPackage(lastEventPkg)) {
+            lastMeaningfulPkg = lastEventPkg
         }
-        return try {
-            val stats = usm.queryUsageStats(
-                UsageStatsManager.INTERVAL_DAILY,
-                now - EVENT_WINDOW_MS,
-                now
-            )
-            stats?.maxByOrNull { it.lastTimeUsed }?.packageName
-        } catch (e: Exception) {
-            Log.w(TAG, "queryUsageStats failed", e)
-            null
+        val effective =
+            if (isSoftAllowedPackage(lastEventPkg) &&
+                lastMeaningfulPkg.isNotEmpty()
+            ) {
+                lastMeaningfulPkg
+            } else {
+                lastEventPkg
+            }
+        FocusLockState.lastForegroundPkg = effective
+        return effective
+    }
+
+    private fun classify(pkg: String?): OverlayDecision.Foreground {
+        return when {
+            pkg == null -> OverlayDecision.Foreground.UNKNOWN
+            pkg == packageName -> OverlayDecision.Foreground.OWN
+            isHardAllowedPackage(pkg) ->
+                OverlayDecision.Foreground.HARD_ALLOWED
+            isSoftAllowedPackage(pkg) ->
+                OverlayDecision.Foreground.SOFT_ALLOWED
+            else -> OverlayDecision.Foreground.FOREIGN
         }
     }
 
@@ -262,9 +376,11 @@ class FocusLockService : Service() {
 
     /// Màn che toàn màn hình TYPE_APPLICATION_OVERLAY: che kín app
     /// lạ, bé bấm nút (thao tác người dùng nên mở app được) để quay
-    /// lại bài. Cần quyền "vẽ trên ứng dụng khác" do phụ huynh cấp.
+    /// lại bài. Chỉ một màn che duy nhất tại một thời điểm. Cần
+    /// quyền "vẽ trên ứng dụng khác" do phụ huynh cấp (vòng quét
+    /// đã kiểm tra đủ 2 quyền trước khi quyết định SHOW).
     private fun showOverlay() {
-        if (overlayView != null) return
+        if (overlayView != null || FocusLockState.overlayShown) return
         if (!Settings.canDrawOverlays(this)) {
             Log.w(TAG, "showOverlay: chua co quyen ve tren ung dung khac")
             return
@@ -278,6 +394,35 @@ class FocusLockService : Service() {
                 setBackgroundColor(Color.rgb(244, 251, 247))
                 setPadding(dp(32), dp(32), dp(32), dp(32))
                 isClickable = true // nuốt chạm, không lọt xuống app dưới
+            }
+            // Thoát khẩn cho phụ huynh: nhấn giữ màn che 5 giây ->
+            // gỡ màn che + ân hạn 10 giây. Không ghi chữ trên màn
+            // che (bé khó tự khám phá); hướng dẫn nằm ở Góc phụ huynh.
+            val emergencyExit = Runnable {
+                Log.d(TAG, "overlay emergency long-press exit")
+                FocusLockState.graceUntilMs =
+                    SystemClock.elapsedRealtime() + EMERGENCY_GRACE_MS
+                hideOverlay()
+                try {
+                    Toast.makeText(
+                        this,
+                        "Đã gỡ màn che tạm thời (phụ huynh)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (_: Exception) {
+                    // Toast lỗi thì bỏ qua.
+                }
+            }
+            root.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN ->
+                        handler.postDelayed(
+                            emergencyExit, EMERGENCY_HOLD_MS
+                        )
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        handler.removeCallbacks(emergencyExit)
+                }
+                false
             }
             root.addView(TextView(this).apply {
                 text = "🦊"
@@ -304,6 +449,11 @@ class FocusLockService : Service() {
                 minHeight = dp(60)
                 setOnClickListener {
                     Log.d(TAG, "overlay button tapped")
+                    // Ân hạn: chờ app về tiền cảnh + UsageStats cập
+                    // nhật, vòng quét không hiện lại màn che ngay
+                    // vì còn thấy gói lạ cũ (lỗi anh gặp 13/12).
+                    FocusLockState.graceUntilMs =
+                        SystemClock.elapsedRealtime() + BUTTON_GRACE_MS
                     hideOverlay()
                     lastPullBackAt = 0
                     pullBack(FocusLockState.lastForegroundPkg)
@@ -319,8 +469,13 @@ class FocusLockService : Service() {
             )
             params.gravity = Gravity.TOP or Gravity.START
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            wm.addView(root, params)
             overlayView = root
+            try {
+                wm.addView(root, params)
+            } catch (e: Exception) {
+                overlayView = null
+                throw e
+            }
             FocusLockState.overlayShown = true
             FocusLockState.overlayCount++
             Log.d(TAG, "overlay shown count=${FocusLockState.overlayCount}")
@@ -332,13 +487,19 @@ class FocusLockService : Service() {
     }
 
     private fun hideOverlay() {
-        val view = overlayView ?: return
+        val view = overlayView ?: run {
+            FocusLockState.overlayShown = false
+            return
+        }
         overlayView = null
         FocusLockState.overlayShown = false
+        FocusLockState.overlayHideCount++
+        FocusLockState.lastOverlayHiddenAtMs = System.currentTimeMillis()
         try {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             wm.removeView(view)
-            Log.d(TAG, "overlay hidden")
+            Log.d(TAG, "overlay hidden " +
+                "count=${FocusLockState.overlayHideCount}")
         } catch (_: Exception) {
             // View đã bị hệ thống gỡ: bỏ qua.
         }
@@ -368,7 +529,11 @@ class FocusLockService : Service() {
         private const val POLL_MS = 500L
         private const val PULL_THROTTLE_MS = 1000L
         private const val TOAST_THROTTLE_MS = 3000L
-        private const val EVENT_WINDOW_MS = 60_000L
+        private const val EVENT_WINDOW_MS = 15_000L
+        private const val FIRST_EVENT_WINDOW_MS = 60_000L
+        private const val BUTTON_GRACE_MS = 2_500L
+        private const val EMERGENCY_HOLD_MS = 5_000L
+        private const val EMERGENCY_GRACE_MS = 10_000L
         private const val NOTIFICATION_ID = 20261213
     }
 }

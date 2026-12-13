@@ -1,13 +1,12 @@
 package vn.tinker.toan_lop_5
 
-import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.content.Intent
-import android.os.Process
 import android.provider.Settings
 import android.view.WindowManager
 import android.os.VibrationEffect
@@ -82,6 +81,7 @@ class MainActivity : FlutterActivity() {
                             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                         )
                         FocusLockState.active = false
+                        FocusLockState.hideOverlayRequest?.invoke()
                         try {
                             stopService(
                                 Intent(this, FocusLockService::class.java))
@@ -104,6 +104,10 @@ class MainActivity : FlutterActivity() {
                                 FocusLockState.lastForegroundPkg,
                             "overlayShown" to FocusLockState.overlayShown,
                             "overlayCount" to FocusLockState.overlayCount,
+                            "overlayHideCount" to
+                                FocusLockState.overlayHideCount,
+                            "lastOverlayHiddenAtMs" to
+                                FocusLockState.lastOverlayHiddenAtMs,
                             "pullBackCount" to FocusLockState.pullBackCount
                         )
                     )
@@ -135,32 +139,29 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    // App Toán tiền cảnh thật: báo cho gác cổng gỡ màn che ngay và
+    // ân hạn ngắn, không để UsageStats cũ (còn báo gói lạ) làm màn
+    // che hiện lại đè lên chính app Toán (lỗi anh gặp tối 13/12).
+    override fun onResume() {
+        super.onResume()
+        FocusLockState.ownAppForeground = true
+        FocusLockState.ownForegroundAtMs = SystemClock.elapsedRealtime()
+        val grace = SystemClock.elapsedRealtime() + 1_500L
+        if (grace > FocusLockState.graceUntilMs) {
+            FocusLockState.graceUntilMs = grace
+        }
+        FocusLockState.hideOverlayRequest?.invoke()
+    }
+
+    override fun onPause() {
+        FocusLockState.ownAppForeground = false
+        super.onPause()
+    }
+
     private fun isLockReady(): Boolean =
         Settings.canDrawOverlays(this) && hasUsageAccess()
 
-    private fun hasUsageAccess(): Boolean {
-        return try {
-            val appOps = getSystemService(Context.APP_OPS_SERVICE)
-                as? AppOpsManager ?: return false
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    packageName
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    packageName
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun hasUsageAccess(): Boolean = hasUsageAccess(this)
 
     private var lastEventIcon: Boolean? = null
 
