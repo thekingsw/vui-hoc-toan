@@ -1,9 +1,11 @@
 package vn.tinker.toan_lop_5
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -41,6 +43,49 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        // Khóa tập trung khi làm bài (13/12/2026): giữ màn hình sáng
+        // + ghim màn hình (screen pinning) để bé không switch sang
+        // app máy tính. startLockTask khi chưa phải device owner sẽ
+        // hiện hộp thoại xác nhận của Android; bé/phụ huynh từ chối
+        // thì chỉ còn giữ sáng màn hình + khóa Back phía Dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.tinker.toan_lop_5/focus_lock")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "enter" -> {
+                        enterFocusLock()
+                        result.success(null)
+                    }
+                    "exit" -> {
+                        exitFocusLock()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun enterFocusLock() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        try {
+            val am = getSystemService(ActivityManager::class.java)
+            if (am?.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
+                startLockTask()
+            }
+        } catch (_: Exception) {
+            // Ghim lỗi (vd máy không hỗ trợ) thì bỏ qua, không crash.
+        }
+    }
+
+    private fun exitFocusLock() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        try {
+            val am = getSystemService(ActivityManager::class.java)
+            if (am?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
+                stopLockTask()
+            }
+        } catch (_: Exception) {
+            // Gỡ ghim lỗi thì bỏ qua, không crash.
+        }
     }
 
     private var lastEventIcon: Boolean? = null

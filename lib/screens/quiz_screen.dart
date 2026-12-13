@@ -6,6 +6,7 @@ import '../data/island_catalog.dart';
 import '../game/boss/boss_arena.dart';
 import '../game/boss/boss_escape_actions.dart';
 import '../game/boss/boss_logic.dart';
+import '../game/focus_lock_guard.dart';
 import '../game/question_play_area.dart';
 import '../game/scene/scene_config.dart';
 import '../game/shop/rewards.dart';
@@ -63,8 +64,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   Future<int> _claimComboChest(String sessionId) async {
     final db = ref.read(databaseProvider);
     final date = todayString(DateTime.now());
-    final claimedToday =
-        await db.countRewards(comboChestDayPrefix(date));
+    final claimedToday = await db.countRewards(comboChestDayPrefix(date));
     if (!canClaimComboChest(claimedToday)) {
       ref.read(soundServiceProvider).playChest();
       return 0;
@@ -269,158 +269,162 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     }
     final q = questions[_index];
     final isLast = _index == questions.length - 1;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Thử thách ${_index + 1}/${questions.length}'),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: Center(
-              child: Icon(Icons.hourglass_bottom, size: 22),
-            ),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // F5: sân boss thanh máu ở đầu màn Thử thách.
-            BossArena(
-              key: ValueKey('boss-run-$_runId'),
-              hits: _hits,
-              total: questions.length,
-              bossId: _scene?.bossSprite ?? 'crab',
-              bossName: _scene?.bossName ?? 'Cua Càng Vàng',
-              hue: _scene?.bossHue ?? 0,
-              reduceEffects: ref.watch(reduceEffectsProvider),
-              combo: _combo,
-              lastCorrect: _lastCorrect,
-              answerSeq: _answerSeq,
-              finished: _bossFinished,
-              mini: MediaQuery.of(context).viewInsets.bottom > 0,
-            ),
-            const SizedBox(height: 12),
-            // F5.4: boss chạy thoát → hai nút «Làm lại»/«Ôn bài»
-            // thay chỗ khu câu hỏi.
-            if (_showEscapeActions)
-              BossEscapeActions(
-                onRetry: _retry,
-                // «Ôn bài»: quay về màn đảo (QuizScreen được push từ
-                // IslandScreen nên pop là về đúng màn đảo).
-                onReview: () => Navigator.of(context).pop(),
-              )
-            else ...[
-              QuestionPlayArea(
-                // Key theo lượt làm lại để sessionId rương combo
-                // (và trạng thái lượt) được tạo mới mỗi lượt.
-                key: ValueKey('qpa-run-$_runId'),
-                question: q,
-                totalQuestions: questions.length,
-                allowRetry: false,
-                isFinalQuestion: isFinalQuestion(_index, questions.length),
-                allowSkip: ref.watch(allowSkipProvider),
-                onSkip: () {
-                  // Bỏ qua câu (công tắc phụ huynh): không ghi kết quả,
-                  // sang câu tiếp hoặc kết thúc lượt như thường.
-                  if (isLast) {
-                    _finish();
-                  } else {
-                    setState(() {
-                      _index++;
-                      _settled = false;
-                    });
-                  }
-                },
-                reduceEffects: ref.watch(reduceEffectsProvider),
-                coins: ref.watch(coinsProvider).maybeWhen(
-                      data: (c) => c,
-                      orElse: () => 0,
-                    ),
-                coinFlyKey: _coinFlyKey,
-                onCombo: (combo) {
-                  ref.read(soundServiceProvider).playCombo();
-                  if (combo == 3 || combo == 5 || combo == 7) {
-                    ref.read(hapticServiceProvider).fire(HapticEvent.combo);
-                  }
-                },
-                onComboMilestone: (combo) {
-                  if (combo == 8) {
-                    fireMascotReaction(ref, MascotState.cheer);
-                    ref.read(hapticServiceProvider).fire(HapticEvent.combo);
-                  }
-                },
-                onComboChestTap: _claimComboChest,
-                onTapAnswer: () {
-                  ref.read(soundServiceProvider).playTap();
-                  ref.read(hapticServiceProvider).fire(HapticEvent.tap);
-                },
-                onAnswered: (correct, input) {
-                  setState(() {
-                    _results[_index] = correct;
-                    _lastCorrect = correct;
-                    _answerSeq++;
-                    if (correct) _hits++;
-                  });
-                  final sound = ref.read(soundServiceProvider);
-                  final haptic = ref.read(hapticServiceProvider);
-                  if (correct) {
-                    _combo++;
-                    sound.playCorrect(combo: _combo);
-                    // F5: âm trúng đòn cùng lúc tiếng đúng; rung light
-                    // qua HapticEvent.correct như cũ.
-                    sound.playBossHit();
-                    haptic.fire(HapticEvent.correct);
-                    // F5: vừa đạt một mốc sao → âm star + rung light.
-                    if (starsReached(_hits, questions.length) >
-                        starsReached(_hits - 1, questions.length)) {
-                      sound.playStar();
-                      haptic.fire(HapticEvent.star);
-                    }
-                    ref.read(mascotMoodProvider.notifier).state =
-                        MascotMood.happy;
-                    fireMascotReaction(
-                        ref,
-                        (_combo == 3 || _combo == 5 || _combo == 7)
-                            ? MascotState.cheer
-                            : MascotState.happyHop);
-                    _claimFirstCorrect(q);
-                  } else {
-                    _combo = 0;
-                    sound.playWrong();
-                    haptic.fire(HapticEvent.wrong);
-                    ref.read(mascotMoodProvider.notifier).state =
-                        MascotMood.think;
-                    fireMascotReaction(ref, MascotState.thinkHold);
-                  }
-                },
-                onSettled: () => setState(() => _settled = true),
+    return FocusLockGuard(
+      locked: !_showEscapeActions,
+      verifyPin: (pin) => ref.read(databaseProvider).verifyPin(pin),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('Thử thách ${_index + 1}/${questions.length}'),
+          actions: const [
+            Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Center(
+                child: Icon(Icons.hourglass_bottom, size: 22),
               ),
-              const SizedBox(height: 20),
-              SizedBox(
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: (_settled && !_finishing)
-                      ? () {
-                          if (isLast) {
-                            _finish();
-                          } else {
-                            setState(() {
-                              _index++;
-                              _settled = false;
-                            });
+            ),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // F5: sân boss thanh máu ở đầu màn Thử thách.
+              BossArena(
+                key: ValueKey('boss-run-$_runId'),
+                hits: _hits,
+                total: questions.length,
+                bossId: _scene?.bossSprite ?? 'crab',
+                bossName: _scene?.bossName ?? 'Cua Càng Vàng',
+                hue: _scene?.bossHue ?? 0,
+                reduceEffects: ref.watch(reduceEffectsProvider),
+                combo: _combo,
+                lastCorrect: _lastCorrect,
+                answerSeq: _answerSeq,
+                finished: _bossFinished,
+                mini: MediaQuery.of(context).viewInsets.bottom > 0,
+              ),
+              const SizedBox(height: 12),
+              // F5.4: boss chạy thoát → hai nút «Làm lại»/«Ôn bài»
+              // thay chỗ khu câu hỏi.
+              if (_showEscapeActions)
+                BossEscapeActions(
+                  onRetry: _retry,
+                  // «Ôn bài»: quay về màn đảo (QuizScreen được push từ
+                  // IslandScreen nên pop là về đúng màn đảo).
+                  onReview: () => Navigator.of(context).pop(),
+                )
+              else ...[
+                QuestionPlayArea(
+                  // Key theo lượt làm lại để sessionId rương combo
+                  // (và trạng thái lượt) được tạo mới mỗi lượt.
+                  key: ValueKey('qpa-run-$_runId'),
+                  question: q,
+                  totalQuestions: questions.length,
+                  allowRetry: false,
+                  isFinalQuestion: isFinalQuestion(_index, questions.length),
+                  allowSkip: ref.watch(allowSkipProvider),
+                  onSkip: () {
+                    // Bỏ qua câu (công tắc phụ huynh): không ghi kết quả,
+                    // sang câu tiếp hoặc kết thúc lượt như thường.
+                    if (isLast) {
+                      _finish();
+                    } else {
+                      setState(() {
+                        _index++;
+                        _settled = false;
+                      });
+                    }
+                  },
+                  reduceEffects: ref.watch(reduceEffectsProvider),
+                  coins: ref.watch(coinsProvider).maybeWhen(
+                        data: (c) => c,
+                        orElse: () => 0,
+                      ),
+                  coinFlyKey: _coinFlyKey,
+                  onCombo: (combo) {
+                    ref.read(soundServiceProvider).playCombo();
+                    if (combo == 3 || combo == 5 || combo == 7) {
+                      ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+                    }
+                  },
+                  onComboMilestone: (combo) {
+                    if (combo == 8) {
+                      fireMascotReaction(ref, MascotState.cheer);
+                      ref.read(hapticServiceProvider).fire(HapticEvent.combo);
+                    }
+                  },
+                  onComboChestTap: _claimComboChest,
+                  onTapAnswer: () {
+                    ref.read(soundServiceProvider).playTap();
+                    ref.read(hapticServiceProvider).fire(HapticEvent.tap);
+                  },
+                  onAnswered: (correct, input) {
+                    setState(() {
+                      _results[_index] = correct;
+                      _lastCorrect = correct;
+                      _answerSeq++;
+                      if (correct) _hits++;
+                    });
+                    final sound = ref.read(soundServiceProvider);
+                    final haptic = ref.read(hapticServiceProvider);
+                    if (correct) {
+                      _combo++;
+                      sound.playCorrect(combo: _combo);
+                      // F5: âm trúng đòn cùng lúc tiếng đúng; rung light
+                      // qua HapticEvent.correct như cũ.
+                      sound.playBossHit();
+                      haptic.fire(HapticEvent.correct);
+                      // F5: vừa đạt một mốc sao → âm star + rung light.
+                      if (starsReached(_hits, questions.length) >
+                          starsReached(_hits - 1, questions.length)) {
+                        sound.playStar();
+                        haptic.fire(HapticEvent.star);
+                      }
+                      ref.read(mascotMoodProvider.notifier).state =
+                          MascotMood.happy;
+                      fireMascotReaction(
+                          ref,
+                          (_combo == 3 || _combo == 5 || _combo == 7)
+                              ? MascotState.cheer
+                              : MascotState.happyHop);
+                      _claimFirstCorrect(q);
+                    } else {
+                      _combo = 0;
+                      sound.playWrong();
+                      haptic.fire(HapticEvent.wrong);
+                      ref.read(mascotMoodProvider.notifier).state =
+                          MascotMood.think;
+                      fireMascotReaction(ref, MascotState.thinkHold);
+                    }
+                  },
+                  onSettled: () => setState(() => _settled = true),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: (_settled && !_finishing)
+                        ? () {
+                            if (isLast) {
+                              _finish();
+                            } else {
+                              setState(() {
+                                _index++;
+                                _settled = false;
+                              });
+                            }
                           }
-                        }
-                      : null,
-                  child: Text(
-                    isLast ? 'Xem kết quả' : 'Câu tiếp theo',
-                    style: const TextStyle(fontSize: 19),
+                        : null,
+                    child: Text(
+                      isLast ? 'Xem kết quả' : 'Câu tiếp theo',
+                      style: const TextStyle(fontSize: 19),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
