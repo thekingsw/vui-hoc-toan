@@ -13,10 +13,12 @@ import '../game/shop/rewards.dart';
 import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
+import '../services/event_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/practice_flow_logic.dart';
 import '../services/quest_logic.dart';
 import '../services/scoring.dart';
+import '../services/stats_event_logic.dart';
 import 'result_screen.dart';
 
 /// Thử thách cấp đảo (boss/Quiz):
@@ -43,6 +45,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   Timer? _timer;
   int _coinsEarned = 0;
   int _coinFlyKey = 0;
+
+  /// Theo dõi từng câu cho log thống kê; làm lại lượt thì tạo mới.
+  RoundTracker _tracker = RoundTracker(allowRetry: false);
 
   // F5: trạng thái boss thanh máu.
   IslandSceneConfig? _scene;
@@ -105,6 +110,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       if (mounted) ref.read(soundServiceProvider).pauseAmbience();
     });
     _questions = selectQuizQuestions(widget.island.bossQuestions);
+    _tracker.questionShown(0);
     // F5: nạp cấu hình boss của đảo (sprite/tên/màu).
     loadSceneConfig(widget.island.islandId).then((config) {
       if (mounted && config != null) setState(() => _scene = config);
@@ -200,6 +206,19 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       }
     }
     await checkBadges(ref);
+    // Log thống kê lượt boss (kể cả khi boss chạy thoát — lượt đã
+    // chơi thật) rồi mới rẽ nhánh kết quả.
+    await logRoundAndSync(
+      db,
+      tracker: _tracker,
+      questions: questions,
+      roundKind: 'boss',
+      islandIdFor: (_) => widget.island.islandId,
+      roundLessonId: questions.isEmpty ? '' : questions.first.lessonId,
+      roundIslandId: widget.island.islandId,
+      coins: _coinsEarned,
+      correctFirstCount: correct,
+    );
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =
         stars >= 2 ? MascotMood.excited : MascotMood.happy;
@@ -251,6 +270,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       _coinsEarned = 0;
       _coinFlyKey = 0;
       _elapsedSeconds = 0;
+      _tracker = RoundTracker(allowRetry: false)..questionShown(0);
     });
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -334,6 +354,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         _index++;
                         _settled = false;
                       });
+                      _tracker.questionShown(_index);
                     }
                   },
                   reduceEffects: ref.watch(reduceEffectsProvider),
@@ -360,6 +381,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     ref.read(hapticServiceProvider).fire(HapticEvent.tap);
                   },
                   onAnswered: (correct, input) {
+                    _tracker.answered(_index, correct);
                     setState(() {
                       _results[_index] = correct;
                       _lastCorrect = correct;
@@ -413,6 +435,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                 _index++;
                                 _settled = false;
                               });
+                              _tracker.questionShown(_index);
                             }
                           }
                         : null,

@@ -6,10 +6,12 @@ import '../game/question_play_area.dart';
 import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
+import '../services/event_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/practice_flow_logic.dart';
 import '../services/quest_logic.dart';
 import '../services/review_logic.dart';
+import '../services/stats_event_logic.dart';
 import '../services/variant_generator.dart';
 import 'result_screen.dart';
 
@@ -30,6 +32,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   int _combo = 0;
   bool _settled = false;
   bool _loading = true;
+
+  /// Theo dõi từng câu cho log thống kê + map bài → đảo của câu.
+  final RoundTracker _tracker = RoundTracker(allowRetry: false);
+  final Map<String, String> _islandOfLesson = {};
 
   @override
   void initState() {
@@ -79,6 +85,11 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       for (final island in islands.values)
         for (final q in island.questions) q.id: q,
     };
+    for (final island in islands.values) {
+      for (final lesson in island.lessons) {
+        _islandOfLesson[lesson.lessonId] = island.islandId;
+      }
+    }
     setState(() {
       _questions = [
         for (final e in due)
@@ -87,6 +98,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       ];
       _loading = false;
     });
+    _tracker.questionShown(0);
   }
 
   /// Ưu tiên câu biến thể (đổi số, tính lại đáp án) để bé luyện đúng dạng
@@ -127,6 +139,19 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       );
     }
     await checkBadges(ref);
+    // Log thống kê lượt ôn lại (xu rương combo không gắn vào lượt
+    // này nên coins = 0).
+    await logRoundAndSync(
+      db,
+      tracker: _tracker,
+      questions: questions,
+      roundKind: 'review',
+      islandIdFor: (q) => _islandOfLesson[q.lessonId] ?? '',
+      roundLessonId: '',
+      roundIslandId: '',
+      coins: 0,
+      correctFirstCount: correct,
+    );
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =
         correct >= questions.length * 0.6
@@ -197,6 +222,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                     _index++;
                     _settled = false;
                   });
+                  _tracker.questionShown(_index);
                 }
               },
               reduceEffects: ref.watch(reduceEffectsProvider),
@@ -218,6 +244,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                 ref.read(hapticServiceProvider).fire(HapticEvent.tap);
               },
               onAnswered: (correct, input) {
+                _tracker.answered(_index, correct);
                 setState(() => _results[_index] = correct);
                 final sound = ref.read(soundServiceProvider);
                 final haptic = ref.read(hapticServiceProvider);
@@ -256,6 +283,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                             _index++;
                             _settled = false;
                           });
+                          _tracker.questionShown(_index);
                         }
                       }
                     : null,

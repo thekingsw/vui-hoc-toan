@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/app_providers.dart';
 import '../services/asset_pack_service.dart';
 import '../services/data_update_service.dart';
+import '../services/event_sync_service.dart';
+import '../services/stats_event_logic.dart';
 import '../services/profile_logic.dart';
 import '../widgets/asset_download_view.dart';
 import '../widgets/mascot.dart';
@@ -50,6 +52,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       if (activeId != null) {
         db.activeProfileId = activeId;
         ref.read(activeProfileIdProvider.notifier).state = activeId;
+        // Log thống kê: mở app (theo hồ sơ đang dùng) + đẩy hàng
+        // đợi sự kiện tồn từ các lượt trước.
+        for (final p in profiles) {
+          if (p.id == activeId) {
+            logEventsAndSync(db, [
+              buildAppOpenEvent(
+                profile: EventProfile(id: p.id, name: p.name, grade: p.grade),
+              ),
+            ]);
+          }
+        }
       }
       final soundOn = await db.isSoundOn();
       ref.read(soundOnProvider.notifier).state = soundOn;

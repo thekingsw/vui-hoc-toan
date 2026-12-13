@@ -17,6 +17,8 @@ import '../services/asset_pack_service.dart';
 import '../services/avatar_logic.dart';
 import '../services/badge_service.dart';
 import '../services/data_update_service.dart';
+import '../services/event_sync_service.dart';
+import '../services/stats_event_logic.dart';
 import '../services/database_service.dart';
 import '../services/haptic_service.dart';
 import '../services/profile_logic.dart';
@@ -72,6 +74,15 @@ Future<void> switchProfile(WidgetRef ref, int id) async {
       await ref.read(questServiceProvider).ensureToday();
   ref.read(progressRefreshProvider.notifier).state++;
   final profile = await db.profileById(id);
+  // Log thống kê: bé vừa chọn hồ sơ + đẩy hàng đợi sự kiện tồn.
+  if (profile != null) {
+    logEventsAndSync(db, [
+      buildProfileSelectEvent(
+        profile:
+            EventProfile(id: profile.id, name: profile.name, grade: profile.grade),
+      ),
+    ]);
+  }
   checkAndUpdateData(null, db, profile?.grade ?? 5, profile?.name ?? '')
       .then((result) {
     if (result.newBottleMessages > 0) {

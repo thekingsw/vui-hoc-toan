@@ -8,6 +8,60 @@ import 'fraction_view.dart';
 /// Trạng thái trả lời 1 câu trong Practice / Quiz.
 enum AnswerState { unanswered, correct, wrongRetry, wrongFinal }
 
+/// Một đường nối của câu nối cặp (tọa độ trong khung hai cột).
+class MatchConnection {
+  const MatchConnection({
+    required this.from,
+    required this.to,
+    required this.color,
+  });
+
+  final Offset from;
+  final Offset to;
+  final Color color;
+}
+
+/// Vẽ các đường cong nối cặp (anh góp ý 13/12/2026: đường nối dễ
+/// hiểu hơn đánh số 1-2-3 hai cột). Mỗi cặp một màu, chấm tròn ở
+/// hai đầu đường.
+class MatchLinesPainter extends CustomPainter {
+  const MatchLinesPainter(this.connections);
+
+  final List<MatchConnection> connections;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final c in connections) {
+      final paint = Paint()
+        ..color = c.color
+        ..strokeWidth = 3
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      // Đường cong chữ S: điểm điều khiển lệch ngang để dây mềm,
+      // không cắt qua chữ trong hộp.
+      final dx = (c.to.dx - c.from.dx).abs() * 0.55;
+      final path = Path()
+        ..moveTo(c.from.dx, c.from.dy)
+        ..cubicTo(
+          c.from.dx + dx,
+          c.from.dy,
+          c.to.dx - dx,
+          c.to.dy,
+          c.to.dx,
+          c.to.dy,
+        );
+      canvas.drawPath(path, paint);
+      final dot = Paint()..color = c.color;
+      canvas.drawCircle(c.from, 5, dot);
+      canvas.drawCircle(c.to, 5, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(MatchLinesPainter oldDelegate) =>
+      oldDelegate.connections != connections;
+}
+
 /// Widget hiển thị 1 câu hỏi theo loại (mcq / fill_number / true_false).
 /// - Gọi [onAnswered] với (đúng?, đáp án bé nhập) khi chốt đáp án.
 /// - Ở Practice, [allowRetry] = true: sai lần 1 hiện gợi ý và cho thử lại.
@@ -59,6 +113,12 @@ class _QuestionViewState extends State<QuestionView> {
   late final List<int> _matchRightOrder;
   int? _matchLeftSel;
   final Map<int, int> _matched = {}; // trái -> phải (chỉ số pairs)
+
+  /// Khóa đo vị trí các hộp để vẽ đường nối + danh sách đường hiện tại.
+  final _matchStackKey = GlobalKey();
+  final Map<int, GlobalKey> _matchLeftKeys = {};
+  final Map<int, GlobalKey> _matchRightKeys = {};
+  List<MatchConnection> _matchLines = const [];
 
   /// order: thứ tự hiển thị xáo trộn + các mục bé đã chọn theo thứ tự.
   late final List<int> _orderDisplay;
@@ -356,7 +416,68 @@ class _QuestionViewState extends State<QuestionView> {
     );
   }
 
-  /// Nối cặp: chạm cột trái rồi chạm cột phải. Cặp đã nối hiện số thứ tự.
+  /// Màu từng cặp nối (theo chỉ số cột trái, ổn định suốt câu).
+  static const _matchColors = [
+    Color(0xFF1E88E5), // xanh dương
+    Color(0xFFFB8C00), // cam
+    Color(0xFF43A047), // xanh lá
+    Color(0xFF8E24AA), // tím
+    Color(0xFFD81B60), // hồng
+    Color(0xFF00897B), // xanh ngọc
+    Color(0xFF6D4C41), // nâu
+    Color(0xFF3949AB), // chàm
+  ];
+
+  Color _matchColor(int left) =>
+      _matchColors[left % _matchColors.length];
+
+  /// Đo vị trí các hộp sau khi layout để vẽ đường nối. Chỉ setState
+  /// khi đường thật sự đổi (tránh vòng lặp build).
+  void _measureMatchLines() {
+    if (!mounted) return;
+    final stackBox =
+        _matchStackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox == null || !stackBox.hasSize) return;
+    final origin = stackBox.localToGlobal(Offset.zero);
+    Offset? edge(GlobalKey? key, {required bool right}) {
+      final box = key?.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return null;
+      final topLeft = box.localToGlobal(Offset.zero) - origin;
+      return Offset(
+        right ? topLeft.dx + box.size.width : topLeft.dx,
+        topLeft.dy + box.size.height / 2,
+      );
+    }
+
+    final lines = <MatchConnection>[];
+    _matched.forEach((left, right) {
+      final from = edge(_matchLeftKeys[left], right: true);
+      final to = edge(_matchRightKeys[right], right: false);
+      if (from != null && to != null) {
+        lines.add(MatchConnection(
+            from: from, to: to, color: _matchColor(left)));
+      }
+    });
+    bool same(List<MatchConnection> a, List<MatchConnection> b) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i].from != b[i].from ||
+            a[i].to != b[i].to ||
+            a[i].color != b[i].color) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    if (!same(lines, _matchLines)) {
+      setState(() => _matchLines = lines);
+    }
+  }
+
+  /// Nối cặp: chạm cột trái rồi chạm cột phải, đường cong màu nối
+  /// hai hộp. Chạm hộp đã nối để tháo cặp / đổi cặp. Hộp tự giãn
+  /// theo chữ (không cắt chữ, một cỡ chữ duy nhất).
   Widget _buildMatch(Question q) {
     final pairs = q.pairs ?? const [];
     final complete = _matched.length == pairs.length && pairs.isNotEmpty;
@@ -366,106 +487,157 @@ class _QuestionViewState extends State<QuestionView> {
               '${pairs[i][0]}=${pairs[_matched[i]!][1]}',
           ].join('|')
         : null;
-    Widget cell(String text, bool selected, int? badge, VoidCallback? onTap) {
+    // Đo lại vị trí hộp sau mỗi lần dựng (nối/tháo cặp, đổi cỡ màn).
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _measureMatchLines());
+
+    Widget cell({
+      required GlobalKey key,
+      required String text,
+      required bool selected,
+      required Color? pairColor,
+      required VoidCallback onTap,
+    }) {
+      final borderColor = selected
+          ? Colors.blue
+          : (pairColor ?? Colors.grey.shade400);
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: SizedBox(
-          height: 56,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  selected ? Colors.blue.shade100 : Colors.white,
-              foregroundColor: Colors.black87,
-              shape: RoundedRectangleBorder(
+        child: Material(
+          key: key,
+          color: selected
+              ? Colors.blue.shade100
+              : (pairColor?.withOpacity(0.12) ?? Colors.white),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _locked ? null : onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                side: BorderSide(
-                  color: selected ? Colors.blue : Colors.grey.shade400,
-                  width: selected ? 2.5 : 1,
+                border: Border.all(
+                  color: borderColor,
+                  width: selected || pairColor != null ? 2.5 : 1,
                 ),
               ),
-            ),
-            onPressed: _locked ? null : onTap,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (badge != null)
-                  Container(
-                    width: 24,
-                    height: 24,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: const BoxDecoration(
-                      color: Colors.blue,
-                      shape: BoxShape.circle,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (pairColor != null)
+                    Container(
+                      width: 12,
+                      height: 12,
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        color: pairColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                    alignment: Alignment.center,
-                    child: Text('$badge',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold)),
+                  Flexible(
+                    child: RichMathText(text, fontSize: 18),
                   ),
-                Flexible(child: RichMathText(text, fontSize: 18)),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       );
     }
 
+    int? leftOfRight(int right) {
+      for (final e in _matched.entries) {
+        if (e.value == right) return e.key;
+      }
+      return null;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Stack(
+          key: _matchStackKey,
           children: [
-            Expanded(
-              child: Column(
-                children: [
-                  for (var i = 0; i < pairs.length; i++)
-                    cell(
-                      pairs[i][0],
-                      _matchLeftSel == i || _matched.containsKey(i),
-                      _matched.containsKey(i)
-                          ? _matched.keys.toList().indexOf(i) + 1
-                          : null,
-                      () {
-                        widget.onSelect?.call();
-                        setState(() {
-                          if (_matched.containsKey(i)) {
-                            _matched.remove(i);
-                            _matchLeftSel = null;
-                          } else {
-                            _matchLeftSel = i;
-                          }
-                        });
-                      },
-                    ),
-                ],
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < pairs.length; i++)
+                        cell(
+                          key: _matchLeftKeys.putIfAbsent(
+                              i, () => GlobalKey()),
+                          text: pairs[i][0],
+                          selected: _matchLeftSel == i,
+                          pairColor: _matched.containsKey(i)
+                              ? _matchColor(i)
+                              : null,
+                          onTap: () {
+                            widget.onSelect?.call();
+                            setState(() {
+                              if (_matched.containsKey(i)) {
+                                // Tháo cặp, chọn sẵn ô trái để nối lại.
+                                _matched.remove(i);
+                                _matchLeftSel = i;
+                              } else {
+                                _matchLeftSel =
+                                    _matchLeftSel == i ? null : i;
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                // Khoảng giữa đủ rộng cho đường cong không đè chữ.
+                const SizedBox(width: 44),
+                Expanded(
+                  child: Column(
+                    children: [
+                      for (final j in _matchRightOrder)
+                        cell(
+                          key: _matchRightKeys.putIfAbsent(
+                              j, () => GlobalKey()),
+                          text: pairs[j][1],
+                          selected: false,
+                          pairColor: leftOfRight(j) != null
+                              ? _matchColor(leftOfRight(j)!)
+                              : null,
+                          onTap: () {
+                            widget.onSelect?.call();
+                            setState(() {
+                              final left = _matchLeftSel;
+                              final owner = leftOfRight(j);
+                              if (left != null && owner != left) {
+                                // Nối (kể cả giành ô phải từ cặp khác
+                                // để đổi cặp nhanh).
+                                if (owner != null) {
+                                  _matched.remove(owner);
+                                }
+                                _matched[left] = j;
+                                _matchLeftSel = null;
+                              } else if (owner != null) {
+                                // Chạm ô phải đã nối: tháo cặp, chọn
+                                // sẵn ô trái của cặp đó.
+                                _matched.remove(owner);
+                                _matchLeftSel = owner;
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                children: [
-                  for (final j in _matchRightOrder)
-                    cell(
-                      pairs[j][1],
-                      _matched.containsValue(j),
-                      _matched.containsValue(j)
-                          ? _matched.values.toList().indexOf(j) + 1
-                          : null,
-                      () {
-                        widget.onSelect?.call();
-                        setState(() {
-                          final left = _matchLeftSel;
-                          if (left != null && !_matched.containsValue(j)) {
-                            _matched[left] = j;
-                            _matchLeftSel = null;
-                          }
-                        });
-                      },
-                    ),
-                ],
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: MatchLinesPainter(_matchLines),
+                ),
               ),
             ),
           ],

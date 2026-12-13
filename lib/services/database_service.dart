@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'ceiling_logic.dart';
 import 'profile_logic.dart';
 import 'review_logic.dart';
 import 'skill_logic.dart';
@@ -74,6 +75,8 @@ const List<String> _profileDataTables = [
   'companions',
   'shop_seen',
   'tip_shown',
+  'skill_ceiling',
+  'last_practice_round',
 ];
 
 class AppDatabase {
@@ -103,7 +106,7 @@ class AppDatabase {
         testDatabasePath ?? p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 29,
+      version: 30,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -391,6 +394,12 @@ class AppDatabase {
                 'ALTER TABLE tips ADD COLUMN island_order INTEGER NOT NULL DEFAULT 99');
           }
         }
+        // v30: GĐ2 đợt mới (13/12/2026) — trần kỹ năng theo bé +
+        // hàng đợi sự kiện thống kê chờ đồng bộ Soạn bài + câu của
+        // lượt luyện gần nhất theo bài (chống lặp thuộc đề).
+        if (oldVersion < 30) {
+          await _createStatsTables(db);
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
@@ -569,6 +578,36 @@ class AppDatabase {
     'companions': 'companion_id, level',
   };
 
+  /// Bảng GĐ2 đợt mới (DB v30): trần kỹ năng, hàng đợi sự kiện
+  /// thống kê, câu lượt luyện gần nhất. Dùng chung cho cài mới và
+  /// nâng cấp.
+  static Future<void> _createStatsTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS skill_ceiling(
+        profile_id INTEGER NOT NULL,
+        skill TEXT NOT NULL,
+        ceiling INTEGER NOT NULL DEFAULT 3,
+        acc_correct INTEGER NOT NULL DEFAULT 0,
+        acc_total INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER,
+        PRIMARY KEY(profile_id, skill)
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS event_queue(
+        event_id TEXT PRIMARY KEY,
+        profile_id INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS last_practice_round(
+        profile_id INTEGER NOT NULL,
+        lesson_id TEXT NOT NULL,
+        question_ids_json TEXT NOT NULL,
+        PRIMARY KEY(profile_id, lesson_id)
+      )''');
+  }
+
   /// Tạo toàn bộ bảng v17 cho DB cài mới.
   static Future<void> _createV17Tables(Database db) async {
     await db.execute('''
@@ -645,6 +684,7 @@ class AppDatabase {
     for (final e in _v17Bodies.entries) {
       await db.execute(_v17TableSql(e.key, e.value));
     }
+    await _createStatsTables(db);
   }
 
   /// Migration v16 → v17: tạo hồ sơ đầu tiên + gắn profile_id=1 cho
@@ -1425,6 +1465,144 @@ class AppDatabase {
       whereArgs: [activeProfileId],
     );
     return rows.map((r) => r['question_id'] as String).toSet();
+  }
+
+  // --- Trần kỹ năng + sự kiện thống kê (GĐ2 đợt mới, DB v30) ---
+
+  /// Trần hiện tại theo kỹ năng của bé đang chọn (kỹ năng chưa có
+  /// dòng = trần mặc định 3, logic chọn câu tự hiểu).
+  Future<Map<String, int>> skillCeilings() async {
+    final states = await ceilingStates();
+    return {for (final e in states.entries) e.key: e.value.ceiling};
+  }
+
+  /// Toàn bộ trạng thái trần (trần + bộ đếm) của bé đang chọn.
+  Future<Map<String, CeilingState>> ceilingStates() async {
+    final d = await db;
+    final rows = await d.query(
+      'skill_ceiling',
+      where: 'profile_id = ?',
+      whereArgs: [activeProfileId],
+    );
+    return {
+      for (final r in rows)
+        r['skill'] as String: CeilingState(
+          ceiling: (r['ceiling'] as int?) ?? defaultCeiling,
+          accCorrect: (r['acc_correct'] as int?) ?? 0,
+          accTotal: (r['acc_total'] as int?) ?? 0,
+        ),
+    };
+  }
+
+  Future<void> saveCeilingState(String skill, CeilingState state) async {
+    final d = await db;
+    await d.insert(
+      'skill_ceiling',
+      {
+        'profile_id': activeProfileId,
+        'skill': skill,
+        'ceiling': state.ceiling,
+        'acc_correct': state.accCorrect,
+        'acc_total': state.accTotal,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Câu của lượt Luyện tập gần nhất của bài này (chống lặp đề).
+  Future<Set<String>> lastPracticeRoundIds(String lessonId) async {
+    final d = await db;
+    final rows = await d.query(
+      'last_practice_round',
+      columns: ['question_ids_json'],
+      where: 'profile_id = ? AND lesson_id = ?',
+      whereArgs: [activeProfileId, lessonId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return {};
+    try {
+      final ids = jsonDecode(rows.first['question_ids_json'] as String);
+      if (ids is List) return ids.map((e) => '$e').toSet();
+    } catch (_) {
+      // Dữ liệu hỏng thì coi như chưa có lượt trước.
+    }
+    return {};
+  }
+
+  Future<void> saveLastPracticeRound(
+      String lessonId, List<String> questionIds) async {
+    final d = await db;
+    await d.insert(
+      'last_practice_round',
+      {
+        'profile_id': activeProfileId,
+        'lesson_id': lessonId,
+        'question_ids_json': jsonEncode(questionIds),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Đưa sự kiện thống kê vào hàng đợi chờ đồng bộ Soạn bài.
+  /// Trùng event_id thì bỏ qua (chống ghi trùng).
+  Future<void> enqueueEvents(List<Map<String, dynamic>> events) async {
+    if (events.isEmpty) return;
+    final d = await db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final batch = d.batch();
+    for (final e in events) {
+      batch.insert(
+        'event_queue',
+        {
+          'event_id': '${e['event_id']}',
+          'profile_id': (e['profile_id'] as num?)?.toInt() ?? activeProfileId,
+          'payload_json': jsonEncode(e),
+          'created_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// Sự kiện chờ đồng bộ, cũ nhất trước, tối đa [limit] sự kiện.
+  Future<List<Map<String, dynamic>>> pendingEvents({int limit = 200}) async {
+    final d = await db;
+    final rows = await d.query(
+      'event_queue',
+      columns: ['payload_json'],
+      orderBy: 'created_at ASC, rowid ASC',
+      limit: limit,
+    );
+    final out = <Map<String, dynamic>>[];
+    for (final r in rows) {
+      try {
+        final decoded = jsonDecode(r['payload_json'] as String);
+        if (decoded is Map<String, dynamic>) out.add(decoded);
+      } catch (_) {
+        // Payload hỏng: bỏ qua, sự kiện sẽ bị xóa khi đồng bộ
+        // thành công các sự kiện khác không liên quan — để nguyên
+        // ở đây tránh mất dữ liệu lặng lẽ.
+      }
+    }
+    return out;
+  }
+
+  /// Xóa sự kiện đã được máy chủ xác nhận nhận.
+  Future<void> deleteEvents(List<String> eventIds) async {
+    if (eventIds.isEmpty) return;
+    final d = await db;
+    final marks = List.filled(eventIds.length, '?').join(',');
+    await d.rawDelete(
+        'DELETE FROM event_queue WHERE event_id IN ($marks)', eventIds);
+  }
+
+  Future<int> pendingEventCount() async {
+    final d = await db;
+    final rows =
+        await d.rawQuery('SELECT COUNT(*) AS n FROM event_queue');
+    return (rows.first['n'] as int?) ?? 0;
   }
 
   // --- Cài đặt / PIN (toàn cục, không theo bé) ---

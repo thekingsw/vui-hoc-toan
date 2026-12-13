@@ -1543,10 +1543,12 @@ class _QuestOverviewState extends ConsumerState<_QuestOverview> {
   }
 }
 
-/// Thẻ «Khóa cứng khi làm bài»: trạng thái gác cổng Trợ năng +
-/// nút mở Cài đặt để phụ huynh bật một lần (13/12/2026). Đang làm
-/// bài mà bé switch sang app máy tính thì app tự kéo về; ngoài
-/// giờ làm bài không can thiệp gì.
+/// Thẻ «Khóa cứng khi làm bài»: trạng thái 2 quyền (vẽ trên ứng
+/// dụng khác + truy cập dữ liệu sử dụng) + nút mở đúng trang Cài
+/// đặt để phụ huynh cấp một lần (cơ chế mới 13/12/2026, bỏ Trợ
+/// năng vì app ngân hàng chặn). Đang làm bài mà bé switch sang app
+/// máy tính thì màn che hiện + app tự kéo về; ngoài giờ làm bài
+/// máy dùng bình thường.
 class _FocusGuardCard extends StatefulWidget {
   const _FocusGuardCard();
 
@@ -1556,7 +1558,7 @@ class _FocusGuardCard extends StatefulWidget {
 
 class _FocusGuardCardState extends State<_FocusGuardCard>
     with WidgetsBindingObserver {
-  bool? _enabled;
+  LockStatus? _status;
 
   @override
   void initState() {
@@ -1573,18 +1575,58 @@ class _FocusGuardCardState extends State<_FocusGuardCard>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Quay lại từ Cài đặt Trợ năng thì kiểm tra lại trạng thái.
+    // Quay lại từ Cài đặt cấp quyền thì kiểm tra lại trạng thái.
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
   Future<void> _refresh() async {
-    final enabled = await FocusLockService.isGuardEnabled();
-    if (mounted) setState(() => _enabled = enabled);
+    final status = await FocusLockService.lockStatus();
+    if (mounted) setState(() => _status = status);
+  }
+
+  Widget _permissionRow({
+    required String label,
+    required bool granted,
+    required VoidCallback onOpenSettings,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$label: ${granted ? 'đã cấp ✅' : 'chưa cấp ⚠️'}',
+              style: _bodyStyle,
+            ),
+          ),
+          if (!granted)
+            SizedBox(
+              height: 48,
+              child: ElevatedButton(
+                onPressed: onOpenSettings,
+                child: const Text('Cấp quyền',
+                    style: TextStyle(fontSize: 16)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _statusLines(LockStatus s) {
+    final pkg =
+        s.lastForegroundPkg.isEmpty ? '(chưa ghi nhận)' : s.lastForegroundPkg;
+    return 'Gác cổng: ${s.serviceRunning ? 'đang chạy' : 'chưa chạy'}'
+        '${s.active ? ' · đang khóa (trong bài)' : ''}\n'
+        'App tiền cảnh cuối: $pkg\n'
+        'Số lần hiện màn che: ${s.overlayCount} · '
+        'số lần kéo về: ${s.pullBackCount}'
+        '${s.overlayShown ? '\nMàn che đang hiện 🦊' : ''}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final enabled = _enabled;
+    final status = _status;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: _parentCardDecoration(),
@@ -1594,31 +1636,42 @@ class _FocusGuardCardState extends State<_FocusGuardCard>
           const Text('Khóa cứng khi làm bài', style: _titleStyle),
           const SizedBox(height: 8),
           Text(
-            enabled == null
+            status == null
                 ? 'Đang kiểm tra trạng thái…'
-                : enabled
-                    ? 'Đã bật ✅ Đang làm bài mà bé switch sang app '
-                        'khác (máy tính…) là app tự kéo về. Ngoài giờ '
-                        'làm bài máy dùng bình thường.'
-                    : 'Chưa bật. Bật một lần trong Cài đặt Trợ năng: '
-                        'tìm «Đảo toán học — khóa khi làm bài» rồi gạt '
-                        'bật. Nếu công tắc bị mờ (app cài ngoài '
-                        'CH Play), vào Cài đặt → Ứng dụng → Đảo toán '
-                        'học → dấu ⋮ → «Cho phép cài đặt bị hạn chế» '
-                        'trước, rồi quay lại bật.',
+                : status.ready
+                    ? 'Đã sẵn sàng ✅ Đang làm bài mà bé switch sang '
+                        'app khác (máy tính…) là màn che hiện và app '
+                        'tự kéo về. Ngoài giờ làm bài máy dùng bình '
+                        'thường.'
+                    : 'Cần cấp một lần 2 quyền dưới đây (không dùng '
+                        'Trợ năng nên app ngân hàng không kêu). Cấp '
+                        'xong quay lại đây bấm «Kiểm tra lại».',
             style: _bodyStyle,
           ),
-          if (enabled == false) ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 52,
-              child: ElevatedButton(
-                onPressed: FocusLockService.openAccessibilitySettings,
-                child: const Text('Mở Cài đặt Trợ năng',
-                    style: TextStyle(fontSize: 17)),
-              ),
+          if (status != null) ...[
+            _permissionRow(
+              label: 'Vẽ trên ứng dụng khác',
+              granted: status.overlayPermission,
+              onOpenSettings: FocusLockService.openOverlaySettings,
             ),
+            _permissionRow(
+              label: 'Truy cập dữ liệu sử dụng',
+              granted: status.usageAccess,
+              onOpenSettings: FocusLockService.openUsageAccessSettings,
+            ),
+            const SizedBox(height: 10),
+            Text(_statusLines(status), style: _bodyStyle),
           ],
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 52,
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: _refresh,
+              child:
+                  const Text('Kiểm tra lại', style: TextStyle(fontSize: 17)),
+            ),
+          ),
         ],
       ),
     );

@@ -9,9 +9,12 @@ import '../game/shop/rewards.dart';
 import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
+import '../services/ceiling_logic.dart';
+import '../services/event_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/practice_flow_logic.dart';
 import '../services/quest_logic.dart';
+import '../services/stats_event_logic.dart';
 import '../services/scoring.dart';
 import '../services/variant_generator.dart';
 import 'result_screen.dart';
@@ -43,6 +46,10 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   /// Kết quả tính điểm: chỉ lần trả lời đầu tiên của mỗi câu
   /// (luật 13/12/2026); thử lại sau khi sai không ghi đè, không xu.
   final FirstAttemptResults _results = FirstAttemptResults();
+
+  /// Theo dõi từng câu cho log thống kê (lần đầu, số lần bấm,
+  /// gợi ý, thời gian) — đồng bộ Soạn bài khi kết thúc lượt.
+  final RoundTracker _tracker = RoundTracker(allowRetry: true);
   int _combo = 0;
   bool _settled = false;
   bool _loading = true;
@@ -84,22 +91,34 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     final db = ref.read(databaseProvider);
     final answered = await db.answeredQuestionIds();
     final wrong = await db.wrongQuestionIds();
+    final ceilings = await db.skillCeilings();
+    final profile = await db.profileById(db.activeProfileId);
+    final lastRound = await db.lastPracticeRoundIds(widget.lesson.lessonId);
     final pool = widget.island.questionsForLesson(widget.lesson.lessonId);
     setState(() {
-      // Chọn câu như cũ, chỉ sắp xếp lại theo nhịp: 2 câu đầu dễ
-      // nhất, giữa khó dần, câu cuối vừa sức (đợt A+B).
-      // Sau đó áp biến thể số liệu: mỗi lần luyện, câu có calc được
-      // đổi số + tính lại đáp án để tránh thuộc đề; câu biến thể giữ
-      // nguyên id gốc nên log/tiến độ vẫn ghi theo câu gốc.
+      // GĐ2 đợt mới: chọn 10 câu theo trần kỹ năng + tỷ lệ cấp độ
+      // khó (cấp trần 10% lớp 5 / 20% lớp 3), trong từng cấp vẫn
+      // ưu tiên câu từng sai → chưa làm → còn lại, tránh câu của
+      // lượt gần nhất. Sau đó sắp xếp theo nhịp dễ trước (đợt A+B)
+      // và áp biến thể số liệu: câu biến thể giữ nguyên id gốc nên
+      // log/tiến độ vẫn ghi theo câu gốc.
       _questions = withVariants(
         arrangePracticeOrder(
-          selectPracticeQuestions(pool, answered, wrong),
+          selectPracticeByCeiling(
+            pool,
+            answered,
+            wrong,
+            grade: profile?.grade ?? widget.meta.grade,
+            ceilings: ceilings,
+            lastRoundIds: lastRound,
+          ),
           answeredIds: answered,
           wrongIds: wrong,
         ),
       );
       _loading = false;
     });
+    _tracker.questionShown(0);
   }
 
   /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt
@@ -177,6 +196,24 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       if (practiceClaimed) _coinsEarned += coinPracticeDone;
     }
     await checkBadges(ref);
+    // Log thống kê + xét nâng/hạ trần kỹ năng + nhớ câu lượt này
+    // để lượt sau tránh lặp (GĐ2 đợt mới).
+    await db.saveLastPracticeRound(widget.lesson.lessonId, [
+      for (var i = 0; i < questions.length; i++)
+        if (_tracker.has(i)) questions[i].id,
+    ]);
+    await logRoundAndSync(
+      db,
+      tracker: _tracker,
+      questions: questions,
+      roundKind: 'practice',
+      islandIdFor: (_) => widget.island.islandId,
+      roundLessonId: widget.lesson.lessonId,
+      roundIslandId: widget.island.islandId,
+      coins: _coinsEarned,
+      correctFirstCount: correct,
+      updateCeilings: true,
+    );
     ref.read(progressRefreshProvider.notifier).state++;
     ref.read(mascotMoodProvider.notifier).state =
         correct >= questions.length * 0.6
@@ -244,6 +281,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                       _index++;
                       _settled = false;
                     });
+                    _tracker.questionShown(_index);
                   }
                 },
                 reduceEffects: ref.watch(reduceEffectsProvider),
@@ -271,6 +309,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                   ref.read(hapticServiceProvider).fire(HapticEvent.tap);
                 },
                 onAnswered: (correct, input) {
+                  _tracker.answered(_index, correct);
                   // Chỉ lần trả lời đầu tiên mới tính điểm/combo/xu;
                   // đúng ở lần thử lại vẫn khen nhưng không thêm gì.
                   final firstAttempt = _results.record(_index, correct);
@@ -314,6 +353,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                               _index++;
                               _settled = false;
                             });
+                            _tracker.questionShown(_index);
                           }
                         }
                       : null,

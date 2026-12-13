@@ -5,8 +5,10 @@ import '../game/question_play_area.dart';
 import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
+import '../services/event_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/scoring.dart';
+import '../services/stats_event_logic.dart';
 import 'result_screen.dart';
 
 /// Màn Thi thử (Đợt B): rút 20 câu trộn từ mọi đảo đã có dữ liệu
@@ -26,6 +28,10 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   int _combo = 0;
   bool _settled = false;
   bool _loading = true;
+
+  /// Theo dõi từng câu cho log thống kê + map bài → đảo của câu.
+  final RoundTracker _tracker = RoundTracker(allowRetry: false);
+  final Map<String, String> _islandOfLesson = {};
 
   @override
   void initState() {
@@ -48,10 +54,16 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     final pool = <Question>[
       for (final island in islands.values) ...island.questions,
     ];
+    for (final island in islands.values) {
+      for (final lesson in island.lessons) {
+        _islandOfLesson[lesson.lessonId] = island.islandId;
+      }
+    }
     setState(() {
       _questions = selectQuizQuestions(pool, easyCount: 10, mediumCount: 10);
       _loading = false;
     });
+    _tracker.questionShown(0);
   }
 
   Future<void> _finish() async {
@@ -72,6 +84,18 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       await db.logAnswer(questions[i].id, ok, 'exam');
     }
     await checkBadges(ref);
+    // Log thống kê lượt thi thử (không xu).
+    await logRoundAndSync(
+      db,
+      tracker: _tracker,
+      questions: questions,
+      roundKind: 'exam',
+      islandIdFor: (q) => _islandOfLesson[q.lessonId] ?? '',
+      roundLessonId: '',
+      roundIslandId: '',
+      coins: 0,
+      correctFirstCount: correct,
+    );
     ref.read(progressRefreshProvider.notifier).state++;
     final score = examScore(correct, questions.length);
     ref.read(mascotMoodProvider.notifier).state =
@@ -135,6 +159,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                       _index++;
                       _settled = false;
                     });
+                    _tracker.questionShown(_index);
                   }
                 },
                 reduceEffects: ref.watch(reduceEffectsProvider),
@@ -149,6 +174,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                   ref.read(hapticServiceProvider).fire(HapticEvent.tap);
                 },
                 onAnswered: (correct, input) {
+                  _tracker.answered(_index, correct);
                   setState(() => _results[_index] = correct);
                   final sound = ref.read(soundServiceProvider);
                   final haptic = ref.read(hapticServiceProvider);
@@ -187,6 +213,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                               _index++;
                               _settled = false;
                             });
+                            _tracker.questionShown(_index);
                           }
                         }
                       : null,

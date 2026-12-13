@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toan_lop_5/game/focus_lock_guard.dart';
+import 'package:toan_lop_5/services/focus_lock_service.dart';
 
 void main() {
   const channel = MethodChannel('vn.tinker.toan_lop_5/focus_lock');
@@ -14,7 +15,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
-      if (call.method == 'enter' || call.method == 'isGuardEnabled') {
+      if (call.method == 'enter') {
         return guardEnabled;
       }
       return null;
@@ -106,5 +107,33 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Vào bài'), findsOneWidget);
+  });
+
+  test('lockStatus đọc trạng thái quyền + chẩn đoán từ kênh native',
+      () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'lockStatus') {
+        return <String, dynamic>{
+          'overlayPermission': true,
+          'usageAccess': false,
+          'active': false,
+          'serviceRunning': false,
+          'lastForegroundPkg': 'com.sec.android.app.launcher',
+          'overlayShown': false,
+          'overlayCount': 2,
+          'pullBackCount': 3,
+        };
+      }
+      return null;
+    });
+    final status = await FocusLockService.lockStatus();
+    expect(status, isNotNull);
+    expect(status!.overlayPermission, isTrue);
+    expect(status.usageAccess, isFalse);
+    expect(status.ready, isFalse);
+    expect(status.lastForegroundPkg, 'com.sec.android.app.launcher');
+    expect(status.overlayCount, 2);
+    expect(status.pullBackCount, 3);
   });
 }

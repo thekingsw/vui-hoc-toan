@@ -1,10 +1,13 @@
 package vn.tinker.toan_lop_5
 
+import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.content.Intent
+import android.os.Process
 import android.provider.Settings
 import android.view.WindowManager
 import android.os.VibrationEffect
@@ -44,11 +47,12 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
-        // Khóa cứng khi làm bài (13/12/2026): giữ màn hình sáng +
-        // bật cờ gác cổng cho FocusGuardService (Trợ năng). Không
-        // dùng ghim màn hình nữa: bé bỏ ghim được và mỗi lượt phải
-        // bấm xác nhận. enter trả về dịch vụ gác cổng đã được phụ
-        // huynh bật trong Cài đặt hay chưa.
+        // Khóa cứng khi làm bài (cơ chế Usage Access + Overlay, bỏ
+        // Trợ năng vì app ngân hàng chặn): vào bài thì giữ màn hình
+        // sáng + chạy foreground service gác cổng; enter trả về đã
+        // đủ 2 quyền (vẽ trên ứng dụng khác + truy cập dữ liệu sử
+        // dụng) hay chưa để app nhắc phụ huynh cấp trong Góc phụ
+        // huynh. Không dùng ghim màn hình: bé bỏ ghim được.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.tinker.toan_lop_5/focus_lock")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -56,21 +60,70 @@ class MainActivity : FlutterActivity() {
                         window.addFlags(
                             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                         )
-                        FocusGuardState.active = true
-                        result.success(isFocusGuardEnabled())
+                        FocusLockState.active = true
+                        try {
+                            val intent = Intent(
+                                this, FocusLockService::class.java)
+                            if (Build.VERSION.SDK_INT >=
+                                Build.VERSION_CODES.O
+                            ) {
+                                startForegroundService(intent)
+                            } else {
+                                startService(intent)
+                            }
+                        } catch (_: Exception) {
+                            // Service không chạy được thì khóa mềm
+                            // Back/PIN vẫn còn, app không crash.
+                        }
+                        result.success(isLockReady())
                     }
                     "exit" -> {
                         window.clearFlags(
                             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                         )
-                        FocusGuardState.active = false
+                        FocusLockState.active = false
+                        try {
+                            stopService(
+                                Intent(this, FocusLockService::class.java))
+                        } catch (_: Exception) {
+                            // Service tự dừng ở vòng quét khi active tắt.
+                        }
                         result.success(null)
                     }
-                    "isGuardEnabled" -> result.success(isFocusGuardEnabled())
-                    "openAccessibilitySettings" -> {
+                    // Chẩn đoán cho Góc phụ huynh: trạng thái từng
+                    // quyền + app tiền cảnh cuối + số lần hiện màn che.
+                    "lockStatus" -> result.success(
+                        mapOf(
+                            "overlayPermission" to
+                                Settings.canDrawOverlays(this),
+                            "usageAccess" to hasUsageAccess(),
+                            "active" to FocusLockState.active,
+                            "serviceRunning" to
+                                FocusLockState.serviceRunning,
+                            "lastForegroundPkg" to
+                                FocusLockState.lastForegroundPkg,
+                            "overlayShown" to FocusLockState.overlayShown,
+                            "overlayCount" to FocusLockState.overlayCount,
+                            "pullBackCount" to FocusLockState.pullBackCount
+                        )
+                    )
+                    "openOverlaySettings" -> {
                         try {
                             startActivity(
-                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        } catch (_: Exception) {
+                            // Không mở được Cài đặt thì bỏ qua.
+                        }
+                        result.success(null)
+                    }
+                    "openUsageAccessSettings" -> {
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                             )
                         } catch (_: Exception) {
                             // Không mở được Cài đặt thì bỏ qua.
@@ -82,16 +135,28 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun isFocusGuardEnabled(): Boolean {
+    private fun isLockReady(): Boolean =
+        Settings.canDrawOverlays(this) && hasUsageAccess()
+
+    private fun hasUsageAccess(): Boolean {
         return try {
-            val enabled = Settings.Secure.getString(
-                contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ) ?: return false
-            val mine = ComponentName(this, FocusGuardService::class.java)
-            enabled.split(':').any { entry ->
-                ComponentName.unflattenFromString(entry) == mine
+            val appOps = getSystemService(Context.APP_OPS_SERVICE)
+                as? AppOpsManager ?: return false
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    packageName
+                )
             }
+            mode == AppOpsManager.MODE_ALLOWED
         } catch (_: Exception) {
             false
         }
