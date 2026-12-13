@@ -65,14 +65,16 @@ void main() {
     // PIN sai: vẫn ở lại.
     await tester.enterText(find.byType(TextField), '9999');
     await tester.tap(find.text('Thoát bài'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('PIN chưa đúng, thử lại nhé.'), findsOneWidget);
     expect(find.text('Câu hỏi'), findsOneWidget);
 
     // PIN đúng: thoát về màn trước và gỡ khóa.
     await tester.enterText(find.byType(TextField), '1234');
     await tester.tap(find.text('Thoát bài'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Vào bài'), findsOneWidget);
     expect(calls, contains('exit'));
   });
