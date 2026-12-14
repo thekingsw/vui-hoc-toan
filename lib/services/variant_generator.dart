@@ -328,13 +328,50 @@ bool _isVariantBlocked(Question q) {
     'phan_tram',
   ];
   for (final t in q.tags) {
+    // Tag trong dữ liệu có cả dạng gạch dưới (so_sanh) lẫn gạch
+    // ngang (so-sanh-so-thap-phan) — chuẩn hóa trước khi so, không
+    // thì câu so sánh gắn tag gạch ngang lọt chốt chặn (vụ 14/12:
+    // on_tap_so_thap_phan_019).
+    final norm = t.replaceAll('-', '_');
     for (final b in blockedTags) {
-      if (t.contains(b)) return true;
+      if (norm.contains(b)) return true;
     }
   }
   final p = q.prompt;
   if (p.contains('tử số') || p.contains('mẫu số') || p.contains('hỗn số')) {
     return true;
+  }
+  // Câu chọn theo quan hệ so sánh ("bạn thấp hơn cao ... m",
+  // "số đo lớn hơn là ... kg"): calc thường chỉ tính một phía
+  // (vd chiều cao của An), đổi số có thể đảo ngược quan hệ mà
+  // đáp án vẫn tính theo phía cũ — bé trả lời đúng bị chấm sai
+  // (vụ Pi 14/12: An 1 m 32 cm đổi thành 1 m 76 cm, bạn thấp hơn
+  // thành Bình 1,4 m nhưng đáp án app là 1,76). Câu hỏi hiệu số
+  // ("nhiều hơn ... bao nhiêu") calc có phép trừ thì vẫn an toàn.
+  if (p.contains('hơn') && !(q.calc?.contains('-') ?? false)) {
+    return true;
+  }
+  // Câu chọn cực trị ("số bé nhất...", "bạn cao nhất...") cũng là
+  // chọn theo quan hệ: đổi số có thể đổi luôn đối tượng được chọn
+  // mà calc chỉ tính một phía. Chặn theo chữ phòng khi thiếu tag
+  // so_sanh (Aria rà 14/12/2026).
+  const superlatives = [
+    'bé nhất',
+    'lớn nhất',
+    'nhỏ nhất',
+    'cao nhất',
+    'thấp nhất',
+    'nhiều nhất',
+    'ít nhất',
+    'nặng nhất',
+    'nhẹ nhất',
+    'dài nhất',
+    'ngắn nhất',
+  ];
+  for (final s in superlatives) {
+    // "Số lớn nhất có hai chữ số là 99" là định nghĩa cố định,
+    // không phải chọn trong một tập số liệu — vẫn sinh được.
+    if (p.contains(s) && !p.contains('$s có ')) return true;
   }
   return false;
 }
@@ -398,6 +435,12 @@ Question? makeVariant(Question q, {Random? random}) {
   }
   final newValue = evalCalc(newCalc);
   if (newValue == null || newValue.isNegative || newValue == oldValue) {
+    return null;
+  }
+  // Câu "hơn" hỏi hiệu số: đáp án mới bằng 0 nghĩa là hai phía
+  // bằng nhau, trái tiền đề "rộng hơn/nhiều hơn" trong đề (Aria
+  // rà 14/12/2026). Âm đã bị loại ở trên, 0 cũng phải loại.
+  if (q.prompt.contains('hơn') && newValue.num == BigInt.zero) {
     return null;
   }
   // Câu về phân số thập phân: đáp án sau khi đổi số vẫn phải là

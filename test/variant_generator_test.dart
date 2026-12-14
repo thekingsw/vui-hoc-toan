@@ -255,6 +255,35 @@ void main() {
           tags: ['dien_tich'],
           figure: {'kind': 'rectangle', 'width': 5, 'height': 3},
         ),
+        // Vụ Pi 14/12/2026: câu gốc đúng (An 1 m 32 cm thấp hơn
+        // Bình 1,4 m), biến thể đổi 32 thành 76 làm đảo quan hệ
+        // mà đáp án vẫn 1,76. Tag gắn sai (tru-so-thap-phan) và
+        // tag so sánh dạng gạch ngang đều phải bị chặn.
+        _q(
+          type: QuestionType.fillNumber,
+          prompt:
+              'Chiều cao của bạn An là 1 m 32 cm, chiều cao của bạn Bình là 1,4 m. Bạn thấp hơn cao ... m.',
+          answer: '1,32',
+          calc: "Decimal('1') + Decimal('32') / Decimal('100')",
+          tags: ['viet-so-do-dang-so-thap-phan', 'tru-so-thap-phan'],
+        ),
+        _q(
+          type: QuestionType.fillNumber,
+          prompt: 'Trong hai số đo 3 kg 40 g và 3,4 kg, số đo lớn hơn là ... kg.',
+          answer: '3,4',
+          calc: "Decimal('3.4')",
+          tags: ['viet-so-do-dang-so-thap-phan', 'so-sanh-so-thap-phan'],
+        ),
+        // Aria rà 14/12/2026: câu cực trị thiếu tag so_sanh vẫn
+        // phải bị chặn theo chữ trong đề.
+        _q(
+          type: QuestionType.fillNumber,
+          prompt:
+              'Trong các số 5,36; 5,63; 5,306, số bé nhất là số nào?',
+          answer: '5,306',
+          calc: "Decimal('5.306')",
+          tags: ['so_thap_phan'],
+        ),
       ];
       for (final q in blocked) {
         for (var seed = 1; seed <= 20; seed++) {
@@ -266,6 +295,23 @@ void main() {
 
     // Các chốt chặn bên trong (phòng khi câu nào lọt qua danh sách
     // cấm): kiểm chứng trên câu được phép sinh biến thể.
+    test('câu "hơn" hỏi hiệu số: biến thể đáp án 0 bị loại', () {
+      final q = _q(
+        type: QuestionType.fillNumber,
+        prompt:
+            'Đoạn AB dài 9 cm, đoạn CD dài 85 mm. Đoạn AB dài hơn đoạn CD bao nhiêu mi-li-mét?',
+        answer: '5',
+        calc: '9 * 10 - 85',
+        tags: ['doi_don_vi'],
+      );
+      for (var seed = 1; seed <= 200; seed++) {
+        final v = makeVariant(q, random: Random(seed));
+        if (v == null) continue;
+        expect(v.answerText, isNot('0'),
+            reason: 'seed $seed: ${v.prompt}');
+      }
+    });
+
     test('số cuối câu ("...là 99.") giữ nguyên trong đề và đáp án', () {
       final q = _q(
         type: QuestionType.fillNumber,
