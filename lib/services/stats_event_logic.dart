@@ -11,6 +11,16 @@ import 'dart:math';
 ///   correct_first_count, coins, seconds
 /// - ceiling_change: skill, old_ceiling, new_ceiling, reason
 /// - app_open / profile_select: chỉ trường chung.
+/// - backfill_skill: skill, correct, wrong, captured_at (thống kê
+///   cũ chụp một lần từ skill_stats, anh duyệt 14/12/2026)
+/// - backfill_day: date, answers, captured_at (daily_activity)
+/// - backfill_progress: island_id, lesson_id, practice_done,
+///   best_stars, last_played, captured_at (progress/island_progress)
+///
+/// Backfill là mốc nền: máy chủ chỉ cộng answer events có ts SAU
+/// captured_at vào phần gộp kỹ năng/ngày, vì skill_stats và
+/// daily_activity đã chứa cả những câu đã có log chi tiết trước
+/// thời điểm chụp — cộng cả hai phía sẽ đếm trùng.
 
 /// UUID v4 tự sinh bằng Random.secure — không thêm dependency.
 String newEventId([Random? random]) {
@@ -139,6 +149,93 @@ Map<String, dynamic> buildProfileSelectEvent({
   String? eventId,
 }) =>
     _baseEvent('profile_select', profile, now: now, eventId: eventId);
+
+/// event_id xác định cho backfill: cùng hồ sơ + loại + khóa thì
+/// luôn ra cùng id, gửi lại bao nhiêu lần máy chủ cũng chống trùng
+/// theo event_id. Hash FNV-1a 32-bit hai hạt giống khác nhau ghép
+/// thành 16 ký tự hex để id ngắn, không vượt giới hạn 64 ký tự của
+/// máy chủ kể cả khi mã bài dài.
+String backfillEventId(int profileId, String kind, String key) {
+  int fnv(String s, int seed) {
+    var hash = seed;
+    for (final code in s.codeUnits) {
+      hash ^= code;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash;
+  }
+
+  final raw = '$profileId|$kind|$key';
+  final a = fnv(raw, 0x811c9dc5).toRadixString(16).padLeft(8, '0');
+  final b = fnv(raw, 0x9e3779b1).toRadixString(16).padLeft(8, '0');
+  return 'bf1-$profileId-$kind-$a$b';
+}
+
+Map<String, dynamic> _backfillBase(
+  String kind,
+  EventProfile profile,
+  String key,
+  DateTime capturedAt,
+) {
+  final ts = capturedAt.toUtc().toIso8601String();
+  return {
+    'event_id': backfillEventId(profile.id, kind, key),
+    'profile_id': profile.id,
+    'profile_name': profile.name,
+    'grade': profile.grade,
+    'ts': ts,
+    'kind': kind,
+    'captured_at': ts,
+  };
+}
+
+Map<String, dynamic> buildBackfillSkillEvent({
+  required EventProfile profile,
+  required String skill,
+  required int correct,
+  required int wrong,
+  required DateTime capturedAt,
+}) {
+  return {
+    ..._backfillBase('backfill_skill', profile, skill, capturedAt),
+    'skill': skill,
+    'correct': correct,
+    'wrong': wrong,
+  };
+}
+
+Map<String, dynamic> buildBackfillDayEvent({
+  required EventProfile profile,
+  required String date,
+  required int answers,
+  required DateTime capturedAt,
+}) {
+  return {
+    ..._backfillBase('backfill_day', profile, date, capturedAt),
+    'date': date,
+    'answers': answers,
+  };
+}
+
+Map<String, dynamic> buildBackfillProgressEvent({
+  required EventProfile profile,
+  required String islandId,
+  required String lessonId,
+  required bool practiceDone,
+  required int bestStars,
+  required DateTime capturedAt,
+  DateTime? lastPlayed,
+}) {
+  return {
+    ..._backfillBase(
+        'backfill_progress', profile, '$islandId|$lessonId', capturedAt),
+    'island_id': islandId,
+    'lesson_id': lessonId,
+    'practice_done': practiceDone,
+    'best_stars': bestStars,
+    'last_played': lastPlayed?.toUtc().toIso8601String(),
+  };
+}
 
 /// Kết quả ghi cho 1 câu trong lượt, phục vụ sự kiện answer.
 class AnswerRecord {

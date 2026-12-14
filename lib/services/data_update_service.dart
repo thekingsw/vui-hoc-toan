@@ -7,7 +7,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../game/minigame/noel_logic.dart';
 import 'content_store.dart';
 import 'database_service.dart';
-import 'event_sync_service.dart' show syncEventsToServer;
+import 'event_sync_service.dart'
+    show ensureStatsBackfill, syncEventsToServer;
 import 'message_logic.dart';
 import 'quest_logic.dart' show todayString;
 import 'tip_logic.dart';
@@ -415,6 +416,9 @@ Future<DataUpdateResult> checkAndUpdateData(
   // chọn người nhận thư đúng các bé đang có trên máy này.
   if (appDb != null) {
     await syncProfilesToServer(appDb);
+    // Thống kê cũ chụp một lần mỗi hồ sơ rồi gửi cùng hàng đợi sự
+    // kiện (trang Thống kê Soạn bài gộp theo mốc captured_at).
+    await ensureStatsBackfill(appDb);
     await syncEventsToServer(appDb);
   }
 

@@ -1,7 +1,7 @@
 name: toan_lop_5
 description: "Đảo toán học — app học Toán lớp 5 offline (SGK Kết nối tri thức)."
 publish_to: "none"
-version: 2.0.16+104
+version: 2.0.17+105
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

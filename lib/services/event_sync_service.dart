@@ -28,6 +28,62 @@ Future<EventProfile?> activeEventProfile(AppDatabase db) async {
   return EventProfile(id: profile.id, name: profile.name, grade: profile.grade);
 }
 
+/// Chụp thống kê cũ (skill_stats / daily_activity / tiến độ) của
+/// mọi hồ sơ thành sự kiện backfill_* và xếp vào hàng đợi — đúng
+/// một lần mỗi hồ sơ (cờ backfill_stats_v1_<id>). captured_at là
+/// mốc chụp chung của cả đợt: máy chủ chỉ cộng answer events sau
+/// mốc này vào phần gộp để không đếm trùng phần đã nằm trong số
+/// cũ. Cờ đặt ngay sau khi xếp hàng đợi thành công (hàng đợi bền
+/// vững, chỉ xóa khi máy chủ xác nhận) nên mất mạng không mất
+/// backfill. Hồ sơ chưa có dữ liệu cũ thì đặt cờ luôn, không gửi
+/// gì — dữ liệu phát sinh sau đó đã có log chi tiết. Trả số sự
+/// kiện backfill đã xếp hàng đợi.
+Future<int> ensureStatsBackfill(AppDatabase db, {DateTime? now}) async {
+  final capturedAt = now ?? DateTime.now();
+  var queued = 0;
+  for (final profile in await db.profiles()) {
+    if (await db.statsBackfillQueued(profile.id)) continue;
+    final snap = await db.statsBackfillSnapshot(profile.id);
+    final ep =
+        EventProfile(id: profile.id, name: profile.name, grade: profile.grade);
+    final events = <Map<String, dynamic>>[
+      for (final s in snap.skills)
+        buildBackfillSkillEvent(
+          profile: ep,
+          skill: s.skill,
+          correct: s.correct,
+          wrong: s.wrong,
+          capturedAt: capturedAt,
+        ),
+      for (final d in snap.days)
+        buildBackfillDayEvent(
+          profile: ep,
+          date: d.date,
+          answers: d.answers,
+          capturedAt: capturedAt,
+        ),
+      for (final p in snap.progress)
+        buildBackfillProgressEvent(
+          profile: ep,
+          islandId: p.islandId,
+          lessonId: p.lessonId,
+          practiceDone: p.practiceDone,
+          bestStars: p.bestStars,
+          capturedAt: capturedAt,
+          lastPlayed: p.lastPlayedMs == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(p.lastPlayedMs!),
+        ),
+    ];
+    if (events.isNotEmpty) {
+      await db.enqueueEvents(events);
+      queued += events.length;
+    }
+    await db.markStatsBackfillQueued(profile.id);
+  }
+  return queued;
+}
+
 /// Ghi sự kiện vào hàng đợi rồi thử đồng bộ ngay (không chặn UI).
 Future<void> logEventsAndSync(
   AppDatabase db,

@@ -1605,6 +1605,116 @@ class AppDatabase {
     return (rows.first['n'] as int?) ?? 0;
   }
 
+  // --- Backfill thống kê cũ lên Soạn bài (một lần mỗi hồ sơ) ---
+  /// Cờ "đã xếp hàng đợi backfill" lưu ở bảng khóa-giá trị riêng,
+  /// tạo khi cần nên không phải nâng version DB. Cờ đặt sau khi
+  /// sự kiện đã vào event_queue bền vững: hàng đợi chỉ xóa khi máy
+  /// chủ xác nhận accepted_ids, mất mạng thì gửi lại, event_id xác
+  /// định nên máy chủ chống trùng — không mất dữ liệu.
+  Future<void> _ensureAppFlags(Database d) => d.execute(
+      'CREATE TABLE IF NOT EXISTS app_flags('
+      'key TEXT PRIMARY KEY, value TEXT)');
+
+  Future<bool> statsBackfillQueued(int profileId) async {
+    final d = await db;
+    await _ensureAppFlags(d);
+    final rows = await d.query('app_flags',
+        where: 'key = ?', whereArgs: ['backfill_stats_v1_$profileId']);
+    return rows.isNotEmpty;
+  }
+
+  Future<void> markStatsBackfillQueued(int profileId) async {
+    final d = await db;
+    await _ensureAppFlags(d);
+    await d.insert(
+      'app_flags',
+      {
+        'key': 'backfill_stats_v1_$profileId',
+        'value': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
+  /// Ảnh chụp thống kê cũ của một hồ sơ để gửi backfill: kỹ năng
+  /// (gộp + lọc theo lớp như bảng phụ huynh), số câu theo ngày,
+  /// bài đã hoàn thành kèm sao của đảo. Đảo có sao nhưng không còn
+  /// dòng bài hoàn thành (vd chỉ qua boss) vẫn có một dòng
+  /// lesson_id rỗng để không mất sao.
+  Future<
+      ({
+        List<SkillStat> skills,
+        List<({String date, int answers})> days,
+        List<
+            ({
+              String islandId,
+              String lessonId,
+              bool practiceDone,
+              int bestStars,
+              int? lastPlayedMs
+            })> progress,
+      })> statsBackfillSnapshot(int profileId) async {
+    final d = await db;
+    final skills = await skillStats(profileId: profileId);
+    final dayRows = await d.query('daily_activity',
+        where: 'profile_id = ? AND answers > 0',
+        whereArgs: [profileId],
+        orderBy: 'date ASC');
+    final islandRows = await d.query('island_progress',
+        where: 'profile_id = ?', whereArgs: [profileId]);
+    final starsByIsland = <String, int>{
+      for (final r in islandRows)
+        r['island_id'] as String: (r['best_stars'] as int?) ?? 0,
+    };
+    final progressRows = await d.query('progress',
+        where: 'profile_id = ? AND practice_done = 1',
+        whereArgs: [profileId],
+        orderBy: 'island_id ASC, lesson_id ASC');
+    final progress = <
+        ({
+          String islandId,
+          String lessonId,
+          bool practiceDone,
+          int bestStars,
+          int? lastPlayedMs
+        })>[
+      for (final r in progressRows)
+        (
+          islandId: r['island_id'] as String,
+          lessonId: r['lesson_id'] as String,
+          practiceDone: true,
+          bestStars: starsByIsland[r['island_id'] as String] ?? 0,
+          lastPlayedMs: r['last_played'] as int?,
+        ),
+    ];
+    final islandsWithLessons = progress.map((p) => p.islandId).toSet();
+    for (final r in islandRows) {
+      final islandId = r['island_id'] as String;
+      final stars = (r['best_stars'] as int?) ?? 0;
+      if (stars > 0 && !islandsWithLessons.contains(islandId)) {
+        progress.add((
+          islandId: islandId,
+          lessonId: '',
+          practiceDone: false,
+          bestStars: stars,
+          lastPlayedMs:
+              (r['completed_at'] as int?) ?? (r['last_played'] as int?),
+        ));
+      }
+    }
+    return (
+      skills: skills.where((s) => s.correct + s.wrong > 0).toList(),
+      days: [
+        for (final r in dayRows)
+          (
+            date: r['date'] as String,
+            answers: (r['answers'] as int?) ?? 0,
+          ),
+      ],
+      progress: progress,
+    );
+  }
+
   // --- Cài đặt / PIN (toàn cục, không theo bé) ---
   Future<bool> isSoundOn() async {
     final d = await db;
