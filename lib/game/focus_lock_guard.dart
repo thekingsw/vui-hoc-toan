@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/focus_lock_service.dart';
 
-/// Bọc màn làm bài (Luyện tập / Thi thử / Thử thách): đang khóa thì
+/// Bọc màn làm bài (Luyện tập / Thi thử / Thử thách / Ôn lại): đang khóa thì
 /// giữ màn hình sáng + gác cổng (Usage Access + màn che) kéo app về nếu bé switch
 /// sang app khác, nút Back / nút quay
 /// lại trong app không thoát được — bấm vào là hiện ô nhập PIN của
