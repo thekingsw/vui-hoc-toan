@@ -240,16 +240,37 @@ String? _formatLike(CalcValue v, String sample) {
 }
 
 /// Sinh số thay thế cùng dạng với số cũ (giữ số chữ số / chữ số thập phân).
+///
+/// Hằng số lũy thừa của 10 (10, 100, 1000, 0.1, 0.01, 0.001...) KHÔNG
+/// bao giờ đổi: đó là ý nghĩa của bài nhân/chia nhẩm và đổi đơn vị.
+/// Vụ P 15/12/2026: "Nhân nhẩm 235,4 với 0,001" bị đổi thành
+/// "951,8 × 8,939" vì 0.001 chỉ được giữ dạng 1 chữ số nguyên +
+/// 3 chữ số thập phân. Số có phần nguyên 0 cũng phải giữ nguyên 0.
 String? _replacementFor(String old, Random rnd) {
+  const powersOfTen = {
+    '10',
+    '100',
+    '1000',
+    '10000',
+    '100000',
+    '1000000',
+    '0.1',
+    '0.01',
+    '0.001',
+    '0.0001',
+  };
+  if (powersOfTen.contains(old)) return null;
   if (old.contains('.')) {
     final parts = old.split('.');
     final intLen = parts[0].length;
     final fracLen = parts[1].length;
     for (var t = 0; t < 8; t++) {
-      final ip = intLen == 1
-          ? rnd.nextInt(9) + 1
-          : rnd.nextInt(9 * pow(10, intLen - 1).toInt()) +
-              pow(10, intLen - 1).toInt();
+      final ip = parts[0] == '0'
+          ? 0
+          : intLen == 1
+              ? rnd.nextInt(9) + 1
+              : rnd.nextInt(9 * pow(10, intLen - 1).toInt()) +
+                  pow(10, intLen - 1).toInt();
       final fp = rnd.nextInt(pow(10, fracLen).toInt());
       final cand = '$ip.${fp.toString().padLeft(fracLen, '0')}';
       if (cand != old) return cand;
@@ -414,6 +435,14 @@ Question? makeVariant(Question q, {Random? random}) {
     if (_occurrences(q.prompt, form) !=
         _standaloneOccurrences(q.prompt, form)) {
       continue; // có lần xuất hiện bị chặn (cuối câu/dấu phẩy/lồng số)
+    }
+    // Số xuất hiện trong calc nhiều lần hơn trong đề: lần thừa là
+    // hằng số công thức trùng giá trị với dữ kiện (vd cổng 2 m và
+    // chu vi ×2) — đổi là đổi cả hằng số, đáp án sai. Không phân
+    // biệt được thì không đổi (mặc định cấm, rà 15/12/2026).
+    if (_standaloneOccurrences(calc, old) >
+        _standaloneOccurrences(q.prompt, form)) {
+      continue;
     }
     final rep = _replacementFor(old, rnd);
     if (rep != null) {

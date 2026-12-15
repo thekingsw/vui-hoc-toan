@@ -6,14 +6,16 @@ import '../models/question.dart';
 import '../game/mascot/mascot_controller.dart';
 import '../providers/app_providers.dart';
 import '../services/event_sync_service.dart';
+import '../services/exam_logic.dart';
 import '../services/haptic_service.dart';
 import '../services/scoring.dart';
 import '../services/stats_event_logic.dart';
 import 'result_screen.dart';
 
-/// Màn Thi thử (Đợt B): rút 20 câu trộn từ mọi đảo đã có dữ liệu
-/// (10 mức 1 + 10 mức 2), không cho thử lại, chấm thang 10.
-/// Câu sai tự vào Hộp ôn lại qua logAnswer như các chế độ khác.
+/// Màn Thi thử: chọn một bộ đề nguyên vẹn trong ngân hàng đề
+/// (bài de_thi_* của đảo ôn tập, làm nguyên bộ đúng thứ tự) hoặc
+/// đề trộn 20 câu từ mọi đảo. Không cho thử lại, chấm thang 10,
+/// không xu. Câu sai tự vào Hộp ôn lại qua logAnswer.
 class ExamScreen extends ConsumerStatefulWidget {
   const ExamScreen({super.key});
 
@@ -23,6 +25,9 @@ class ExamScreen extends ConsumerStatefulWidget {
 
 class _ExamScreenState extends ConsumerState<ExamScreen> {
   List<Question>? _questions;
+  List<ExamSet> _sets = const [];
+  List<Question> _pool = const [];
+  String _examTitle = 'Thi thử';
   int _index = 0;
   final Map<int, bool> _results = {};
   int _combo = 0;
@@ -60,8 +65,16 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       }
     }
     setState(() {
-      _questions = selectQuizQuestions(pool, easyCount: 10, mediumCount: 10);
+      _sets = examSetsFromIslands(islands.values);
+      _pool = pool;
       _loading = false;
+    });
+  }
+
+  void _start(String title, List<Question> questions) {
+    setState(() {
+      _examTitle = title;
+      _questions = questions;
     });
     _tracker.questionShown(0);
   }
@@ -104,7 +117,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => ResultScreen(
-          title: 'Thi thử',
+          title: _examTitle,
           correct: correct,
           total: questions.length,
           wrongQuestions: wrongQuestions,
@@ -118,10 +131,52 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || _questions == null) {
+    if (_loading) {
       return Scaffold(
         appBar: AppBar(title: const Text('Thi thử')),
         body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_questions == null) {
+      // Chưa chọn bộ đề: hiện danh sách ngân hàng đề.
+      return Scaffold(
+        appBar: AppBar(title: const Text('Thi thử')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Chọn một bộ đề để làm nguyên vẹn như đề giấy nhé!',
+              style: TextStyle(fontSize: 18),
+            ),
+            const SizedBox(height: 16),
+            for (final set in _sets) ...[
+              SizedBox(
+                height: 64,
+                child: ElevatedButton(
+                  onPressed: () => _start(set.title, set.questions),
+                  child: Text(
+                    '${set.title} · ${set.questions.length} câu',
+                    style: const TextStyle(fontSize: 19),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            SizedBox(
+              height: 64,
+              child: OutlinedButton(
+                onPressed: () => _start(
+                  'Thi thử — đề trộn',
+                  selectQuizQuestions(_pool, easyCount: 10, mediumCount: 10),
+                ),
+                child: const Text(
+                  'Đề trộn 20 câu từ mọi đảo',
+                  style: TextStyle(fontSize: 19),
+                ),
+              ),
+            ),
+          ],
+        ),
       );
     }
     final questions = _questions!;
@@ -139,7 +194,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
       verifyPin: (pin) => ref.read(databaseProvider).verifyPin(pin),
       child: Scaffold(
         appBar: AppBar(
-          title: Text('Thi thử ${_index + 1}/${questions.length}'),
+          title: Text('$_examTitle · ${_index + 1}/${questions.length}'),
         ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),

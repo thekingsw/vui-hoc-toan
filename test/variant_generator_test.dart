@@ -85,6 +85,54 @@ void main() {
       expect(checkAnswer(v, v.answerText!), isTrue);
     });
 
+    test('nhân nhẩm với 0,001: hằng số không bị đổi (vụ P 15/12)', () {
+      final q = _q(
+        type: QuestionType.mcq,
+        prompt: 'Nhân nhẩm 235,4 với 0,001 được kết quả là bao nhiêu?',
+        answer: '0,2354',
+        calc: "Decimal('235.4') * Decimal('0.001')",
+        options: ['0,2354', '2,354', '23,54', '0,02354'],
+      );
+      for (var seed = 1; seed <= 30; seed++) {
+        final v = makeVariant(q, random: Random(seed));
+        if (v == null) continue;
+        // 0,001 phải còn nguyên trong đề và calc; số còn lại < 1000.
+        expect(v.prompt, contains('0,001'));
+        expect(v.calc, contains("Decimal('0.001')"));
+        expect(v.prompt, isNot(contains('8,939')));
+      }
+    });
+
+    test('nhân với 100 trong đề: 100 không bị đổi thành số khác', () {
+      final q = _q(
+        type: QuestionType.fillNumber,
+        prompt: 'Tính nhẩm: 4,25 × 100 = ?',
+        answer: '425',
+        calc: "Decimal('4.25') * Decimal('100')",
+      );
+      for (var seed = 1; seed <= 30; seed++) {
+        final v = makeVariant(q, random: Random(seed));
+        if (v == null) continue;
+        expect(v.prompt, contains('× 100'));
+        expect(v.calc, contains("Decimal('100')"));
+      }
+    });
+
+    test('số phần nguyên 0 giữ nguyên 0 khi đổi (0,4 → 0,x)', () {
+      final q = _q(
+        type: QuestionType.fillNumber,
+        prompt: 'Mỗi bước đi dài 0,4 m. Đi 10 bước được bao nhiêu mét?',
+        answer: '4',
+        calc: "Decimal('0.4') * Decimal('10')",
+      );
+      for (var seed = 1; seed <= 30; seed++) {
+        final v = makeVariant(q, random: Random(seed));
+        if (v == null) continue;
+        expect(v.prompt, contains(RegExp(r'0,\d m')));
+        expect(v.prompt, contains('10 bước'));
+      }
+    });
+
     test('không có calc thì không sinh', () {
       final q = Question(
         id: 'x_002',
@@ -456,5 +504,26 @@ void main() {
       expect(parseRationalNumber(v.answerText!)!.toString(),
           parseRationalNumber(expectStr)!.toString());
     });
+    test('hằng số công thức trùng dữ kiện (cổng 2 m, chu vi ×2) không bị đổi', () {
+      final q = _q(
+        type: QuestionType.fillNumber,
+        prompt:
+            'Một sân hình chữ nhật dài 14 m, rộng 9 m. Người ta rào xung quanh sân, chừa 2 m làm cổng. Hỏi hàng rào dài bao nhiêu mét?',
+        answer: '44',
+        calc: "(14+9)*2-2",
+      );
+      for (var seed = 1; seed <= 60; seed++) {
+        final v = makeVariant(q, random: Random(seed));
+        if (v == null) continue;
+        expect(v.prompt, contains('chừa 2 m'), reason: 'seed $seed');
+        // Đáp án phải bằng chu vi trừ cổng 2 m theo số mới trong đề.
+        final nums = RegExp(r'dài (\d+) m, rộng (\d+) m')
+            .firstMatch(v.prompt)!;
+        final dai = int.parse(nums.group(1)!);
+        final rong = int.parse(nums.group(2)!);
+        expect(v.answerText, '${(dai + rong) * 2 - 2}', reason: 'seed $seed');
+      }
+    });
+
   });
 }
