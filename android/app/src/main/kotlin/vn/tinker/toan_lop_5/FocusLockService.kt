@@ -304,11 +304,16 @@ class FocusLockService : Service() {
             Log.w(TAG, "queryEvents failed", e)
         }
         if (lastEventPkg.isEmpty()) return null
-        if (!isSoftAllowedPackage(lastEventPkg)) {
+        if (!OverlayDecision.isSoftAllowedPackage(
+                lastEventPkg, defaultImePackage()
+            )
+        ) {
             lastMeaningfulPkg = lastEventPkg
         }
         val effective =
-            if (isSoftAllowedPackage(lastEventPkg) &&
+            if (OverlayDecision.isSoftAllowedPackage(
+                    lastEventPkg, defaultImePackage()
+                ) &&
                 lastMeaningfulPkg.isNotEmpty()
             ) {
                 lastMeaningfulPkg
@@ -319,16 +324,30 @@ class FocusLockService : Service() {
         return effective
     }
 
-    private fun classify(pkg: String?): OverlayDecision.Foreground {
-        return when {
-            pkg == null -> OverlayDecision.Foreground.UNKNOWN
-            pkg == packageName -> OverlayDecision.Foreground.OWN
-            isHardAllowedPackage(pkg) ->
-                OverlayDecision.Foreground.HARD_ALLOWED
-            isSoftAllowedPackage(pkg) ->
-                OverlayDecision.Foreground.SOFT_ALLOWED
-            else -> OverlayDecision.Foreground.FOREIGN
+    private fun classify(pkg: String?): OverlayDecision.Foreground =
+        OverlayDecision.classifyPackage(
+            pkg, packageName, defaultImePackage()
+        )
+
+    /// Gói bàn phím mặc định máy đang dùng (đọc từ cài đặt hệ
+    /// thống, đệm 30 giây): bàn phím nào cũng được phép mềm,
+    /// không phụ thuộc danh sách tên gói đoán trước.
+    private var cachedImePackage: String? = null
+    private var cachedImeAtMs: Long = 0
+
+    private fun defaultImePackage(): String? {
+        val now = SystemClock.elapsedRealtime()
+        if (now - cachedImeAtMs < 30_000L) return cachedImePackage
+        cachedImeAtMs = now
+        cachedImePackage = try {
+            Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD
+            )?.substringBefore('/')
+        } catch (_: Exception) {
+            null
         }
+        return cachedImePackage
     }
 
     /// Thử kéo app Toán về tự động (moveTaskToFront + startActivity).
@@ -503,25 +522,6 @@ class FocusLockService : Service() {
         } catch (_: Exception) {
             // View đã bị hệ thống gỡ: bỏ qua.
         }
-    }
-
-    /// Được phép tuyệt đối: cuộc gọi đến/trình gọi điện, hộp thoại
-    /// cấp quyền hệ thống. Không bao giờ che khi các app này ở
-    /// tiền cảnh.
-    private fun isHardAllowedPackage(pkg: String): Boolean {
-        if (pkg.contains("incallui") || pkg.contains("telecom") ||
-            pkg.contains("dialer")
-        ) return true
-        if (pkg.contains("permissioncontroller")) return true
-        return false
-    }
-
-    /// Được phép mềm: bàn phím. Hiện bàn phím không tự nó là vi
-    /// phạm (bé nhập đáp án trong app Toán cũng cần bàn phím).
-    private fun isSoftAllowedPackage(pkg: String): Boolean {
-        return pkg.contains("inputmethod") || pkg.contains("keyboard") ||
-            pkg.contains("honeykey") || pkg.contains("swiftkey") ||
-            pkg.contains("gboard")
     }
 
     companion object {

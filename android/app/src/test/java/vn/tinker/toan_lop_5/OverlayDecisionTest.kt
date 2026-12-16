@@ -155,4 +155,55 @@ class OverlayDecisionTest {
             )
         )
     }
+
+    @Test
+    fun `ban phim samsung honeyboard la goi mem khong phai app la`() {
+        // Lỗi anh gặp ở Thi thử sáng 16/12/2026: bàn phím Samsung
+        // com.samsung.android.honeyboard bị coi là app lạ nên màn
+        // che hiện ngay trong bài khi nhập số.
+        assertEquals(
+            OverlayDecision.Foreground.SOFT_ALLOWED,
+            OverlayDecision.classifyPackage(
+                "com.samsung.android.honeyboard",
+                "vn.tinker.toan_lop_5",
+                null
+            )
+        )
+    }
+
+    @Test
+    fun `ban phim mac dinh cua may luon la goi mem`() {
+        assertEquals(
+            OverlayDecision.Foreground.SOFT_ALLOWED,
+            OverlayDecision.classifyPackage(
+                "com.example.phimla",
+                "vn.tinker.toan_lop_5",
+                "com.example.phimla"
+            )
+        )
+    }
+
+    @Test
+    fun `thanh thong bao systemui la goi mem`() {
+        assertEquals(
+            OverlayDecision.Foreground.SOFT_ALLOWED,
+            OverlayDecision.classifyPackage(
+                "com.android.systemui",
+                "vn.tinker.toan_lop_5",
+                null
+            )
+        )
+    }
+
+    @Test
+    fun `may tinh van la app la bi che`() {
+        assertEquals(
+            OverlayDecision.Foreground.FOREIGN,
+            OverlayDecision.classifyPackage(
+                "com.sec.android.app.popupcalculator",
+                "vn.tinker.toan_lop_5",
+                "com.samsung.android.honeyboard"
+            )
+        )
+    }
 }

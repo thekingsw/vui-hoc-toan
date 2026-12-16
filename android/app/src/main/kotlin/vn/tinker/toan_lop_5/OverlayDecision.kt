@@ -42,6 +42,58 @@ object OverlayDecision {
         val graceUntilMs: Long
     )
 
+    /// Phân loại gói tiền cảnh (thuần, có unit test). Bàn phím
+    /// Samsung là com.samsung.android.honeyboard — bản cũ chỉ
+    /// nhận "honeykey" nên bàn phím bị coi là app lạ, màn che
+    /// "Đang làm bài mà!" hiện ngay trong bài khi bé nhập số
+    /// (anh gặp ở Thi thử sáng 16/12/2026). Ngoài danh sách tên,
+    /// gói của bàn phím mặc định máy đang dùng luôn được phép
+    /// mềm. Thanh thông báo (systemui) cũng mềm: kéo xuống xem
+    /// không phải thoát bài, bấm thông báo mở app lạ thì app đó
+    /// vẫn bị che như thường.
+    fun classifyPackage(
+        pkg: String?,
+        ownPackage: String,
+        defaultImePackage: String?
+    ): Foreground {
+        return when {
+            pkg == null -> Foreground.UNKNOWN
+            pkg == ownPackage -> Foreground.OWN
+            isHardAllowedPackage(pkg) -> Foreground.HARD_ALLOWED
+            isSoftAllowedPackage(pkg, defaultImePackage) ->
+                Foreground.SOFT_ALLOWED
+            else -> Foreground.FOREIGN
+        }
+    }
+
+    /// Được phép tuyệt đối: cuộc gọi đến/trình gọi điện, hộp
+    /// thoại cấp quyền hệ thống.
+    fun isHardAllowedPackage(pkg: String): Boolean {
+        if (pkg.contains("incallui") || pkg.contains("telecom") ||
+            pkg.contains("dialer")
+        ) return true
+        if (pkg.contains("permissioncontroller")) return true
+        return false
+    }
+
+    /// Được phép mềm: bàn phím (nhập đáp án trong app cũng cần)
+    /// + thanh thông báo hệ thống.
+    fun isSoftAllowedPackage(
+        pkg: String,
+        defaultImePackage: String? = null
+    ): Boolean {
+        if (defaultImePackage != null && pkg == defaultImePackage) {
+            return true
+        }
+        return pkg.contains("inputmethod") ||
+            pkg.contains("keyboard") ||
+            pkg.contains("honeyboard") ||
+            pkg.contains("honeykey") ||
+            pkg.contains("swiftkey") ||
+            pkg.contains("gboard") ||
+            pkg == "com.android.systemui"
+    }
+
     fun decide(input: Input): Action {
         if (!input.active) return Action.HIDE
         if (!input.overlayPermission || !input.usageAccess) {
