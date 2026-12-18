@@ -524,6 +524,29 @@ void main() {
         expect(v.answerText, '${(dai + rong) * 2 - 2}', reason: 'seed $seed');
       }
     });
+    test('bước trung gian phải chia hết như câu gốc (51 bánh/6 hộp)', () {
+      // Vụ 18/12/2026: 24 bánh chia 6 hộp bị đổi thành 51 bánh,
+      // đáp án cuối 17 nguyên nhưng mỗi hộp 8,5 bánh.
+      final q = _q(
+        type: QuestionType.fillNumber,
+        prompt:
+            'Một cửa hàng có 24 chiếc bánh quy chia đều vào 6 hộp. Đã bán đi một phần ba số hộp bánh. Hỏi đã bán đi bao nhiêu chiếc bánh quy?',
+        answer: '8',
+        calc: '(6 / 3) * (24 / 6)',
+      );
+      for (var seed = 1; seed <= 200; seed++) {
+        final v = makeVariant(q, random: Random(seed));
+        if (v == null) continue;
+        final nums = RegExp(r'có (\d+) chiếc bánh quy chia đều vào (\d+) hộp')
+            .firstMatch(v.prompt)!;
+        final banh = int.parse(nums.group(1)!);
+        final hop = int.parse(nums.group(2)!);
+        expect(banh % hop, 0,
+            reason: 'seed $seed: $banh bánh không chia hết cho $hop hộp');
+        expect(hop % 3, 0, reason: 'seed $seed: $hop hộp không chia hết 3');
+        expect(v.answerText, '${banh ~/ 3}', reason: 'seed $seed');
+      }
+    });
 
   });
 }

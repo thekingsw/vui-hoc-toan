@@ -87,21 +87,53 @@ class CalcValue {
 
 /// Tính biểu thức calc (Fraction/Decimal/round/int + số + toán tử).
 /// Trả null nếu không tính được.
-CalcValue? evalCalc(String expr) {
+CalcValue? evalCalc(String expr) => evalCalcTrace(expr)?.$1;
+
+/// Như [evalCalc] nhưng kèm giá trị mọi bước trung gian theo thứ tự
+/// tính, để chốt chặn biến thể so dạng từng bước với câu gốc
+/// (vụ 18/12/2026: 24 bánh chia 6 hộp đổi thành 51 bánh, đáp án
+/// cuối 51:3=17 vẫn nguyên nhưng bước 51:6=8,5 bánh/hộp vô lý).
+(CalcValue, List<CalcValue>)? evalCalcTrace(String expr) {
   try {
     final p = _Parser(expr);
     final v = p.parseExpr();
     p.expectEnd();
-    return v;
+    return (v, p.trace);
   } catch (_) {
     return null;
   }
+}
+
+/// Số chữ số thập phân cần để viết đúng giá trị này; 999 nếu không
+/// viết được dạng thập phân hữu hạn (vd 1/3).
+int _decimalPlaces(CalcValue v) {
+  var d = v.den;
+  var twos = 0;
+  var fives = 0;
+  while (d % BigInt.two == BigInt.zero) {
+    d ~/= BigInt.two;
+    twos++;
+  }
+  while (d % BigInt.from(5) == BigInt.zero) {
+    d ~/= BigInt.from(5);
+    fives++;
+  }
+  if (d != BigInt.one) return 999;
+  return twos > fives ? twos : fives;
 }
 
 class _Parser {
   _Parser(this.s);
   final String s;
   int i = 0;
+
+  /// Giá trị từng phép tính theo thứ tự thực hiện.
+  final List<CalcValue> trace = [];
+
+  CalcValue _record(CalcValue v) {
+    trace.add(v);
+    return v;
+  }
 
   void _skip() {
     while (i < s.length && (s[i] == ' ' || s[i] == '\t')) {
@@ -127,9 +159,9 @@ class _Parser {
     var v = _parseTerm();
     while (true) {
       if (_eat('+')) {
-        v = v + _parseTerm();
+        v = _record(v + _parseTerm());
       } else if (_eat('-')) {
-        v = v - _parseTerm();
+        v = _record(v - _parseTerm());
       } else {
         return v;
       }
@@ -140,9 +172,9 @@ class _Parser {
     var v = _parseFactor();
     while (true) {
       if (_eat('*')) {
-        v = v * _parseFactor();
+        v = _record(v * _parseFactor());
       } else if (_eat('/')) {
-        v = v / _parseFactor();
+        v = _record(v / _parseFactor());
       } else {
         return v;
       }
@@ -175,7 +207,7 @@ class _Parser {
           if (!_eat(',')) throw const FormatException('Fraction thiếu ,');
           final b = parseExpr();
           if (!_eat(')')) throw const FormatException('thiếu )');
-          return a / b;
+          return _record(a / b);
         case 'Decimal':
           _skip();
           String str;
@@ -202,11 +234,11 @@ class _Parser {
             places = p.num.toInt();
           }
           if (!_eat(')')) throw const FormatException('thiếu )');
-          return v.roundTo(places);
+          return _record(v.roundTo(places));
         case 'int':
           final v = parseExpr();
           if (!_eat(')')) throw const FormatException('thiếu )');
-          return CalcValue(v.num ~/ v.den, BigInt.one);
+          return _record(CalcValue(v.num ~/ v.den, BigInt.one));
       }
     }
     throw const FormatException('không đọc được');
@@ -410,8 +442,9 @@ Question? makeVariant(Question q, {Random? random}) {
   final calc = q.calc;
   final answer = q.answerText;
   if (calc == null || calc.isEmpty || answer == null) return null;
-  final oldValue = evalCalc(calc);
-  if (oldValue == null) return null;
+  final oldEval = evalCalcTrace(calc);
+  if (oldEval == null) return null;
+  final oldValue = oldEval.$1;
 
   // Các số trong calc; chỉ thay số xuất hiện trong đề (dữ kiện).
   final numRe = RegExp(r'\d+(\.\d+)?');
@@ -462,9 +495,26 @@ Question? makeVariant(Question q, {Random? random}) {
       (_) => replaceMap[old]!,
     );
   }
-  final newValue = evalCalc(newCalc);
-  if (newValue == null || newValue.isNegative || newValue == oldValue) {
+  final newEval = evalCalcTrace(newCalc);
+  if (newEval == null) return null;
+  final newValue = newEval.$1;
+  if (newValue.isNegative || newValue == oldValue) {
     return null;
+  }
+  // Mọi bước trung gian phải giữ dạng như câu gốc: gốc ra số
+  // nguyên (chia hết) thì biến thể cũng phải nguyên, gốc gọn k
+  // chữ số thập phân thì biến thể không được lố hơn, gốc không
+  // âm thì biến thể không được âm giữa chừng. Chỉ kiểm đáp án
+  // cuối là lọt ca 51 bánh chia 6 hộp (18/12/2026): đáp án 17
+  // nguyên nhưng mỗi hộp 8,5 bánh.
+  final oldTrace = oldEval.$2;
+  final newTrace = newEval.$2;
+  if (oldTrace.length != newTrace.length) return null;
+  for (var k = 0; k < oldTrace.length; k++) {
+    if (_decimalPlaces(newTrace[k]) > _decimalPlaces(oldTrace[k])) {
+      return null;
+    }
+    if (!oldTrace[k].isNegative && newTrace[k].isNegative) return null;
   }
   // Câu "hơn" hỏi hiệu số: đáp án mới bằng 0 nghĩa là hai phía
   // bằng nhau, trái tiền đề "rộng hơn/nhiều hơn" trong đề (Aria

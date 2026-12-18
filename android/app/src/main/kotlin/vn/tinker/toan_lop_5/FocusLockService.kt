@@ -190,7 +190,17 @@ class FocusLockService : Service() {
                     }
                     OverlayDecision.Action.HIDE -> hideOverlay()
                     OverlayDecision.Action.KEEP -> {
-                        // Bàn phím/chưa nhận diện: giữ nguyên.
+                        // Bàn phím/chưa nhận diện: giữ nguyên màn
+                        // che, nhưng nếu màn che đang hiện mà app
+                        // chưa về được tiền cảnh thì vẫn thử kéo
+                        // về tiếp (anh gặp 18/12: thoát mấy lần
+                        // xong màn che kẹt mãi, bấm quay lại không
+                        // ăn vì app không về được).
+                        if (FocusLockState.overlayShown &&
+                            !FocusLockState.ownAppForeground
+                        ) {
+                            pullBack(foregroundPkg ?: "")
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -473,9 +483,17 @@ class FocusLockService : Service() {
                     // vì còn thấy gói lạ cũ (lỗi anh gặp 13/12).
                     FocusLockState.graceUntilMs =
                         SystemClock.elapsedRealtime() + BUTTON_GRACE_MS
-                    hideOverlay()
+                    // Kéo app về TRƯỚC khi gỡ màn che: màn che đang
+                    // hiện là cửa sổ nhìn thấy của app, gỡ trước
+                    // thì Android chặn startActivity từ nền, app
+                    // không về được, hết ân hạn màn che hiện lại
+                    // mãi (anh gặp 18/12: thoát mấy lần xong bấm
+                    // quay lại không ăn). App về tiền cảnh thì
+                    // onResume tự gỡ màn che; vòng quét cũng gỡ
+                    // theo OverlayDecision.
                     lastPullBackAt = 0
                     pullBack(FocusLockState.lastForegroundPkg)
+                    hideOverlay()
                 }
             })
             val params = WindowManager.LayoutParams(
@@ -531,7 +549,7 @@ class FocusLockService : Service() {
         private const val TOAST_THROTTLE_MS = 3000L
         private const val EVENT_WINDOW_MS = 15_000L
         private const val FIRST_EVENT_WINDOW_MS = 60_000L
-        private const val BUTTON_GRACE_MS = 2_500L
+        private const val BUTTON_GRACE_MS = 10_000L
         private const val EMERGENCY_HOLD_MS = 5_000L
         private const val EMERGENCY_GRACE_MS = 10_000L
         private const val NOTIFICATION_ID = 20261213
