@@ -17,7 +17,8 @@ class OverlayDecisionTest {
         ownForegroundAtMs: Long = 0,
         latestForeignAtMs: Long = 0,
         nowMs: Long = 10_000,
-        graceUntilMs: Long = 0
+        buttonTapAtMs: Long = 0,
+        emergencyUntilMs: Long = 0
     ) = OverlayDecision.Input(
         active = active,
         overlayPermission = overlayPermission,
@@ -27,35 +28,92 @@ class OverlayDecisionTest {
         ownForegroundAtMs = ownForegroundAtMs,
         latestForeignAtMs = latestForeignAtMs,
         nowMs = nowMs,
-        graceUntilMs = graceUntilMs
+        buttonTapAtMs = buttonTapAtMs,
+        emergencyUntilMs = emergencyUntilMs
     )
 
     @Test
-    fun `goi la tien canh sau an han thi hien man che`() {
+    fun `goi la tien canh thi hien man che`() {
         assertEquals(
             OverlayDecision.Action.SHOW,
-            OverlayDecision.decide(input())
+            OverlayDecision.decide(input(latestForeignAtMs = 9_000))
         )
     }
 
     @Test
-    fun `bam nut quay lai xong khong hien lai trong an han`() {
-        // Bấm nút lúc 10s, ân hạn tới 12,5s; UsageStats còn báo
-        // gói lạ cũ ở vòng quét 10,5s -> phải gỡ/giữ ẩn.
+    fun `bam nut quay lai xong su kien cu khong hien lai`() {
+        // Gói lạ lên tiền cảnh 9s, bấm nút quay lại 10s, vòng quét
+        // 10,5s còn thấy sự kiện cũ -> chờ kéo app về, giữ ẩn.
         assertEquals(
             OverlayDecision.Action.HIDE,
             OverlayDecision.decide(
-                input(nowMs = 10_500, graceUntilMs = 12_500)
+                input(
+                    latestForeignAtMs = 9_000,
+                    buttonTapAtMs = 10_000,
+                    nowMs = 10_500
+                )
             )
         )
     }
 
     @Test
-    fun `goi la van tien canh that sau an han thi hien lai`() {
+    fun `cho keo ve qua lau thi hien lai`() {
         assertEquals(
             OverlayDecision.Action.SHOW,
             OverlayDecision.decide(
-                input(nowMs = 13_000, graceUntilMs = 12_500)
+                input(
+                    latestForeignAtMs = 9_000,
+                    buttonTapAtMs = 10_000,
+                    nowMs = 13_500
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `home tiep sau khi bam nut thi che ngay`() {
+        // Anh test 18/12: HOME 2 lần thoát được vì ân hạn mù.
+        // Bấm nút 10s, app về resume 10,5s, bé HOME 11s (sự kiện
+        // lạ mới hơn cả mốc bấm nút lẫn resume) -> che ngay.
+        assertEquals(
+            OverlayDecision.Action.SHOW,
+            OverlayDecision.decide(
+                input(
+                    ownForegroundAtMs = 10_500,
+                    latestForeignAtMs = 11_000,
+                    buttonTapAtMs = 10_000,
+                    nowMs = 11_500
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `home thang tu bai thi che ngay`() {
+        // Đang làm bài (resume 5s), bé HOME 10s -> che ngay,
+        // không chờ ân hạn nào.
+        assertEquals(
+            OverlayDecision.Action.SHOW,
+            OverlayDecision.decide(
+                input(
+                    ownForegroundAtMs = 5_000,
+                    latestForeignAtMs = 10_000,
+                    nowMs = 10_500
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `thoat khan phu huynh thi khong che trong an han`() {
+        assertEquals(
+            OverlayDecision.Action.HIDE,
+            OverlayDecision.decide(
+                input(
+                    latestForeignAtMs = 9_000,
+                    nowMs = 10_500,
+                    emergencyUntilMs = 20_000
+                )
             )
         )
     }
@@ -79,7 +137,7 @@ class OverlayDecisionTest {
     @Test
     fun `goi la moi hon luc app minh resume thi van che`() {
         // Bé switch đi sau khi app resume: sự kiện lạ 12s > resume
-        // 11s, ân hạn resume đã hết -> che.
+        // 11s -> che ngay.
         assertEquals(
             OverlayDecision.Action.SHOW,
             OverlayDecision.decide(
@@ -87,8 +145,7 @@ class OverlayDecisionTest {
                     ownAppForeground = true,
                     ownForegroundAtMs = 11_000,
                     latestForeignAtMs = 12_000,
-                    nowMs = 13_000,
-                    graceUntilMs = 12_500
+                    nowMs = 12_500
                 )
             )
         )

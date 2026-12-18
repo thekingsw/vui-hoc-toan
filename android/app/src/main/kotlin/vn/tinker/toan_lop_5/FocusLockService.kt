@@ -79,11 +79,15 @@ object FocusLockState {
     @Volatile
     var latestForeignAtMs: Long = 0
 
-    /// Mốc hết ân hạn không hiện lại màn che (elapsedRealtime):
-    /// sau khi bấm nút quay lại / nhấn giữ thoát khẩn / app vừa
-    /// về tiền cảnh, chờ UsageStats cập nhật kịp.
+    /// Thời điểm bấm nút "Quay lại làm bài" gần nhất
+    /// (elapsedRealtime): chỉ chờ kéo app về đối với sự kiện gói
+    /// lạ cũ trước mốc này, sự kiện lạ mới che ngay.
     @Volatile
-    var graceUntilMs: Long = 0
+    var buttonTapAtMs: Long = 0
+
+    /// Mốc hết ân hạn thoát khẩn của phụ huynh (elapsedRealtime).
+    @Volatile
+    var emergencyUntilMs: Long = 0
 
     /// Service đăng ký để MainActivity yêu cầu gỡ màn che ngay
     /// (onResume / exit) thay vì chờ vòng quét 500ms.
@@ -180,7 +184,8 @@ class FocusLockService : Service() {
                         ownForegroundAtMs = FocusLockState.ownForegroundAtMs,
                         latestForeignAtMs = FocusLockState.latestForeignAtMs,
                         nowMs = SystemClock.elapsedRealtime(),
-                        graceUntilMs = FocusLockState.graceUntilMs
+                        buttonTapAtMs = FocusLockState.buttonTapAtMs,
+                        emergencyUntilMs = FocusLockState.emergencyUntilMs
                     )
                 )
                 when (action) {
@@ -429,7 +434,7 @@ class FocusLockService : Service() {
             // che (bé khó tự khám phá); hướng dẫn nằm ở Góc phụ huynh.
             val emergencyExit = Runnable {
                 Log.d(TAG, "overlay emergency long-press exit")
-                FocusLockState.graceUntilMs =
+                FocusLockState.emergencyUntilMs =
                     SystemClock.elapsedRealtime() + EMERGENCY_GRACE_MS
                 hideOverlay()
                 try {
@@ -478,11 +483,13 @@ class FocusLockService : Service() {
                 minHeight = dp(60)
                 setOnClickListener {
                     Log.d(TAG, "overlay button tapped")
-                    // Ân hạn: chờ app về tiền cảnh + UsageStats cập
-                    // nhật, vòng quét không hiện lại màn che ngay
-                    // vì còn thấy gói lạ cũ (lỗi anh gặp 13/12).
-                    FocusLockState.graceUntilMs =
-                        SystemClock.elapsedRealtime() + BUTTON_GRACE_MS
+                    // Ghi mốc bấm nút: vòng quét chỉ chờ kéo app về
+                    // đối với sự kiện gói lạ cũ trước mốc này; bé
+                    // bấm HOME tiếp là sự kiện mới, che ngay (ân
+                    // hạn mù trước đây làm HOME 2 lần thoát được,
+                    // anh test 18/12).
+                    FocusLockState.buttonTapAtMs =
+                        SystemClock.elapsedRealtime()
                     // Kéo app về TRƯỚC khi gỡ màn che: màn che đang
                     // hiện là cửa sổ nhìn thấy của app, gỡ trước
                     // thì Android chặn startActivity từ nền, app
@@ -549,7 +556,6 @@ class FocusLockService : Service() {
         private const val TOAST_THROTTLE_MS = 3000L
         private const val EVENT_WINDOW_MS = 15_000L
         private const val FIRST_EVENT_WINDOW_MS = 60_000L
-        private const val BUTTON_GRACE_MS = 10_000L
         private const val EMERGENCY_HOLD_MS = 5_000L
         private const val EMERGENCY_GRACE_MS = 10_000L
         private const val NOTIFICATION_ID = 20261213

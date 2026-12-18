@@ -11,9 +11,13 @@ package vn.tinker.toan_lop_5
 /// - App Toán đang tiền cảnh (MainActivity onResume báo) và chưa
 ///   có sự kiện gói lạ nào mới hơn thời điểm onResume: gỡ màn che,
 ///   bất kể UsageStats còn báo gói cũ.
-/// - Trong thời gian ân hạn (sau khi bấm nút quay lại / nhấn giữ
-///   thoát khẩn / app vừa về tiền cảnh): không hiện lại.
-/// - Gói lạ thật sự ở tiền cảnh sau ân hạn: hiện màn che.
+/// - Sau khi bấm nút quay lại, chỉ chờ kéo app về đối với sự kiện
+///   gói lạ CŨ (trước lúc bấm nút). Sự kiện gói lạ MỚI (bé bấm
+///   HOME tiếp) thì hiện màn che ngay, không ân hạn — ân hạn mù
+///   10 giây làm HOME 2 lần là thoát được, mấy giây sau màn che
+///   mới hiện (anh test 18/12/2026).
+/// - Nhấn giữ thoát khẩn của phụ huynh: ân hạn thật, không che.
+/// - Gói lạ thật sự ở tiền cảnh: hiện màn che.
 /// - Gói cho phép cứng (cuộc gọi, hộp thoại quyền): gỡ.
 /// - Gói cho phép mềm (bàn phím) / chưa nhận diện được: giữ nguyên.
 object OverlayDecision {
@@ -38,9 +42,17 @@ object OverlayDecision {
         val latestForeignAtMs: Long,
         /// Hiện tại (elapsedRealtime).
         val nowMs: Long,
-        /// Mốc hết ân hạn không hiện lại (elapsedRealtime).
-        val graceUntilMs: Long
+        /// Thời điểm bấm nút "Quay lại làm bài" gần nhất
+        /// (elapsedRealtime); 0 nếu chưa bấm.
+        val buttonTapAtMs: Long = 0,
+        /// Mốc hết ân hạn thoát khẩn của phụ huynh
+        /// (elapsedRealtime).
+        val emergencyUntilMs: Long = 0
     )
+
+    /// Chờ kéo app về sau khi bấm nút quay lại: chỉ áp cho sự
+    /// kiện gói lạ cũ trước lúc bấm.
+    const val PULL_BACK_WAIT_MS: Long = 3_000L
 
     /// Phân loại gói tiền cảnh (thuần, có unit test). Bàn phím
     /// Samsung là com.samsung.android.honeyboard — bản cũ chỉ
@@ -109,9 +121,23 @@ object OverlayDecision {
         return when (input.foreground) {
             Foreground.OWN, Foreground.HARD_ALLOWED -> Action.HIDE
             Foreground.SOFT_ALLOWED, Foreground.UNKNOWN -> Action.KEEP
-            Foreground.FOREIGN ->
-                if (input.nowMs < input.graceUntilMs) Action.HIDE
-                else Action.SHOW
+            Foreground.FOREIGN -> when {
+                // Thoát khẩn của phụ huynh: không che trong ân hạn.
+                input.nowMs < input.emergencyUntilMs -> Action.HIDE
+                // Sự kiện gói lạ cũ trước lúc app mình resume.
+                input.latestForeignAtMs <= input.ownForegroundAtMs ->
+                    Action.HIDE
+                // Vừa bấm nút quay lại, sự kiện lạ là sự kiện cũ
+                // trước lúc bấm: chờ kéo app về, chưa hiện lại.
+                input.buttonTapAtMs > 0 &&
+                    input.latestForeignAtMs <= input.buttonTapAtMs &&
+                    input.nowMs <
+                        input.buttonTapAtMs + PULL_BACK_WAIT_MS ->
+                    Action.HIDE
+                // Gói lạ mới thật (HOME/switch sau khi app đã về,
+                // hoặc chờ kéo về quá lâu): che ngay.
+                else -> Action.SHOW
+            }
         }
     }
 }

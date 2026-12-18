@@ -139,17 +139,14 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    // App Toán tiền cảnh thật: báo cho gác cổng gỡ màn che ngay và
-    // ân hạn ngắn, không để UsageStats cũ (còn báo gói lạ) làm màn
-    // che hiện lại đè lên chính app Toán (lỗi anh gặp tối 13/12).
+    // App Toán tiền cảnh thật: báo cho gác cổng gỡ màn che ngay.
+    // Không ân hạn mù sau resume: sự kiện gói lạ cũ đã được phân
+    // biệt bằng ownForegroundAtMs, ân hạn mù làm bé HOME tiếp
+    // thoát được mấy giây (anh test 18/12).
     override fun onResume() {
         super.onResume()
         FocusLockState.ownAppForeground = true
         FocusLockState.ownForegroundAtMs = SystemClock.elapsedRealtime()
-        val grace = SystemClock.elapsedRealtime() + 1_500L
-        if (grace > FocusLockState.graceUntilMs) {
-            FocusLockState.graceUntilMs = grace
-        }
         FocusLockState.hideOverlayRequest?.invoke()
     }
 
