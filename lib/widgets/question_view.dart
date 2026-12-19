@@ -8,6 +8,36 @@ import 'fraction_view.dart';
 /// Trạng thái trả lời 1 câu trong Practice / Quiz.
 enum AnswerState { unanswered, correct, wrongRetry, wrongFinal }
 
+/// Căn đặt tính theo dấu phẩy thập phân (chuẩn SGK): phần
+/// nguyên đệm khoảng trắng hình cho thẳng hàng, phần thập
+/// phân thiếu thì thêm 0 ở cuối (hiện màu xám). Trước đây căn
+/// phải cả chuỗi nên 83,5 − 46,75 bị lệch dấu phẩy, chữ số 5
+/// của 83,5 thẳng hàng phần trăm của 46,75 (anh chụp 17/12).
+(String, String, int, int) alignColumnNumbers(
+    String a, String b) {
+  (String, String) split(String s) {
+    final i = s.indexOf(',');
+    return i < 0 ? (s, '') : (s.substring(0, i), s.substring(i + 1));
+  }
+
+  final (aInt, aDec) = split(a.trim());
+  final (bInt, bDec) = split(b.trim());
+  final intWidth = aInt.length > bInt.length ? aInt.length : bInt.length;
+  final decWidth = aDec.length > bDec.length ? aDec.length : bDec.length;
+  String pad(String intPart, String decPart) {
+    final left = '\u2007' * (intWidth - intPart.length) + intPart;
+    return decWidth == 0 ? left : '$left,$decPart';
+  }
+
+  return (
+    pad(aInt, aDec),
+    pad(bInt, bDec),
+    decWidth - aDec.length,
+    decWidth - bDec.length,
+  );
+}
+
+
 /// Một đường nối của câu nối cặp (tọa độ trong khung hai cột).
 class MatchConnection {
   const MatchConnection({
@@ -821,6 +851,22 @@ class _QuestionViewState extends State<QuestionView> {
     final b = '${col['b'] ?? ''}';
     final op = '${col['op'] ?? '+'}';
     const style = TextStyle(fontSize: 30, fontWeight: FontWeight.bold);
+    // Anh chốt 19/12/2026: nhân/chia cho bé luyện giấy, app chỉ
+    // ghi ngang a × b / a : b, không khung đặt tính dọc. Cộng/trừ
+    // giữ khung đặt tính căn dấu phẩy cho dễ nhìn.
+    final horizontal = op == '×' || op == ':';
+    final (aAligned, bAligned, aZeros, bZeros) =
+        alignColumnNumbers(a, b);
+    Widget alignedText(String aligned, int zeros) => Text.rich(
+          TextSpan(children: [
+            TextSpan(text: aligned, style: style),
+            if (zeros > 0)
+              TextSpan(
+                text: '0' * zeros,
+                style: style.copyWith(color: Colors.grey.shade500),
+              ),
+          ]),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -832,25 +878,28 @@ class _QuestionViewState extends State<QuestionView> {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.grey.shade400, width: 1.5),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(a, style: style),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(op, style: style),
-                    const SizedBox(width: 14),
-                    Text(b, style: style),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Container(height: 3, width: 130, color: Colors.black87),
-                const SizedBox(height: 6),
-                const Text('?', style: style),
-              ],
-            ),
+            child: horizontal
+                ? Text('$a $op $b = ?', style: style)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      alignedText(aAligned, aZeros),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(op, style: style),
+                          const SizedBox(width: 14),
+                          alignedText(bAligned, bZeros),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                          height: 3, width: 130, color: Colors.black87),
+                      const SizedBox(height: 6),
+                      const Text('?', style: style),
+                    ],
+                  ),
           ),
         ),
         const SizedBox(height: 16),
