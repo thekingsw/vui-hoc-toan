@@ -194,6 +194,7 @@ List<Question> selectQuizQuestions(
   int easyCount = 4,
   int mediumCount = 6,
   Random? random,
+  Map<String, int> seenCounts = const {},
 }) {
   final rng = random ?? Random();
   final easy =
@@ -202,6 +203,15 @@ List<Question> selectQuizQuestions(
       bossPool.where((q) => q.difficulty == 2).toList()..shuffle(rng);
   final hard =
       bossPool.where((q) => q.difficulty >= 3).toList()..shuffle(rng);
+  void preferLessSeen(List<Question> pool) {
+    if (seenCounts.isEmpty) return;
+    pool.sort((a, b) =>
+        (seenCounts[a.id] ?? 0).compareTo(seenCounts[b.id] ?? 0));
+  }
+
+  preferLessSeen(easy);
+  preferLessSeen(medium);
+  preferLessSeen(hard);
   final picked = <Question>[];
   final int target;
   if (hard.isEmpty) {
@@ -220,6 +230,7 @@ List<Question> selectQuizQuestions(
     ...medium.skip(picked.where((q) => q.difficulty == 2).length),
     ...hard.skip(picked.where((q) => q.difficulty >= 3).length),
   ]..shuffle(rng);
+  preferLessSeen(remaining);
   while (picked.length < target && remaining.isNotEmpty) {
     picked.add(remaining.removeAt(0));
   }

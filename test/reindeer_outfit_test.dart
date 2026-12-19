@@ -228,7 +228,7 @@ void main() {
 
       AppDatabase.testDatabasePath = v27Path;
       final upgraded = await appDb.db;
-      expect(await upgraded.getVersion(), 30); // v30: trần kỹ năng + hàng đợi sự kiện (GĐ2)
+      expect(await upgraded.getVersion(), 31); // v31: question_exposure + answer_log.reserve_id (câu dự phòng)
 
       appDb.activeProfileId = 1;
       expect(await appDb.ownedItemIds(),

@@ -85,6 +85,9 @@ class Question {
     this.hint,
     this.explanation,
     this.calc,
+    this.reserveOf,
+    this.variantMode = 'auto',
+    this.reserveId,
     this.tags = const [],
     this.figure,
   });
@@ -123,6 +126,33 @@ class Question {
   /// Biểu thức kiểm chứng (vd "Fraction(3,4)+Fraction(1,2)") — app dùng
   /// để sinh câu biến thể khi ôn lại, bé không nhìn thấy.
   final String? calc;
+  final String? reserveOf;
+  final String variantMode;
+
+  /// ID nội dung dự phòng đã hiển thị. [id] vẫn là ID dùng để tính tiến độ.
+  final String? reserveId;
+
+  Question asReserveFor(Question original) => Question(
+        id: original.id,
+        lessonId: original.lessonId,
+        type: type,
+        difficulty: original.difficulty,
+        prompt: prompt,
+        options: options,
+        answerRaw: answerRaw,
+        statements: statements,
+        pairs: pairs,
+        items: items,
+        bank: bank,
+        column: column,
+        unit: unit,
+        hint: hint,
+        explanation: explanation,
+        calc: calc,
+        tags: original.tags,
+        figure: figure,
+        reserveId: id,
+      );
   final List<String> tags;
 
   /// Object figure (vd. {"kind": "trapezoid", "a": 24, ...}). GĐ1 chưa vẽ.
@@ -196,6 +226,8 @@ class Question {
       hint: json['hint'] as String?,
       explanation: json['explanation'] as String?,
       calc: json['calc'] as String?,
+      reserveOf: json['reserve_of'] as String?,
+      variantMode: json['variant_mode'] as String? ?? 'auto',
       tags: json['tags'] is List
           ? List<String>.from((json['tags'] as List).map((e) => '$e'))
           : const [],
@@ -262,9 +294,10 @@ class IslandData {
     required this.title,
     required this.order,
     required this.lessons,
-    required this.questions,
+    required List<Question> questions,
     this.grade = 5,
-  });
+  })  : questions = questions.where((q) => q.reserveOf == null).toList(),
+        reserveQuestions = questions.where((q) => q.reserveOf != null).toList();
 
   final String islandId;
   final String title;
@@ -274,6 +307,7 @@ class IslandData {
   final int grade;
   final List<Lesson> lessons;
   final List<Question> questions;
+  final List<Question> reserveQuestions;
 
   List<Lesson> get lessonsOnly => lessons.where((l) => !l.isBoss).toList();
   Lesson? get bossLesson {

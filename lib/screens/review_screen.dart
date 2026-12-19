@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -84,6 +85,12 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       for (final island in islands.values)
         for (final q in island.questions) q.id: q,
     };
+    final reservesByIsland = {
+      for (final island in islands.values)
+        island.islandId: island.reserveQuestions,
+    };
+    final lastSeen = await db.reserveLastSeen();
+    if (!mounted) return;
     for (final island in islands.values) {
       for (final lesson in island.lessons) {
         _islandOfLesson[lesson.lessonId] = island.islandId;
@@ -91,22 +98,30 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
     setState(() {
       _questions = [
-        for (final e in due)
-          if (byId.containsKey(e.questionId)) _withVariant(byId[e.questionId]!),
+        for (final q in due.map((e) => byId[e.questionId]).whereType<Question>())
+          questionForAttempt(
+            q,
+            repeated: true,
+            reserves: reservesByIsland[_islandOfLesson[q.lessonId]] ?? const [],
+            lastSeen: lastSeen,
+          ),
       ];
       _loading = false;
     });
-    _tracker.questionShown(0);
+    _questionShown();
   }
 
-  /// Ưu tiên câu biến thể (đổi số, tính lại đáp án) để bé luyện đúng dạng
-  /// thay vì nhớ đáp án cũ. Không sinh được thì dùng câu gốc.
-  Question _withVariant(Question q) {
-    for (var i = 0; i < 3; i++) {
-      final v = makeVariant(q, random: Random());
-      if (v != null) return v;
+  void _questionShown() {
+    final questions = _questions!;
+    if (questions.isEmpty) return;
+    _tracker.questionShown(_index);
+    final reserveId = questions[_index].reserveId;
+    if (reserveId != null) {
+      unawaited(ref.read(databaseProvider).recordQuestionExposure(
+            reserveId,
+            kind: 'reserve',
+          ));
     }
-    return q;
   }
 
   Future<void> _finish() async {
@@ -128,7 +143,12 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         wrongQuestions.add(questions[i]);
         combo = 0;
       }
-      await db.logAnswer(questions[i].id, ok, 'review');
+      await db.logAnswer(
+        questions[i].id,
+        ok,
+        'review',
+        reserveId: questions[i].reserveId,
+      );
       await quest.onAnswer(
         ok: ok,
         comboAfter: combo,
@@ -225,7 +245,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                       _index++;
                       _settled = false;
                     });
-                    _tracker.questionShown(_index);
+                    _questionShown();
                   }
                 },
                 reduceEffects: ref.watch(reduceEffectsProvider),
@@ -286,7 +306,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                               _index++;
                               _settled = false;
                             });
-                            _tracker.questionShown(_index);
+                            _questionShown();
                           }
                         }
                       : null,

@@ -58,6 +58,7 @@ const List<String> _profileDataTables = [
   'progress',
   'island_progress',
   'answer_log',
+  'question_exposure',
   'review_box',
   'skill_stats',
   'skill_window',
@@ -106,7 +107,7 @@ class AppDatabase {
         testDatabasePath ?? p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 30,
+      version: 31,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -400,10 +401,25 @@ class AppDatabase {
         if (oldVersion < 30) {
           await _createStatsTables(db);
         }
+        if (oldVersion < 31) {
+          await _createQuestionExposureTable(db);
+          final answerColumns = await db.rawQuery('PRAGMA table_info(answer_log)');
+          if (answerColumns.isNotEmpty) {
+            await db.execute('ALTER TABLE answer_log ADD COLUMN reserve_id TEXT');
+            await db.execute('''
+              INSERT INTO question_exposure(profile_id, kind, question_id, seen_count)
+              SELECT profile_id, 'boss', question_id, COUNT(*)
+              FROM answer_log WHERE mode = 'quiz'
+              GROUP BY profile_id, question_id
+            ''');
+          }
+        }
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
         await _createContentTables(db);
+        await _createQuestionExposureTable(db);
+        await db.execute('ALTER TABLE answer_log ADD COLUMN reserve_id TEXT');
         await db.insert('settings', {
           'id': 1,
           'sound_on': 1,
@@ -581,6 +597,17 @@ class AppDatabase {
   /// Bảng GĐ2 đợt mới (DB v30): trần kỹ năng, hàng đợi sự kiện
   /// thống kê, câu lượt luyện gần nhất. Dùng chung cho cài mới và
   /// nâng cấp.
+  static Future<void> _createQuestionExposureTable(Database db) => db.execute('''
+    CREATE TABLE question_exposure(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      profile_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      question_id TEXT NOT NULL,
+      seen_count INTEGER NOT NULL,
+      UNIQUE (profile_id, kind, question_id)
+    )
+  ''');
+
   static Future<void> _createStatsTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS skill_ceiling(
@@ -1258,7 +1285,12 @@ class AppDatabase {
   /// - skill_stats theo tag chính của câu (kỹ năng yếu nhất cho gợi ý học);
   /// - review_box: sai → vào hộp 1, hẹn ôn sau 1 ngày; đúng trong lượt
   ///   ôn (mode 'review') → lên hộp / tốt nghiệp.
-  Future<void> logAnswer(String questionId, bool correct, String mode) async {
+  Future<void> logAnswer(
+    String questionId,
+    bool correct,
+    String mode, {
+    String? reserveId,
+  }) async {
     final d = await db;
     final now = DateTime.now().millisecondsSinceEpoch;
     await d.insert('answer_log', {
@@ -1267,6 +1299,7 @@ class AppDatabase {
       'correct': correct ? 1 : 0,
       'answered_at': now,
       'mode': mode,
+      if (reserveId != null) 'reserve_id': reserveId,
     });
 
     // Kỹ năng chính = tag đầu tiên của câu trong kho nội dung.
@@ -1443,6 +1476,46 @@ class AppDatabase {
       total: (r['total'] as int?) ?? 0,
       correct: (r['correct'] as int?) ?? 0,
     );
+  }
+
+  Future<void> recordQuestionExposure(
+    String questionId, {
+    required String kind,
+  }) async {
+    final profileId = activeProfileId;
+    final d = await db;
+    // Thay hàng để lấy thứ tự mới kể cả khi hai câu hiện cùng mili giây.
+    await d.rawInsert('''
+      INSERT OR REPLACE INTO question_exposure(
+        profile_id, kind, question_id, seen_count
+      ) VALUES (?, ?, ?, 1 + COALESCE((
+        SELECT seen_count FROM question_exposure
+        WHERE profile_id = ? AND kind = ? AND question_id = ?
+      ), 0))
+    ''', [profileId, kind, questionId, profileId, kind, questionId]);
+  }
+
+  Future<Map<String, int>> reserveLastSeen() =>
+      _questionExposure('reserve', 'id');
+
+  Future<Set<String>> shownPracticeQuestionIds() async =>
+      (await _questionExposure('practice', 'id')).keys.toSet();
+
+  Future<Map<String, int>> bossSeenCounts() =>
+      _questionExposure('boss', 'seen_count');
+
+  Future<Map<String, int>> _questionExposure(String kind, String column) async {
+    final profileId = activeProfileId;
+    final d = await db;
+    final rows = await d.query(
+      'question_exposure',
+      columns: ['question_id', column],
+      where: 'profile_id = ? AND kind = ?',
+      whereArgs: [profileId, kind],
+    );
+    return {
+      for (final row in rows) row['question_id'] as String: row[column] as int,
+    };
   }
 
   Future<Set<String>> answeredQuestionIds() async {
@@ -2815,6 +2888,8 @@ class AppDatabase {
       'progress',
       'island_progress',
       'answer_log',
+      'question_exposure',
+      'last_practice_round',
       'review_box',
       'skill_stats',
       'owned_items',

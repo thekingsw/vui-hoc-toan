@@ -661,6 +661,40 @@ List<Question> withVariants(List<Question> questions, {Random? random}) {
   return [for (final q in questions) withVariant(q, random: rnd)];
 }
 
+/// Chỉ đổi nội dung khi gặp lại câu gốc.
+Question questionForAttempt(
+  Question original, {
+  required bool repeated,
+  Iterable<Question> reserves = const [],
+  Map<String, int> lastSeen = const {},
+  Random? random,
+}) {
+  if (!repeated) return original;
+  final mode = original.variantMode;
+  if (mode == 'auto' || mode == 'calc') {
+    final variant = withVariant(original, random: random);
+    if (mode == 'calc' || !identical(variant, original)) return variant;
+  }
+  if (mode != 'auto' && mode != 'reserve') return original;
+
+  Question? oldest;
+  int? oldestSeen;
+  for (final reserve in reserves) {
+    if (reserve.reserveOf != original.id ||
+        reserve.lessonId != original.lessonId ||
+        reserve.id == original.id) {
+      continue;
+    }
+    final seen = lastSeen[reserve.id];
+    if (seen == null) return reserve.asReserveFor(original);
+    if (oldestSeen == null || seen < oldestSeen) {
+      oldest = reserve;
+      oldestSeen = seen;
+    }
+  }
+  return oldest?.asReserveFor(original) ?? original;
+}
+
 String _typeName(QuestionType t) {
   switch (t) {
     case QuestionType.mcq:

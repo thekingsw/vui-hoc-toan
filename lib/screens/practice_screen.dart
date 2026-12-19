@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -95,30 +96,36 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     final profile = await db.profileById(db.activeProfileId);
     final lastRound = await db.lastPracticeRoundIds(widget.lesson.lessonId);
     final pool = widget.island.questionsForLesson(widget.lesson.lessonId);
+    final lastSeen = await db.reserveLastSeen();
+    final shown = await db.shownPracticeQuestionIds();
+    final picked = arrangePracticeOrder(
+      selectPracticeByCeiling(
+        pool,
+        answered,
+        wrong,
+        grade: profile?.grade ?? widget.meta.grade,
+        ceilings: ceilings,
+        lastRoundIds: lastRound,
+      ),
+      answeredIds: answered,
+      wrongIds: wrong,
+    );
+    if (!mounted) return;
     setState(() {
-      // GĐ2 đợt mới: chọn 10 câu theo trần kỹ năng + tỷ lệ cấp độ
-      // khó (cấp trần 10% lớp 5 / 20% lớp 3), trong từng cấp vẫn
-      // ưu tiên câu từng sai → chưa làm → còn lại, tránh câu của
-      // lượt gần nhất. Sau đó sắp xếp theo nhịp dễ trước (đợt A+B)
-      // và áp biến thể số liệu: câu biến thể giữ nguyên id gốc nên
-      // log/tiến độ vẫn ghi theo câu gốc.
-      _questions = withVariants(
-        arrangePracticeOrder(
-          selectPracticeByCeiling(
-            pool,
-            answered,
-            wrong,
-            grade: profile?.grade ?? widget.meta.grade,
-            ceilings: ceilings,
-            lastRoundIds: lastRound,
+      _questions = [
+        for (final q in picked)
+          questionForAttempt(
+            q,
+            repeated: answered.contains(q.id) ||
+                lastRound.contains(q.id) ||
+                shown.contains(q.id),
+            reserves: widget.island.reserveQuestions,
+            lastSeen: lastSeen,
           ),
-          answeredIds: answered,
-          wrongIds: wrong,
-        ),
-      );
+      ];
       _loading = false;
     });
-    _tracker.questionShown(0);
+    _questionShown();
   }
 
   /// Mở rương bất ngờ ở combo 5: nhận 3–5 xu, 1 lần/lượt
@@ -146,6 +153,17 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     return amount;
   }
 
+  void _questionShown() {
+    final questions = _questions!;
+    if (questions.isEmpty) return;
+    _tracker.questionShown(_index);
+    final q = questions[_index];
+    unawaited(ref.read(databaseProvider).recordQuestionExposure(
+          q.reserveId ?? q.id,
+          kind: q.reserveId == null ? 'practice' : 'reserve',
+        ));
+  }
+
   Future<void> _finish() async {
     final questions = _questions!;
     final db = ref.read(databaseProvider);
@@ -165,7 +183,12 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         wrongQuestions.add(questions[i]);
         combo = 0;
       }
-      await db.logAnswer(questions[i].id, ok, 'practice');
+      await db.logAnswer(
+        questions[i].id,
+        ok,
+        'practice',
+        reserveId: questions[i].reserveId,
+      );
       await quest.onAnswer(
         ok: ok,
         comboAfter: combo,
@@ -281,7 +304,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                       _index++;
                       _settled = false;
                     });
-                    _tracker.questionShown(_index);
+                    _questionShown();
                   }
                 },
                 reduceEffects: ref.watch(reduceEffectsProvider),
@@ -353,7 +376,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                               _index++;
                               _settled = false;
                             });
-                            _tracker.questionShown(_index);
+                            _questionShown();
                           }
                         }
                       : null,

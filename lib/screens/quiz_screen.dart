@@ -109,15 +109,36 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(soundServiceProvider).pauseAmbience();
     });
-    _questions = selectQuizQuestions(widget.island.bossQuestions);
-    _tracker.questionShown(0);
+    unawaited(_loadBossQuestions());
     // F5: nạp cấu hình boss của đảo (sprite/tên/màu).
     loadSceneConfig(widget.island.islandId).then((config) {
       if (mounted && config != null) setState(() => _scene = config);
     });
+  }
+
+  Future<void> _loadBossQuestions() async {
+    final counts = await ref.read(databaseProvider).bossSeenCounts();
+    if (!mounted) return;
+    setState(() {
+      _questions = selectQuizQuestions(
+        widget.island.bossQuestions,
+        seenCounts: counts,
+      );
+    });
+    _questionShown();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSeconds++);
     });
+  }
+
+  void _questionShown() {
+    final questions = _questions!;
+    if (questions.isEmpty) return;
+    _tracker.questionShown(_index);
+    unawaited(ref.read(databaseProvider).recordQuestionExposure(
+          questions[_index].id,
+          kind: 'boss',
+        ));
   }
 
   @override
@@ -253,10 +274,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   /// F5.4 «Làm lại»: rút bộ câu boss mới (4 dễ + 6 vừa như cũ),
   /// reset toàn bộ trạng thái lượt. Kết quả lượt cũ đã ghi ở _finish
   /// nên không ghi trùng.
-  void _retry() {
+  Future<void> _retry() async {
     setState(() {
       _runId++;
-      _questions = selectQuizQuestions(widget.island.bossQuestions);
+      _questions = null;
       _index = 0;
       _results.clear();
       _combo = 0;
@@ -270,17 +291,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       _coinsEarned = 0;
       _coinFlyKey = 0;
       _elapsedSeconds = 0;
-      _tracker = RoundTracker(allowRetry: false)..questionShown(0);
+      _tracker = RoundTracker(allowRetry: false);
     });
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _elapsedSeconds++);
-    });
+    await _loadBossQuestions();
   }
 
   @override
   Widget build(BuildContext context) {
-    final questions = _questions!;
+    final questions = _questions;
+    if (questions == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (questions.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Thử thách đảo')),
@@ -354,7 +376,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         _index++;
                         _settled = false;
                       });
-                      _tracker.questionShown(_index);
+                      _questionShown();
                     }
                   },
                   reduceEffects: ref.watch(reduceEffectsProvider),
@@ -435,7 +457,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                                 _index++;
                                 _settled = false;
                               });
-                              _tracker.questionShown(_index);
+                              _questionShown();
                             }
                           }
                         : null,

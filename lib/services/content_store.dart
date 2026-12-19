@@ -165,6 +165,8 @@ class ContentStore {
           if (q['bank'] != null) 'bank': q['bank'],
           if (q['column'] != null) 'column': q['column'],
           if (q['statements'] != null) 'statements': q['statements'],
+          if (q['reserve_of'] != null) 'reserve_of': q['reserve_of'],
+          if (q['variant_mode'] != null) 'variant_mode': q['variant_mode'],
         };
         await txn.insert('content_questions', {
           'id': q['id'] as String,
