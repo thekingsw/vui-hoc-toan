@@ -78,6 +78,27 @@ object OverlayDecision {
         }
     }
 
+    /// Gói tiền cảnh hiệu dụng từ sự kiện mới nhất [rawPkg] và gói
+    /// "có nghĩa" gần nhất [meaningfulPkg] (app thật phía sau bàn
+    /// phím). Bàn phím hiện trên app mình thì là app mình, không
+    /// được gán app lạ cũ phía sau: chuỗi HOME -> Back hiện PIN
+    /// -> HOME -> bấm quay lại, bàn phím của ô PIN làm sự kiện
+    /// mới bị tính là app lạ mới nên màn che hiện lại liên tục,
+    /// bé không làm bài tiếp được (anh test 19/12/2026).
+    fun resolveForeground(
+        rawPkg: String?,
+        meaningfulPkg: String?,
+        ownPackage: String,
+        defaultImePackage: String?,
+        ownAppForeground: Boolean
+    ): Foreground {
+        val raw = classifyPackage(rawPkg, ownPackage, defaultImePackage)
+        if (raw != Foreground.SOFT_ALLOWED) return raw
+        if (ownAppForeground) return Foreground.OWN
+        if (meaningfulPkg.isNullOrEmpty()) return Foreground.SOFT_ALLOWED
+        return classifyPackage(meaningfulPkg, ownPackage, defaultImePackage)
+    }
+
     /// Được phép tuyệt đối: cuộc gọi đến/trình gọi điện, hộp
     /// thoại cấp quyền hệ thống.
     fun isHardAllowedPackage(pkg: String): Boolean {

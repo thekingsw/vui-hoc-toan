@@ -161,9 +161,26 @@ class FocusLockService : Service() {
                     stopSelf()
                     return
                 }
-                val foregroundPkg = detectForegroundPackage()
-                val classification = classify(foregroundPkg)
-                if (classification == OverlayDecision.Foreground.FOREIGN &&
+                val rawPkg = detectForegroundPackage()
+                val classification = OverlayDecision.resolveForeground(
+                    rawPkg,
+                    lastMeaningfulPkg,
+                    packageName,
+                    defaultImePackage(),
+                    FocusLockState.ownAppForeground
+                )
+                val foregroundPkg =
+                    if (classification == OverlayDecision.Foreground.OWN) {
+                        packageName
+                    } else {
+                        lastMeaningfulPkg.ifEmpty { rawPkg }
+                    }
+                // Chỉ sự kiện gói lạ THẬT mới cập nhật mốc app lạ:
+                // sự kiện bàn phím (ô PIN) mà tính là app lạ mới
+                // thì màn che hiện lại liên tục sau khi quay lại
+                // bài (anh test 19/12).
+                if (classify(rawPkg) ==
+                        OverlayDecision.Foreground.FOREIGN &&
                     lastEventAtWallMs > 0
                 ) {
                     val eventElapsed = SystemClock.elapsedRealtime() -
@@ -325,18 +342,11 @@ class FocusLockService : Service() {
         ) {
             lastMeaningfulPkg = lastEventPkg
         }
-        val effective =
-            if (OverlayDecision.isSoftAllowedPackage(
-                    lastEventPkg, defaultImePackage()
-                ) &&
-                lastMeaningfulPkg.isNotEmpty()
-            ) {
-                lastMeaningfulPkg
-            } else {
-                lastEventPkg
-            }
-        FocusLockState.lastForegroundPkg = effective
-        return effective
+        FocusLockState.lastForegroundPkg = lastEventPkg
+        // Trả gói sự kiện THẬT; OverlayDecision.resolveForeground
+        // mới suy gói hiệu dụng (bàn phím trên app mình khác bàn
+        // phím trên app lạ).
+        return lastEventPkg
     }
 
     private fun classify(pkg: String?): OverlayDecision.Foreground =

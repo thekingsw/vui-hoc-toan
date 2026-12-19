@@ -29,14 +29,33 @@ class FocusLockGuard extends StatefulWidget {
   State<FocusLockGuard> createState() => _FocusLockGuardState();
 }
 
-class _FocusLockGuardState extends State<FocusLockGuard> {
+class _FocusLockGuardState extends State<FocusLockGuard>
+    with WidgetsBindingObserver {
   bool _entered = false;
   bool _askingPin = false;
+  bool _pausedWhileAskingPin = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.locked) _enter();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Chuỗi HOME -> Back hiện PIN -> HOME không nhập mã -> bấm
+    // quay lại bài: hộp PIN còn treo làm bé không về được bài
+    // (anh test 19/12/2026). App rời tiền cảnh lúc đang hỏi PIN
+    // rồi quay lại thì đóng hộp PIN, về thẳng bài làm tiếp.
+    if (_askingPin && state == AppLifecycleState.paused) {
+      _pausedWhileAskingPin = true;
+    } else if (state == AppLifecycleState.resumed &&
+        _askingPin &&
+        _pausedWhileAskingPin) {
+      _pausedWhileAskingPin = false;
+      Navigator.of(context, rootNavigator: true).pop(false);
+    }
   }
 
   @override
@@ -51,6 +70,7 @@ class _FocusLockGuardState extends State<FocusLockGuard> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_entered) {
       _entered = false;
       FocusLockService.exit();

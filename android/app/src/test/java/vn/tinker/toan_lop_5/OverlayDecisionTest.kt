@@ -253,6 +253,36 @@ class OverlayDecisionTest {
     }
 
     @Test
+    fun `ban phim tren app minh la app minh du app la cu phia sau`() {
+        // Chuỗi anh test 19/12: HOME -> Back hiện PIN -> HOME ->
+        // quay lại bài, bàn phím ô PIN không được gán launcher cũ.
+        assertEquals(
+            OverlayDecision.Foreground.OWN,
+            OverlayDecision.resolveForeground(
+                "com.samsung.android.honeyboard",
+                "com.sec.android.app.launcher",
+                "vn.tinker.toan_lop_5",
+                null,
+                ownAppForeground = true
+            )
+        )
+    }
+
+    @Test
+    fun `ban phim tren app la van la app la`() {
+        assertEquals(
+            OverlayDecision.Foreground.FOREIGN,
+            OverlayDecision.resolveForeground(
+                "com.samsung.android.honeyboard",
+                "com.sec.android.app.popupcalculator",
+                "vn.tinker.toan_lop_5",
+                null,
+                ownAppForeground = false
+            )
+        )
+    }
+
+    @Test
     fun `may tinh van la app la bi che`() {
         assertEquals(
             OverlayDecision.Foreground.FOREIGN,
