@@ -7,7 +7,6 @@ import '../services/event_sync_service.dart';
 import '../services/stats_event_logic.dart';
 import '../services/profile_logic.dart';
 import '../widgets/asset_download_view.dart';
-import '../widgets/mascot.dart';
 import 'create_profile_screen.dart';
 import 'home_screen.dart';
 import 'profile_picker_screen.dart';
@@ -207,49 +206,40 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         ),
       );
     }
+    // Màn đầu game anh chốt 20/12: ảnh slogan "Rảo bước đảo xinh,
+    // rinh đầy kiến thức" toàn màn hình, trước khi chọn hồ sơ.
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF8E1),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const MascotWidget(mood: MascotMood.excited, size: 140),
-              const SizedBox(height: 24),
-              const Text(
-                'Đảo toán học',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFFE65100),
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Học Toán lớp 5 mà chơi!',
-                style: TextStyle(fontSize: 18, color: Colors.brown),
-              ),
-              const SizedBox(height: 32),
-              if (_error == null)
-                const CircularProgressIndicator()
-              else
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.red),
-                  ),
-                  child: Text(
-                    'Không mở được app:\n$_error',
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                ),
-            ],
+      backgroundColor: const Color(0xFF7EC8F7),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/images/splash_slogan.webp',
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
           ),
-        ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 28,
+            child: _error == null
+                ? const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  )
+                : Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red),
+                    ),
+                    child: Text(
+                      'Không mở được app:\n$_error',
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
