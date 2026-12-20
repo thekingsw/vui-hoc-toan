@@ -6,6 +6,7 @@ import '../services/data_update_service.dart';
 import '../services/event_sync_service.dart';
 import '../services/stats_event_logic.dart';
 import '../services/profile_logic.dart';
+import '../services/update_service.dart';
 import '../widgets/asset_download_view.dart';
 import 'create_profile_screen.dart';
 import 'home_screen.dart';
@@ -26,6 +27,22 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
   String? _error;
+
+  /// Mốc mở màn đầu: giữ tối thiểu 3 giây cho bé nhìn slogan +
+  /// thanh loading chạy hết, trong lúc đó kiểm tra cập nhật app
+  /// và gói bài Soạn bài (anh chốt 20/12).
+  final DateTime _startedAt = DateTime.now();
+
+  Future<void> _holdSplash([Future<void>? checks]) async {
+    final elapsed = DateTime.now().difference(_startedAt);
+    final remain = const Duration(seconds: 3) - elapsed;
+    await Future.wait([
+      if (remain > Duration.zero) Future<void>.delayed(remain),
+      if (checks != null)
+        checks.then<void>((_) {}).timeout(const Duration(seconds: 5),
+            onTimeout: () {}),
+    ]);
+  }
 
   /// Đang ở màn tải gói asset (phase event).
   bool _downloadingAssets = false;
@@ -99,6 +116,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       // liệu theo đúng lớp của bé đó rồi mới vào Home (popup Tip
       // ở Home cũng theo bé vừa chọn).
       if (profiles.length >= 2 && activeId != null) {
+        // Giữ màn đầu đủ 3 giây, kiểm tra cập nhật app trong lúc
+        // chờ; gói bài kiểm sau khi bé chọn hồ sơ (theo lớp bé).
+        await _holdSplash(checkForUpdate().then((_) {}).catchError((_) {}));
+        if (!mounted) return;
         // Giữ Navigator trước khi thay splash: callback chọn bé
         // chạy lúc splash đã unmounted, không dùng context của nó.
         final navigator = Navigator.of(context);
@@ -138,17 +159,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           activeName = p.name;
         }
       }
-      checkAndUpdateData(
-              null, ref.read(databaseProvider), activeGrade, activeName)
-          .then((result) {
-        if (result.newBottleMessages > 0) {
-          ref.read(progressRefreshProvider.notifier).state++;
-        }
-        if (!result.hasUpdates) return;
-        ref.invalidate(islandsProvider);
-        ref.read(dataUpdateNoticeProvider.notifier).state =
-            'Có bài học mới vừa được cập nhật!';
-      }).catchError((_) {});
+      // Giữ màn đầu đủ 3 giây; trong lúc đó kiểm tra cập nhật app
+      // và tải gói bài Soạn bài luôn (trần chờ 5 giây, mạng chậm
+      // thì vào game trước, không treo màn đầu).
+      await _holdSplash(Future.wait([
+        checkForUpdate().then((_) {}).catchError((_) {}),
+        checkAndUpdateData(
+                null, ref.read(databaseProvider), activeGrade, activeName)
+            .then((result) {
+          if (result.newBottleMessages > 0) {
+            ref.read(progressRefreshProvider.notifier).state++;
+          }
+          if (!result.hasUpdates) return;
+          ref.invalidate(islandsProvider);
+          ref.read(dataUpdateNoticeProvider.notifier).state =
+              'Có bài học mới vừa được cập nhật!';
+        }).catchError((_) {}),
+      ]));
       if (!mounted) return;
       // Chưa có hồ sơ nào (cài mới): tạo hồ sơ lần đầu rồi mới vào
       // bản đồ. Nâng cấp từ bản cũ thì migration đã tự tạo hồ sơ 1.
@@ -265,8 +292,8 @@ class _SplashLoadingBarState extends State<_SplashLoadingBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  )..repeat();
+    duration: const Duration(seconds: 3),
+  )..forward();
 
   @override
   void dispose() {

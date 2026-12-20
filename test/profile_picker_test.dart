@@ -166,7 +166,8 @@ Future<ProviderContainer> _pumpSplash(
       ),
     ),
   );
-  for (var i = 0; i < 8; i++) {
+  // Màn đầu giữ tối thiểu 3 giây (slogan + thanh loading).
+  for (var i = 0; i < 60; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
   return container;
