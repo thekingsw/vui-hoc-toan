@@ -218,14 +218,22 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
             fit: BoxFit.cover,
             alignment: Alignment.center,
           ),
+          // Thanh loading chạy thật đè đúng thanh vẽ sẵn trong ảnh
+          // (anh chốt 20/12): khung gỗ bo tròn, phần xanh chạy dần,
+          // ngôi sao ở đầu thanh.
+          if (_error == null)
+            Positioned(
+              left: MediaQuery.sizeOf(context).width * 0.11,
+              right: MediaQuery.sizeOf(context).width * 0.11,
+              bottom: MediaQuery.sizeOf(context).height * 0.052,
+              child: const _SplashLoadingBar(),
+            ),
           Positioned(
             left: 24,
             right: 24,
             bottom: 28,
             child: _error == null
-                ? const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  )
+                ? const SizedBox.shrink()
                 : Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -240,6 +248,84 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Thanh loading màn đầu: xanh chạy dần lặp lại, sao ở đầu thanh.
+class _SplashLoadingBar extends StatefulWidget {
+  const _SplashLoadingBar();
+
+  @override
+  State<_SplashLoadingBar> createState() => _SplashLoadingBarState();
+}
+
+class _SplashLoadingBarState extends State<_SplashLoadingBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: const Color(0xFF8D5A2B),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF6D4218), width: 2),
+        boxShadow: const [
+          BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2)),
+        ],
+      ),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = Curves.easeInOut.transform(_controller.value);
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final fillWidth = constraints.maxWidth * (0.08 + 0.92 * t);
+              return Stack(
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF5D3A17),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  Container(
+                    width: fillWidth,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF7ED957), Color(0xFF38B000)],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  Positioned(
+                    left: (fillWidth - 22).clamp(0, constraints.maxWidth - 22),
+                    top: 0,
+                    bottom: 0,
+                    child: const Icon(
+                      Icons.star,
+                      color: Color(0xFFFFD93D),
+                      size: 22,
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
