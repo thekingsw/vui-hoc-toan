@@ -186,7 +186,8 @@ void main() {
     );
 
     expect(find.byType(ProfilePickerScreen), findsOneWidget);
-    expect(find.text('Ai đang học nào?'), findsOneWidget);
+    // Tiêu đề «Ai đang học nào?» nằm trong ảnh header cắt từ mẫu.
+    expect(find.byType(Image), findsWidgets);
     expect(find.text('Q'), findsOneWidget);
     expect(find.text('P'), findsOneWidget);
     expect(find.text('Lần trước'), findsOneWidget);

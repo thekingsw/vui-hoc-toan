@@ -1643,7 +1643,8 @@ void main() {
           for (var i = 0; i < 4; i++) {
             await tester.pump(const Duration(milliseconds: 100));
           }
-          expect(find.text('Ai đang học nào?'), findsOneWidget);
+          // Tiêu đề nằm trong ảnh header cắt từ mẫu 23/12.
+          expect(find.byType(Image), findsWidgets);
           expect(tester.takeException(), isNull);
         });
 

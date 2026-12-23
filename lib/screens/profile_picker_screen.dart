@@ -5,8 +5,8 @@ import '../providers/app_providers.dart';
 import '../services/avatar_logic.dart';
 import '../services/profile_logic.dart';
 import '../theme/game_theme.dart';
-import '../widgets/mascot.dart';
 import '../widgets/profile_avatar.dart';
+import 'create_profile_screen.dart';
 import 'home_screen.dart';
 
 /// Màn «Ai đang học nào?» hiện ngay lúc vào app khi có từ 2 hồ sơ.
@@ -39,6 +39,7 @@ class ProfilePickerScreen extends ConsumerStatefulWidget {
 
 class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
   int? _selectingId;
+  late List<ChildProfile> _profiles = widget.profiles;
 
   String? _avatarAssetFor(
     ChildProfile profile,
@@ -72,6 +73,17 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
     );
   }
 
+  Future<void> _addAccount() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CreateProfileScreen()),
+    );
+    if (!mounted) return;
+    ref.invalidate(profilesProvider);
+    final fresh = await ref.read(profilesProvider.future);
+    if (!mounted) return;
+    setState(() => _profiles = fresh);
+  }
+
   @override
   Widget build(BuildContext context) {
     final avatarDefs = ref.watch(avatarDefsProvider).valueOrNull ?? const [];
@@ -79,47 +91,51 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
         ref.watch(profileAvatarIdsProvider).valueOrNull ?? const {};
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF8E1),
+      backgroundColor: const Color(0xFFFFF3D6),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+          padding: EdgeInsets.zero,
           children: [
-            const Center(
-              child: MascotWidget(mood: MascotMood.excited, size: 96),
+            // Phần trên cắt từ chính ảnh mẫu anh gửi 23/12: cáo trên
+            // mây + tiêu đề + dòng phụ. Thẻ bên dưới là code thật để
+            // bấm chọn đúng bé, tên/lớp/avatar theo hồ sơ.
+            Image.asset(
+              'assets/images/profile_header.webp',
+              width: double.infinity,
+              fit: BoxFit.fitWidth,
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Ai đang học nào?',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Baloo2',
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-                color: GameColors.ink,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+              child: Column(
+                children: [
+                  for (final profile in _profiles) ...[
+                    _ProfileChoiceCard(
+                      profile: profile,
+                      avatarAsset:
+                          _avatarAssetFor(profile, avatarDefs, chosenIds),
+                      isLastUsed: profile.id == widget.lastUsedProfileId,
+                      selecting: _selectingId == profile.id,
+                      enabled: _selectingId == null,
+                      onTap: () => _select(profile),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  const SizedBox(height: 6),
+                  Center(
+                    child: InkWell(
+                      key: const ValueKey('profile-add-account'),
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: _selectingId == null ? _addAccount : null,
+                      child: Image.asset(
+                        'assets/images/profile_add_btn.webp',
+                        width: 260,
+                        fit: BoxFit.fitWidth,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Chạm vào thẻ của con để bắt đầu nhé!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Nunito',
-                fontSize: 16,
-                color: GameColors.ink,
-              ),
-            ),
-            const SizedBox(height: 24),
-            for (final profile in widget.profiles) ...[
-              _ProfileChoiceCard(
-                profile: profile,
-                avatarAsset: _avatarAssetFor(profile, avatarDefs, chosenIds),
-                isLastUsed: profile.id == widget.lastUsedProfileId,
-                selecting: _selectingId == profile.id,
-                enabled: _selectingId == null,
-                onTap: () => _select(profile),
-              ),
-              const SizedBox(height: 16),
-            ],
           ],
         ),
       ),
@@ -146,114 +162,171 @@ class _ProfileChoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = profileColor(profile.id);
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        key: ValueKey('profile-choice-${profile.id}'),
-        borderRadius: BorderRadius.circular(24),
-        onTap: enabled ? onTap : null,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 112),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: color, width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: GameColors.seaDeep.withOpacity(0.14),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              if (avatarAsset != null)
-                ProfileAvatar(
-                  assetPath: avatarAsset!,
-                  color: color,
-                  size: 72,
-                )
-              else
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: profile.isGirl
-                        ? const Color(0xFFF8BBD0)
-                        : const Color(0xFFBBDEFB),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: color, width: 3),
-                  ),
-                  child: Icon(
-                    profile.isGirl ? Icons.face_3 : Icons.face,
-                    color: GameColors.ink,
-                    size: 44,
-                  ),
-                ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      profile.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Baloo2',
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: GameColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Lớp ${profile.grade} · ${profile.isGirl ? 'Bé gái' : 'Bé trai'}',
-                      style: const TextStyle(
-                        fontFamily: 'Nunito',
-                        fontSize: 16,
-                        color: GameColors.ink,
-                      ),
-                    ),
-                    if (isLastUsed) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: GameColors.sand,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          'Lần trước',
-                          style: TextStyle(
-                            fontFamily: 'Nunito',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: GameColors.ink,
+    // Khung thẻ là ảnh tạo riêng để trống ruột (anh chốt 23/12: làm
+    // bằng tạo ảnh rồi ghép code), avatar/tên/lớp ghép đè lên.
+    final color =
+        profile.isGirl ? const Color(0xFF43A047) : const Color(0xFF2196D3);
+    return InkWell(
+      key: ValueKey('profile-choice-${profile.id}'),
+      borderRadius: BorderRadius.circular(28),
+      onTap: enabled ? onTap : null,
+      child: AspectRatio(
+        aspectRatio: 2.95,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              profile.isGirl
+                  ? 'assets/images/profile_card_girl.webp'
+                  : 'assets/images/profile_card_boy.webp',
+              fit: BoxFit.fill,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 8),
+              child: Row(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (avatarAsset != null)
+                        ProfileAvatar(
+                          assetPath: avatarAsset!,
+                          color: color,
+                          size: 76,
+                        )
+                      else
+                        Container(
+                          width: 76,
+                          height: 76,
+                          decoration: BoxDecoration(
+                            color: profile.isGirl
+                                ? const Color(0xFFF8BBD0)
+                                : const Color(0xFFBBDEFB),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: color, width: 4),
                           ),
+                          child: Icon(
+                            profile.isGirl ? Icons.face_3 : Icons.face,
+                            color: GameColors.ink,
+                            size: 48,
+                          ),
+                        ),
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: Icon(
+                          profile.isGirl ? Icons.local_florist : Icons.star,
+                          color: profile.isGirl
+                              ? const Color(0xFFFFB74D)
+                              : const Color(0xFFFFC107),
+                          size: 28,
+                          shadows: const [
+                            Shadow(color: Colors.white, blurRadius: 4),
+                          ],
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          profile.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1D3A4D),
+                          ),
+                        ),
+                        Text(
+                          'Lớp ${profile.grade} · ${profile.isGirl ? 'Bé gái' : 'Bé trai'}',
+                          style: const TextStyle(
+                            fontFamily: 'Nunito',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF33566B),
+                          ),
+                        ),
+                        if (isLastUsed) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFE3A3),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                  color: const Color(0xFFF2B84B), width: 1.5),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.schedule,
+                                    size: 16, color: Color(0xFF8A5A00)),
+                                SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    'Lần trước',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'Nunito',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF8A5A00),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (selecting)
+                    const SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Padding(
+                        padding: EdgeInsets.all(10),
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: color.withOpacity(0.4),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.chevron_right,
+                          color: Colors.white, size: 32),
+                    ),
+                ],
               ),
-              const SizedBox(width: 8),
-              if (selecting)
-                const SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator(strokeWidth: 3),
-                )
-              else
-                Icon(Icons.chevron_right, color: color, size: 32),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
