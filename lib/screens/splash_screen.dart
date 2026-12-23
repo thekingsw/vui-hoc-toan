@@ -249,11 +249,26 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           // (anh chốt 20/12): khung gỗ bo tròn, phần xanh chạy dần,
           // ngôi sao ở đầu thanh.
           if (_error == null)
-            Positioned(
-              left: MediaQuery.sizeOf(context).width * 0.11,
-              right: MediaQuery.sizeOf(context).width * 0.11,
-              bottom: MediaQuery.sizeOf(context).height * 0.052,
-              child: const _SplashLoadingBar(),
+            Builder(
+              builder: (context) {
+                // Ảnh gốc 756x1344, khung gỗ vẽ sẵn ở x 70..686,
+                // y 1198..1262. Ảnh hiển thị BoxFit.cover nên phải
+                // tính tỉ lệ phóng + phần cắt để thanh đè đúng khung
+                // trên mọi tỉ lệ màn hình (anh báo lệch 23/12).
+                final size = MediaQuery.sizeOf(context);
+                final scaleW = size.width / 756;
+                final scaleH = size.height / 1344;
+                final scale = scaleW > scaleH ? scaleW : scaleH;
+                final offsetX = (size.width - 756 * scale) / 2;
+                final offsetY = (size.height - 1344 * scale) / 2;
+                return Positioned(
+                  left: offsetX + 70 * scale,
+                  top: offsetY + 1198 * scale,
+                  width: 616 * scale,
+                  height: 64 * scale,
+                  child: const _SplashLoadingBar(),
+                );
+              },
             ),
           Positioned(
             left: 24,
@@ -304,7 +319,6 @@ class _SplashLoadingBarState extends State<_SplashLoadingBar>
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 34,
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
         color: const Color(0xFF8D5A2B),
