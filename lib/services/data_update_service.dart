@@ -26,7 +26,7 @@ import 'validator.dart';
 /// - Lần mở đầu chưa có mạng: DataLoader nạp bản dự phòng đảo 1 đóng
 ///   gói trong app. Mất mạng thì app chạy như thường (offline).
 
-const String contentBaseUrl = 'http://100.92.107.114:8097/sync/';
+const String contentBaseUrl = 'http://100.121.202.107:8097/sync/';
 
 /// Phiên bản cấu trúc dữ liệu cao nhất app này đọc được.
 const int supportedSchemaVersion = 1;
