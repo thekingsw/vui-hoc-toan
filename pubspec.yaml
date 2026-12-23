@@ -1,7 +1,7 @@
 name: toan_lop_5
 description: "Đảo toán học — app học Toán lớp 5 offline (SGK Kết nối tri thức)."
 publish_to: "none"
-version: 2.0.32+120
+version: 2.0.33+121
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -39,6 +39,7 @@ flutter:
     - assets/images/profile_header.webp
     - assets/images/profile_add_btn.webp
     - assets/images/profile_card_girl.webp
+    - assets/images/profile_bottom.webp
     - assets/images/profile_card_boy.webp
     # Ảnh (assets/images/**) đã gỡ khỏi APK (2026-12-05): toàn bộ
     # ảnh đi qua gói asset tải về từ máy 92 (GameImage đọc file

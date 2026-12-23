@@ -93,9 +93,13 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFFFF3D6),
       body: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                children: [
             // Phần trên cắt từ chính ảnh mẫu anh gửi 23/12: cáo trên
             // mây + tiêu đề + dòng phụ. Thẻ bên dưới là code thật để
             // bấm chọn đúng bé, tên/lớp/avatar theo hồ sơ.
@@ -105,7 +109,7 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
               fit: BoxFit.fitWidth,
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
               child: Column(
                 children: [
                   for (final profile in _profiles) ...[
@@ -128,7 +132,7 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
                       onTap: _selectingId == null ? _addAccount : null,
                       child: Image.asset(
                         'assets/images/profile_add_btn.webp',
-                        width: 260,
+                        width: 240,
                         fit: BoxFit.fitWidth,
                       ),
                     ),
@@ -136,7 +140,17 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
                 ],
               ),
             ),
-          ],
+            const Spacer(),
+            Image.asset(
+              'assets/images/profile_bottom.webp',
+              width: double.infinity,
+              fit: BoxFit.fitWidth,
+            ),
+                ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
