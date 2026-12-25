@@ -136,13 +136,13 @@ class OverlayDecisionTest {
 
     @Test
     fun `goi la moi hon luc app minh resume thi van che`() {
-        // Bé switch đi sau khi app resume: sự kiện lạ 12s > resume
-        // 11s -> che ngay.
+        // Bé switch đi sau khi app resume: onPause tắt cờ app
+        // mình tiền cảnh, sự kiện lạ 12s > resume 11s -> che ngay.
         assertEquals(
             OverlayDecision.Action.SHOW,
             OverlayDecision.decide(
                 input(
-                    ownAppForeground = true,
+                    ownAppForeground = false,
                     ownForegroundAtMs = 11_000,
                     latestForeignAtMs = 12_000,
                     nowMs = 12_500
@@ -290,6 +290,22 @@ class OverlayDecisionTest {
                 "com.sec.android.app.popupcalculator",
                 "vn.tinker.toan_lop_5",
                 "com.samsung.android.honeyboard"
+            )
+        )
+    }
+
+    @Test
+    fun `app minh dang resumed thi khong che du goi la moi hon`() {
+        // Video anh quay 25/12/2026: dang On lai trong app ma man
+        // che hien lap lai vi goi la sinh su kien moi hon resume.
+        assertEquals(
+            OverlayDecision.Action.HIDE,
+            OverlayDecision.decide(
+                input(
+                    ownAppForeground = true,
+                    ownForegroundAtMs = 5_000,
+                    latestForeignAtMs = 9_000
+                )
             )
         )
     }

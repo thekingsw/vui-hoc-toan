@@ -132,11 +132,15 @@ object OverlayDecision {
         if (!input.overlayPermission || !input.usageAccess) {
             return Action.HIDE
         }
-        // App mình đang tiền cảnh và gói lạ (nếu có) là sự kiện cũ
-        // trước lúc app mình resume: UsageStats đang chậm, gỡ che.
-        if (input.ownAppForeground &&
-            input.latestForeignAtMs <= input.ownForegroundAtMs
-        ) {
+        // App mình đang resumed thật (MainActivity onResume chưa
+        // onPause): không bao giờ che, bất kể UsageStats báo gói
+        // lạ nào mới hơn. Anh quay video 25/12/2026: đang Ôn lại
+        // trong app mà màn che hiện lặp lại, bấm quay lại về bài
+        // rồi che tiếp, toast kéo về bắn liên tục — gói lạ (ghi
+        // màn hình/bong bóng hệ thống) sinh sự kiện tiền cảnh mới
+        // hơn lúc resume nên chốt cũ không gỡ được. Bé thật sự
+        // rời app thì onPause tắt cờ này, màn che hoạt động như cũ.
+        if (input.ownAppForeground) {
             return Action.HIDE
         }
         return when (input.foreground) {
