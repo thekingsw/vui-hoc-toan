@@ -108,7 +108,8 @@ class MainActivity : FlutterActivity() {
                                 FocusLockState.overlayHideCount,
                             "lastOverlayHiddenAtMs" to
                                 FocusLockState.lastOverlayHiddenAtMs,
-                            "pullBackCount" to FocusLockState.pullBackCount
+                            "pullBackCount" to FocusLockState.pullBackCount,
+                            "lockLog" to FocusLockState.logText()
                         )
                     )
                     "openOverlaySettings" -> {

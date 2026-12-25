@@ -78,6 +78,7 @@ class LockStatus {
     required this.overlayHideCount,
     required this.lastOverlayHiddenAtMs,
     required this.pullBackCount,
+    this.lockLog = '',
   });
 
   factory LockStatus.fromMap(Map<String, dynamic> map) => LockStatus(
@@ -92,6 +93,7 @@ class LockStatus {
         lastOverlayHiddenAtMs:
             (map['lastOverlayHiddenAtMs'] as num?)?.toInt() ?? 0,
         pullBackCount: (map['pullBackCount'] as num?)?.toInt() ?? 0,
+        lockLog: (map['lockLog'] as String?) ?? '',
       );
 
   /// Quyền vẽ trên ứng dụng khác (màn che).
@@ -125,4 +127,9 @@ class LockStatus {
 
   /// Tổng số lần thử kéo app về tự động.
   final int pullBackCount;
+
+  /// Nhật ký chẩn đoán khóa: 40 sự kiện gần nhất (gói tiền cảnh
+  /// đổi, hiện/gỡ màn che) kèm giờ, để biết gói nào chen vào
+  /// khi màn che hiện sai (anh bảo bổ sung 25/12/2026).
+  final String lockLog;
 }

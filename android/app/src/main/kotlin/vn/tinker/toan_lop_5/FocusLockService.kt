@@ -89,6 +89,24 @@ object FocusLockState {
     @Volatile
     var emergencyUntilMs: Long = 0
 
+    /// Nhật ký chẩn đoán khóa (anh bảo bổ sung 25/12/2026 để
+    /// biết gói nào sinh sự kiện tiền cảnh khi màn che hiện sai):
+    /// 40 dòng gần nhất, mỗi dòng giờ + sự kiện. Góc phụ huynh
+    /// hiện + sao chép gửi đi được.
+    private val logLines = ArrayDeque<String>()
+
+    @Synchronized
+    fun logEvent(text: String) {
+        val t = java.text.SimpleDateFormat(
+            "HH:mm:ss", java.util.Locale.US
+        ).format(java.util.Date())
+        logLines.addLast("$t $text")
+        while (logLines.size > 40) logLines.removeFirst()
+    }
+
+    @Synchronized
+    fun logText(): String = logLines.joinToString("\n")
+
     /// Service đăng ký để MainActivity yêu cầu gỡ màn che ngay
     /// (onResume / exit) thay vì chờ vòng quét 500ms.
     @Volatile
@@ -331,6 +349,11 @@ class FocusLockService : Service() {
                 lastEventPkg = latestPkg
                 lastEventAtWallMs = latestTime
                 Log.d(TAG, "foreground event pkg=$latestPkg")
+                FocusLockState.logEvent(
+                    "tien-canh $latestPkg " +
+                        "phan-loai=${classify(latestPkg)} " +
+                        "app-minh=${FocusLockState.ownAppForeground}"
+                )
             }
         } catch (e: Exception) {
             Log.w(TAG, "queryEvents failed", e)
@@ -425,6 +448,10 @@ class FocusLockService : Service() {
     /// đã kiểm tra đủ 2 quyền trước khi quyết định SHOW).
     private fun showOverlay() {
         if (overlayView != null || FocusLockState.overlayShown) return
+        FocusLockState.logEvent(
+            "HIEN man che goi=${FocusLockState.lastForegroundPkg} " +
+                "app-minh=${FocusLockState.ownAppForeground}"
+        )
         if (!Settings.canDrawOverlays(this)) {
             Log.w(TAG, "showOverlay: chua co quyen ve tren ung dung khac")
             return
@@ -547,6 +574,7 @@ class FocusLockService : Service() {
         }
         overlayView = null
         FocusLockState.overlayShown = false
+        FocusLockState.logEvent("GO man che")
         FocusLockState.overlayHideCount++
         FocusLockState.lastOverlayHiddenAtMs = System.currentTimeMillis()
         try {

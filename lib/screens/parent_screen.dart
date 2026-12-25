@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/island_catalog.dart';
 import '../providers/app_providers.dart';
@@ -1673,6 +1674,34 @@ class _FocusGuardCardState extends State<_FocusGuardCard>
             ),
             const SizedBox(height: 10),
             Text(_statusLines(status), style: _bodyStyle),
+            if (status.lockLog.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text('Nhật ký khóa gần nhất:',
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              SelectableText(status.lockLog,
+                  style: const TextStyle(
+                      fontSize: 13, fontFamily: 'monospace')),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: () async {
+                    await Clipboard.setData(
+                        ClipboardData(text: status.lockLog));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Đã sao chép nhật ký khóa')),
+                      );
+                    }
+                  },
+                  child: const Text('Sao chép nhật ký',
+                      style: TextStyle(fontSize: 16)),
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 12),
           SizedBox(
