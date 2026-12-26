@@ -90,12 +90,12 @@ List<String> validateIslandJson(
     final prompt = q['prompt'] as String?;
     if (prompt == null || prompt.isEmpty) {
       err('question $id: thiếu prompt');
-    } else if (prompt.length > 300) {
-      err('question $id: prompt dài ${prompt.length} ký tự (>300)');
+    } else if (prompt.length > 600) {
+      err('question $id: prompt dài ${prompt.length} ký tự (>600)');
     }
     final explanation = q['explanation'] as String?;
-    if (explanation != null && explanation.length > 400) {
-      err('question $id: explanation dài ${explanation.length} ký tự (>400)');
+    if (explanation != null && explanation.length > 800) {
+      err('question $id: explanation dài ${explanation.length} ký tự (>800)');
     }
     switch (type) {
       case QuestionType.mcq:
