@@ -45,6 +45,7 @@ flutter:
     - assets/images/treasure_portal_countdown.webp
     - assets/images/treasure_portal_open.webp
     - assets/images/treasure_map_bg.webp
+    - assets/images/treasure_boat.webp
     - assets/images/profile_card_boy.webp
     # Ảnh (assets/images/**) đã gỡ khỏi APK (2026-12-05): toàn bộ
     # ảnh đi qua gói asset tải về từ máy 92 (GameImage đọc file

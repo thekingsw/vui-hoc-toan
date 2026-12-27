@@ -49,6 +49,7 @@ import '../widgets/streak_progress_sheet.dart';
 import 'island_screen.dart';
 import 'mailbox_screen.dart';
 import 'review_screen.dart';
+import 'treasure_island_screen.dart';
 
 /// Home: bản đồ biển cuộn dọc (SPEC giao diện mục 3).
 /// Đảo 1 ở dưới cùng, hành trình đi từ dưới lên; thuyền đậu cạnh đảo
@@ -829,6 +830,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 onSelect: _onDockSelect,
               ),
             ),
+            // Đảo Kho Báu v3 (Bí Cảnh Tháng): cổng xoáy bí ẩn
+            // ghim cố định mép phải, không cuộn theo bản đồ,
+            // không che đảo bài học (anh chốt hướng 26/12/2026).
+            Positioned(
+              right: 8,
+              top: MediaQuery.of(context).size.height * 0.58,
+              child: const _TreasurePortal(),
+            ),
             Positioned(
               right: 24,
               bottom: dockHeight + 16,
@@ -1412,4 +1421,105 @@ class _SeaPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SeaPainter old) =>
       old.centers != centers || old.themeId != themeId;
+}
+
+
+/// Cổng lốc xoáy Đảo Kho Báu ghim mép phải bản đồ chính: 23 ngày đầu
+/// tháng mờ nhẹ tích năng lượng, 7 ngày cuối bừng sáng đếm
+/// ngược, chạm vào mở màn Đảo Kho Báu riêng.
+class _TreasurePortal extends StatelessWidget {
+  const _TreasurePortal();
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final event = DateTime(now.year, now.month + 1, 0);
+    final days = DateTime(event.year, event.month, event.day)
+        .difference(DateTime(now.year, now.month, now.day))
+        .inDays;
+    // 3 trạng thái lốc xoáy: bình thường (>7 ngày), đếm ngược
+    // (1–7 ngày), đến ngày mở (hôm nay). Từ khi bắt đầu đếm
+    // ngược bấm vào được map Đảo Kho Báu, ngày thi thuyền mới
+    // vào thi được (anh chốt 26/12/2026).
+    final open = days <= 7;
+    final asset = days <= 0
+        ? 'assets/images/treasure_portal_open.webp'
+        : days <= 7
+            ? 'assets/images/treasure_portal_countdown.webp'
+            : 'assets/images/treasure_portal_idle.webp';
+    final label = days <= 0
+        ? 'Đảo Kho Báu · Hôm nay!'
+        : days <= 7
+            ? 'Đảo Kho Báu · Còn $days ngày'
+            : 'Đảo Kho Báu';
+    return GestureDetector(
+      onTap: () {
+        if (open) {
+          Navigator.of(context).push(
+            PageRouteBuilder<void>(
+              transitionDuration: const Duration(milliseconds: 300),
+              pageBuilder: (_, __, ___) => const TreasureIslandScreen(),
+              transitionsBuilder: (_, animation, __, child) {
+                return FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.92, end: 1)
+                        .animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Cổng Đảo Kho Báu đang tích tụ năng lượng. Quay lại sau $days ngày nhé!'),
+            ),
+          );
+        }
+      },
+      child: SizedBox(
+        width: 96,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Opacity(
+              opacity: days > 7 ? 0.85 : 1,
+              child: Image.asset(
+                asset,
+                width: 92,
+                height: 92,
+                fit: BoxFit.contain,
+              ),
+            ),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3B1D5E).withOpacity(0.88),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                    color: open
+                        ? const Color(0xFFFFC94D)
+                        : const Color(0xFF9B8AC4),
+                    width: 1.5),
+              ),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Nunito',
+                  color: Color(0xFFFFE9A8),
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
