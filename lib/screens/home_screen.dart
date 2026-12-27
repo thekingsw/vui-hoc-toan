@@ -49,6 +49,7 @@ import '../widgets/streak_progress_sheet.dart';
 import 'island_screen.dart';
 import 'mailbox_screen.dart';
 import 'review_screen.dart';
+import 'su_dia_screen.dart';
 import 'treasure_island_screen.dart';
 
 /// Home: bản đồ biển cuộn dọc (SPEC giao diện mục 3).
@@ -837,6 +838,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               right: 8,
               top: MediaQuery.of(context).size.height * 0.58,
               child: const _TreasurePortal(),
+            ),
+            // Đảo Sử Địa TEST (27/12/2026): nút ghim mép trái,
+            // 40 câu Lịch sử – Địa lí lớp 5 HK1, không tính
+            // thành tích thật.
+            Positioned(
+              left: 8,
+              top: MediaQuery.of(context).size.height * 0.58,
+              child: GestureDetector(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const SuDiaScreen()),
+                ),
+                child: Container(
+                  width: 84,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF065F5B).withOpacity(0.92),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                        color: const Color(0xFFFFC94D), width: 1.5),
+                  ),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('SĐ', style: TextStyle(fontFamily: 'Baloo2', fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFFFFE9A8))),
+                      Text('Đảo Sử Địa',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontFamily: 'Nunito',
+                              color: Color(0xFFFFE9A8),
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold)),
+                      Text('TEST',
+                          style: TextStyle(
+                              fontFamily: 'Nunito',
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ),
             ),
             Positioned(
               right: 24,

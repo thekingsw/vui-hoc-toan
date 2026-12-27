@@ -88,6 +88,12 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
                       ),
                       const Spacer(),
                       _PillButton(
+                        icon: Icons.emoji_events_outlined,
+                        label: 'Tủ kho báu',
+                        onTap: () => _openTreasureCabinet(context),
+                      ),
+                      const SizedBox(width: 8),
+                      _PillButton(
                         icon: Icons.timer_outlined,
                         label: isExamDay ? 'Hôm nay thi!' : 'Còn $days ngày',
                         onTap: null,
@@ -219,6 +225,18 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
               ],
             ),
           ),
+          // Sao vàng và xu lấp lánh bay quanh đảo (animation
+          // sống, đảo kho báu khác đảo học thường).
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _sail,
+                builder: (context, _) => CustomPaint(
+                  painter: _SparklePainter(t: _sail.value),
+                ),
+              ),
+            ),
+          ),
           // Lớp sương mù khi vào đảo: phủ trắng mờ rồi tan dần.
           Positioned.fill(
             child: IgnorePointer(
@@ -296,4 +314,147 @@ class _PillButton extends StatelessWidget {
       ),
     );
   }
+}
+
+
+void _openTreasureCabinet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: const Color(0xFFFFF6E0),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Cửa hàng Đảo Kho Báu',
+                style: TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF6B3A00),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '💎 Kim cương của con: 0 viên (thi thật mới có). '
+                'Vật phẩm ở đây chỉ bán bằng kim cương, '
+                'cửa hàng thường không có!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Nunito',
+                  fontSize: 13,
+                  color: Color(0xFF7A5A28),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  _CabinetItem(
+                    asset: 'assets/images/treasure_outfit.webp',
+                    label: 'Bộ thuyền trưởng\nlimited · 💎6',
+                  ),
+                  _CabinetItem(
+                    asset: 'assets/images/treasure_badge.webp',
+                    label: 'Huy hiệu vàng\n💎3',
+                  ),
+                  _CabinetItem(
+                    asset: 'assets/images/treasure_frame.webp',
+                    label: 'Khung avatar\n💎4',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Mỗi đợt thi đạt mốc được kim cương, tích lũy không mất. '
+                'Bộ limited qua tháng là hết bán, vật phẩm thường trực '
+                'chưa đủ kim cương thì đợt sau tích tiếp vẫn mua được.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Nunito',
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF065F5B),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _CabinetItem extends StatelessWidget {
+  const _CabinetItem({required this.asset, required this.label});
+
+  final String asset;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 100,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(asset, width: 92, height: 92, fit: BoxFit.contain),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Nunito',
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF5A3A10),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sao vàng lấp lánh quanh đảo, nhấp nháy theo thời gian.
+class _SparklePainter extends CustomPainter {
+  const _SparklePainter({required this.t});
+
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xFFFFD94D);
+    for (var i = 0; i < 26; i++) {
+      final seed = i * 37.7;
+      final x = (math.sin(seed) * 0.5 + 0.5) * size.width;
+      final y = (math.cos(seed * 1.3) * 0.5 + 0.5) * size.height * 0.82;
+      final phase = (t * 2 + i * 0.37) % 1.0;
+      final r = 2 + 4 * math.sin(phase * math.pi);
+      if (r <= 0.5) continue;
+      paint.color = const Color(0xFFFFD94D)
+          .withOpacity(0.35 + 0.65 * math.sin(phase * math.pi));
+      final path = Path()
+        ..moveTo(x, y - r * 2)
+        ..lineTo(x + r * 0.6, y - r * 0.6)
+        ..lineTo(x + r * 2, y)
+        ..lineTo(x + r * 0.6, y + r * 0.6)
+        ..lineTo(x, y + r * 2)
+        ..lineTo(x - r * 0.6, y + r * 0.6)
+        ..lineTo(x - r * 2, y)
+        ..lineTo(x - r * 0.6, y - r * 0.6)
+        ..close();
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter oldDelegate) => oldDelegate.t != t;
 }

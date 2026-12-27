@@ -28,6 +28,22 @@ class _TreasureExamScreenState extends State<TreasureExamScreen> {
 
   int get _correct => _results.values.where((v) => v).length;
 
+  /// Câu vàng: câu 5, 10, 15 đúng được gấp đôi xu thưởng.
+  bool _isGolden(int i) => (i + 1) % 5 == 0;
+
+  /// Combo đúng liên tiếp tính tới câu hiện tại.
+  int get _combo {
+    var streak = 0;
+    for (var i = _index; i >= 0; i--) {
+      if (_results[i] == true) {
+        streak++;
+      } else if (_results.containsKey(i)) {
+        break;
+      }
+    }
+    return streak;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_done) return _resultScreen(context);
@@ -44,6 +60,45 @@ class _TreasureExamScreenState extends State<TreasureExamScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _TestBanner(),
+            const SizedBox(height: 12),
+            if (_isGolden(_index))
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [
+                    Color(0xFFFFE9A8),
+                    Color(0xFFFFC94D),
+                  ]),
+                  borderRadius: BorderRadius.circular(14),
+                  border:
+                      Border.all(color: const Color(0xFFB07A2A), width: 2),
+                ),
+                child: const Text(
+                  '⭐ CÂU VÀNG — đúng câu này được gấp đôi xu!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Nunito',
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF6B3A00),
+                  ),
+                ),
+              ),
+            if (_combo >= 3)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  '🔥 Combo x$_combo — đúng liên tiếp $_combo câu!',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFE65100),
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
             QuestionPlayArea(
               question: q,
@@ -98,7 +153,8 @@ class _TreasureExamScreenState extends State<TreasureExamScreen> {
           children: [
             const _TestBanner(),
             const SizedBox(height: 16),
-            const Icon(Icons.emoji_events, size: 72, color: Color(0xFFFFC94D)),
+            Image.asset('assets/images/treasure_badge.webp',
+                height: 140, fit: BoxFit.contain),
             const SizedBox(height: 8),
             Text('Đúng $_correct/${_questions.length} câu',
                 textAlign: TextAlign.center,
@@ -111,6 +167,11 @@ class _TreasureExamScreenState extends State<TreasureExamScreen> {
               icon: Icons.monetization_on,
               text:
                   'Xu giả lập: +$coins xu (${schedule.kind == TreasureKind.term ? 'thi kỳ' : 'thi tháng'}) — không cộng vào ví thật',
+            ),
+            _RewardRow(
+              icon: Icons.diamond,
+              text:
+                  'Kim cương giả lập: +${treasureRewardDiamonds(_correct, schedule.kind)} viên — tích lũy đổi vật phẩm ở cửa hàng Đảo Kho Báu',
             ),
             _RewardRow(
               icon: Icons.checkroom,

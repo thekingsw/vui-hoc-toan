@@ -84,3 +84,61 @@ List<String> treasureMilestones({
   if (outfitCount >= 6) earned.add('khung-kb-suu-tam-6-bo');
   return earned;
 }
+
+/// Kim cương: xu đặc biệt chỉ Đảo Kho Báu mới có (anh chốt
+/// 27/12/2026), tích lũy không mất, đổi vật phẩm trong cửa
+/// hàng riêng của đảo, shop thường không bán. Mỗi đợt thi
+/// đạt mốc được kim cương tương ứng; thi kỳ gấp đôi.
+int treasureRewardDiamonds(int correct, TreasureKind kind) {
+  final base = switch (correct) {
+    >= 15 => 8,
+    >= 13 => 5,
+    >= 11 => 3,
+    >= 8 => 2,
+    _ => 1,
+  };
+  return kind == TreasureKind.term ? base * 2 : base;
+}
+
+/// Một vật phẩm trong cửa hàng Đảo Kho Báu.
+class TreasureShopItem {
+  const TreasureShopItem({
+    required this.id,
+    required this.name,
+    required this.diamonds,
+    required this.asset,
+    this.limited = false,
+  });
+
+  final String id;
+  final String name;
+  final int diamonds;
+  final String asset;
+
+  /// true: limited theo tháng, qua tháng hết bán.
+  final bool limited;
+}
+
+/// Cửa hàng đảo: nhóm thường trực (chưa đủ kim cương thì tích
+/// tiếp đợt sau vẫn mua được) + bộ limited tháng này.
+List<TreasureShopItem> treasureShopItems(DateTime eventDate) => [
+      TreasureShopItem(
+        id: treasureOutfitId(eventDate),
+        name: 'Bộ thuyền trưởng limited tháng này',
+        diamonds: 6,
+        asset: 'assets/images/treasure_outfit.webp',
+        limited: true,
+      ),
+      const TreasureShopItem(
+        id: 'kb-khung-avatar',
+        name: 'Khung avatar kho báu',
+        diamonds: 4,
+        asset: 'assets/images/treasure_frame.webp',
+      ),
+      const TreasureShopItem(
+        id: 'kb-huy-hieu-vang',
+        name: 'Huy hiệu kho báu vàng',
+        diamonds: 3,
+        asset: 'assets/images/treasure_badge.webp',
+      ),
+    ];
