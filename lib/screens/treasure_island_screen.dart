@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../game/treasure_logic.dart';
+import '../services/treasure_schedule.dart';
+import 'treasure_exam_screen.dart';
 
 /// Màn Đảo Kho Báu riêng (anh chốt hướng 26/12/2026): vào được
 /// từ khi bắt đầu đếm ngược 7 ngày cuối tháng, đếm ngược kết
@@ -10,7 +12,10 @@ import '../game/treasure_logic.dart';
 /// sương mù tan dần. Phần đề thi nối sau khi soạn xong bài
 /// luyện tập (anh dặn để đề thi lại).
 class TreasureIslandScreen extends StatefulWidget {
-  const TreasureIslandScreen({super.key});
+  const TreasureIslandScreen({super.key, this.fetchSchedule = true});
+
+  /// false khi chụp golden/test: dùng lịch mặc định, không gọi mạng.
+  final bool fetchSchedule;
 
   @override
   State<TreasureIslandScreen> createState() => _TreasureIslandScreenState();
@@ -20,6 +25,7 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
     with TickerProviderStateMixin {
   late final AnimationController _fog;
   late final AnimationController _sail;
+  TreasureSchedule _schedule = TreasureSchedule.fallback();
 
   @override
   void initState() {
@@ -32,6 +38,18 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
       vsync: this,
       duration: const Duration(seconds: 6),
     )..repeat(reverse: true);
+    // Lịch đợt thi anh đặt trên Soạn bài; chưa có thì cuối tháng.
+    if (widget.fetchSchedule) fetchTreasureSchedule().then((s) {
+      if (mounted) setState(() => _schedule = s);
+    });
+  }
+
+  void _enterExam() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TreasureExamScreen(schedule: _schedule),
+      ),
+    );
   }
 
   @override
@@ -44,10 +62,7 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final event = treasureDefaultDate(now.year, now.month);
-    final days = DateTime(event.year, event.month, event.day)
-        .difference(DateTime(now.year, now.month, now.day))
-        .inDays;
+    final days = _schedule.daysUntil(now);
     final isExamDay = days <= 0;
     final width = MediaQuery.of(context).size.width;
     return Scaffold(
@@ -108,13 +123,16 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(isExamDay
-                                    ? 'Thuyền cập đảo rồi, chuẩn bị vào thi nhé!'
-                                    : 'Thuyền đang chờ ngày thi, còn $days ngày nữa nhé!'),
-                              ),
-                            );
+                            if (isExamDay) {
+                              _enterExam();
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Thuyền đang chờ ngày thi, còn $days ngày nữa nhé!'),
+                                ),
+                              );
+                            }
                           },
                         ),
                       ),
@@ -143,7 +161,9 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
                                   border: Border.all(
                                       color: const Color(0xFFFFE9A8), width: 2),
                                 ),
-                                child: const Text(
+                                child: GestureDetector(
+                                  onTap: _enterExam,
+                                  child: const Text(
                                   'Vào thi',
                                   style: TextStyle(
                                     fontFamily: 'Nunito',
@@ -151,11 +171,48 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
                                   ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
+                      // Nút thi TEST câu giả cho anh kiểm chứng luồng
+                      // bất cứ lúc nào; không tính thành tích thật.
+                      Positioned(
+                        bottom: 76,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Material(
+                            color: const Color(0xFFFFF3CD).withOpacity(0.95),
+                            borderRadius: BorderRadius.circular(18),
+                            child: InkWell(
+                              onTap: _enterExam,
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 18, vertical: 10),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                      color: const Color(0xFFFFC94D),
+                                      width: 2),
+                                ),
+                                child: const Text(
+                                  '🧪 Thi TEST 15 câu giả',
+                                  style: TextStyle(
+                                    fontFamily: 'Nunito',
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF6B3A00),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
