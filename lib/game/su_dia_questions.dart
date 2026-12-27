@@ -1,12 +1,12 @@
 import '../models/question.dart';
 
 /// Đảo Sử Địa: 40 câu đề cương Lịch sử và Địa lí lớp 5 HK1
-/// (anh gửi ảnh 27/12/2026). Chế độ TEST: không ghi log/xu/thành tích.
+/// (anh gửi ảnh 27/12/2026). Event ôn thi: xu như luyện tập Toán.
 List<Question> suDiaQuestions(String lessonId) {
   Question mcq(String id, String prompt, List<String> options, String answer, String explanation) =>
       Question(id: id, lessonId: lessonId, type: QuestionType.mcq, difficulty: 2,
           prompt: prompt, options: options, answerRaw: answer, explanation: explanation,
-          variantMode: 'none', tags: const ['su_dia','test']);
+          variantMode: 'none', tags: const ['su_dia','event']);
   final dia = <Question>[
     mcq('su-dia-dia-01', 'Đặc điểm nào sau đây thể hiện vị trí địa lí của Việt Nam?', ['Nằm ở khu vực Đông Nam Á, thuộc châu Á.', 'Nằm ở khu vực Nam Á, thuộc châu Á.', 'Nằm ở khu vực Đông Á, thuộc châu Á.', 'Nằm ở khu vực Tây Á, thuộc châu Á.'], 'Nằm ở khu vực Đông Nam Á, thuộc châu Á.', 'Việt Nam nằm ở khu vực Đông Nam Á, thuộc châu Á.'),
     mcq('su-dia-dia-02', 'Phần đất liền của Việt Nam tiếp giáp với các quốc gia là:', ['Trung Quốc, Cam-pu-chia, Thái Lan.', 'Lào, Thái Lan, Cam-pu-chia.', 'Cam-pu-chia, Lào, Trung Quốc.', 'Trung Quốc, Lào, Thái Lan.'], 'Cam-pu-chia, Lào, Trung Quốc.', 'Phần đất liền Việt Nam tiếp giáp Trung Quốc, Lào và Cam-pu-chia.'),

@@ -19,7 +19,7 @@ void main() {
     expect(dia[12].answerRaw, 'Đất badan.');
   });
 
-  testWidgets('Màn Đảo Sử Địa render 2 chặng TEST', (tester) async {
+  testWidgets('Màn Đảo Sử Địa render map 2 đảo', (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(412, 915);
     addTearDown(tester.view.resetPhysicalSize);
@@ -27,7 +27,7 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('ĐẢO SỬ ĐỊA'), findsOneWidget);
-    expect(find.text('Chặng Địa lí Việt Nam'), findsOneWidget);
-    expect(find.text('Chặng Lịch sử Việt Nam'), findsOneWidget);
+    expect(find.text('Đảo Địa lí'), findsOneWidget);
+    expect(find.text('Đảo Lịch sử'), findsOneWidget);
   });
 }

@@ -839,9 +839,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               top: MediaQuery.of(context).size.height * 0.58,
               child: const _TreasurePortal(),
             ),
-            // Đảo Sử Địa TEST (27/12/2026): nút ghim mép trái,
-            // 40 câu Lịch sử – Địa lí lớp 5 HK1, không tính
-            // thành tích thật.
+            // Đảo Sử Địa event ôn thi (27/12/2026): nút ghim mép trái,
+            // map biển 2 đảo Lịch sử/Địa lí, xu như luyện tập Toán.
             Positioned(
               left: 8,
               top: MediaQuery.of(context).size.height * 0.58,
@@ -871,7 +870,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               color: Color(0xFFFFE9A8),
                               fontSize: 12,
                               fontWeight: FontWeight.bold)),
-                      Text('TEST',
+                      Text('Ôn thi',
                           style: TextStyle(
                               fontFamily: 'Nunito',
                               color: Colors.white,
