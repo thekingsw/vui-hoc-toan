@@ -849,35 +849,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   MaterialPageRoute<void>(
                       builder: (_) => const SuDiaScreen()),
                 ),
-                child: Container(
-                  width: 84,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF065F5B).withOpacity(0.92),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                        color: const Color(0xFFFFC94D), width: 1.5),
-                  ),
-                  child: const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('SĐ', style: TextStyle(fontFamily: 'Baloo2', fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFFFFE9A8))),
-                      Text('Đảo Sử Địa',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontFamily: 'Nunito',
-                              color: Color(0xFFFFE9A8),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold)),
-                      Text('Ôn thi',
-                          style: TextStyle(
-                              fontFamily: 'Nunito',
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold)),
-                    ],
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      'assets/images/su_dia_entry.webp',
+                      width: 92,
+                      height: 92,
+                      fit: BoxFit.contain,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF3B1D5E).withOpacity(0.92),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: const Color(0xFFFFC94D), width: 1.5),
+                      ),
+                      child: const Text(
+                        'Đảo Sử Địa · Ôn thi',
+                        style: TextStyle(
+                          fontFamily: 'Nunito',
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFFFE9A8),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
