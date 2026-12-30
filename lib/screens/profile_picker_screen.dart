@@ -5,6 +5,7 @@ import '../providers/app_providers.dart';
 import '../services/avatar_logic.dart';
 import '../services/profile_logic.dart';
 import '../theme/game_theme.dart';
+import '../widgets/pin_dialog.dart';
 import '../widgets/profile_avatar.dart';
 import 'create_profile_screen.dart';
 import 'home_screen.dart';
@@ -41,6 +42,10 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
   int? _selectingId;
   late List<ChildProfile> _profiles = widget.profiles;
 
+  /// Phụ huynh đã đăng nhập ở màn này: vào được mọi hồ sơ không
+  /// cần PIN của bé, reset được PIN của bé (anh chốt 30/12/2026).
+  bool _parentMode = false;
+
   String? _avatarAssetFor(
     ChildProfile profile,
     List<AvatarDef> defs,
@@ -60,6 +65,10 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
 
   Future<void> _select(ChildProfile profile) async {
     if (_selectingId != null) return;
+    if (!_parentMode) {
+      final ok = await _askChildPin(profile);
+      if (!ok || !mounted) return;
+    }
     setState(() => _selectingId = profile.id);
     ref.read(soundServiceProvider).playTap();
     await switchProfile(ref, profile.id);
@@ -71,6 +80,118 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const HomeScreen()),
     );
+  }
+
+  Future<String?> _askPin({
+    required String title,
+    required String hint,
+    String confirmLabel = 'Vào',
+  }) =>
+      askPinDialog(context,
+          title: title, hint: hint, confirmLabel: confirmLabel);
+
+  /// Bé nhập PIN của mình (mặc định 1111) mới vào hồ sơ.
+  /// Sai thì báo và cho nhập lại; có đường đổi PIN khi nhớ PIN cũ.
+  Future<bool> _askChildPin(ChildProfile profile) async {
+    final db = ref.read(databaseProvider);
+    while (mounted) {
+      final pin = await _askPin(
+        title: 'PIN của ${profile.name}',
+        hint: 'Nhập PIN 4 số của con để vào nhé. '
+            'Chưa đổi lần nào thì PIN là 1111.',
+      );
+      if (pin == null) return false;
+      if (await db.verifyChildPin(profile.id, pin)) return true;
+      if (!mounted) return false;
+      final retry = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('PIN chưa đúng'),
+          content: const Text(
+              'Con nhập lại nhé. Quên PIN thì nhờ bố mẹ đăng nhập '
+              'phụ huynh ở màn này để đặt lại.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Thôi')),
+            ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Nhập lại')),
+          ],
+        ),
+      );
+      if (retry != true) return false;
+    }
+    return false;
+  }
+
+  /// Phụ huynh đăng nhập bằng PIN phụ huynh (mặc định 1234, đổi
+  /// trong Góc phụ huynh): vào mọi hồ sơ + reset PIN của bé.
+  Future<void> _parentLogin() async {
+    final pin = await _askPin(
+      title: 'Đăng nhập phụ huynh',
+      hint: 'Nhập PIN phụ huynh 4 số. Chưa đổi lần nào thì PIN là 1234.',
+      confirmLabel: 'Đăng nhập',
+    );
+    if (pin == null || !mounted) return;
+    final ok = await ref.read(databaseProvider).verifyPin(pin);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _parentMode = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Đã đăng nhập phụ huynh: vào được mọi hồ sơ, '
+              'bấm biểu tượng khóa trên thẻ bé để đặt lại PIN về 1111.')));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('PIN phụ huynh chưa đúng.')));
+    }
+  }
+
+  Future<void> _resetChildPin(ChildProfile profile) async {
+    await ref.read(databaseProvider).resetChildPin(profile.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:
+            Text('Đã đặt lại PIN của ${profile.name} về 1111.')));
+  }
+
+  /// Bé đổi PIN: nhập PIN cũ đúng rồi nhập PIN mới 2 lần.
+  Future<void> _changeChildPin(ChildProfile profile) async {
+    final db = ref.read(databaseProvider);
+    final oldPin = await _askPin(
+      title: 'Đổi PIN của ${profile.name}',
+      hint: 'Nhập PIN hiện tại của con trước nhé.',
+      confirmLabel: 'Tiếp tục',
+    );
+    if (oldPin == null || !mounted) return;
+    if (!await db.verifyChildPin(profile.id, oldPin)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('PIN hiện tại chưa đúng.')));
+      return;
+    }
+    final newPin = await _askPin(
+      title: 'PIN mới của ${profile.name}',
+      hint: 'Nhập PIN mới 4 số, nhớ kỹ nhé con.',
+      confirmLabel: 'Tiếp tục',
+    );
+    if (newPin == null || !mounted) return;
+    final again = await _askPin(
+      title: 'Nhập lại PIN mới',
+      hint: 'Nhập lại đúng PIN mới để chắc chắn.',
+      confirmLabel: 'Lưu PIN',
+    );
+    if (again == null || !mounted) return;
+    if (again != newPin) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Hai lần nhập PIN mới chưa giống nhau.')));
+      return;
+    }
+    await db.setChildPin(profile.id, newPin);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã đổi PIN của ${profile.name}.')));
   }
 
   Future<void> _addAccount() async {
@@ -122,9 +243,50 @@ class _ProfilePickerScreenState extends ConsumerState<ProfilePickerScreen> {
                       enabled: _selectingId == null,
                       onTap: () => _select(profile),
                     ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: _parentMode
+                          ? TextButton.icon(
+                              key: ValueKey(
+                                  'profile-reset-pin-${profile.id}'),
+                              onPressed: () => _resetChildPin(profile),
+                              icon: const Icon(Icons.lock_reset, size: 18),
+                              label: Text(
+                                  'Đặt lại PIN ${profile.name} về 1111'),
+                            )
+                          : TextButton.icon(
+                              key: ValueKey(
+                                  'profile-change-pin-${profile.id}'),
+                              onPressed: () => _changeChildPin(profile),
+                              icon: const Icon(Icons.key, size: 18),
+                              label: Text('Đổi PIN của ${profile.name}'),
+                            ),
+                    ),
                     const SizedBox(height: 18),
                   ],
                   const SizedBox(height: 6),
+                  Center(
+                    child: _parentMode
+                        ? const Chip(
+                            avatar: Icon(Icons.verified_user, size: 18),
+                            label: Text('Đang đăng nhập phụ huynh'),
+                          )
+                        : OutlinedButton.icon(
+                            key: const ValueKey('parent-login'),
+                            onPressed:
+                                _selectingId == null ? _parentLogin : null,
+                            icon: const Icon(Icons.lock_person),
+                            label: const Text('Đăng nhập phụ huynh'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(240, 52),
+                              textStyle: const TextStyle(
+                                  fontFamily: 'Nunito',
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 14),
                   Center(
                     child: InkWell(
                       key: const ValueKey('profile-add-account'),

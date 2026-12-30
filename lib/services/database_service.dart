@@ -53,6 +53,13 @@ String pinHash(String pin) {
 
 const String defaultParentPin = '1234';
 
+/// PIN mặc định của mỗi bé (anh chốt 30/12/2026): tránh các bé
+/// vào hồ sơ của nhau, bé đổi được, phụ huynh reset về mặc định.
+const String defaultChildPin = '1111';
+
+/// PIN hợp lệ: đúng 4 chữ số.
+bool isValidPin(String pin) => RegExp(r'^\d{4}$').hasMatch(pin);
+
 /// Mọi bảng tiến độ gắn profile_id (Đợt 4). Dùng cho xóa hồ sơ.
 const List<String> _profileDataTables = [
   'progress',
@@ -107,7 +114,7 @@ class AppDatabase {
         testDatabasePath ?? p.join(await getDatabasesPath(), 'toan_lop_5.db');
     final database = await openDatabase(
       path,
-      version: 31,
+      version: 33,
       onUpgrade: (db, oldVersion, newVersion) async {
         // v2: thêm cờ giảm hiệu ứng + đánh dấu đã xem bài Học.
         // Chỉ thêm cột, giữ nguyên tiến độ của bé.
@@ -401,6 +408,21 @@ class AppDatabase {
         if (oldVersion < 30) {
           await _createStatsTables(db);
         }
+        // v33: Đảo Kho Báu thật — kim cương, đợt thi đã nộp
+        // (khóa 1 lần/đợt/hồ sơ), vật phẩm cửa hàng đảo.
+        if (oldVersion < 33) {
+          await _createTreasureTables(db);
+        }
+        // v32: PIN riêng từng bé (anh chốt 30/12/2026). Cột
+        // pin_hash null = PIN mặc định 1111, không mất dữ liệu.
+        if (oldVersion < 32) {
+          final cols = await db.rawQuery('PRAGMA table_info(profiles)');
+          if (cols.isNotEmpty &&
+              !cols.any((c) => c['name'] == 'pin_hash')) {
+            await db.execute(
+                'ALTER TABLE profiles ADD COLUMN pin_hash TEXT');
+          }
+        }
         if (oldVersion < 31) {
           await _createQuestionExposureTable(db);
           final answerColumns = await db.rawQuery('PRAGMA table_info(answer_log)');
@@ -417,6 +439,8 @@ class AppDatabase {
       },
       onCreate: (db, version) async {
         await _createV17Tables(db);
+        await db.execute('ALTER TABLE profiles ADD COLUMN pin_hash TEXT');
+        await _createTreasureTables(db);
         await _createContentTables(db);
         await _createQuestionExposureTable(db);
         await db.execute('ALTER TABLE answer_log ADD COLUMN reserve_id TEXT');
@@ -2099,6 +2123,207 @@ class AppDatabase {
       {'parent_pin_hash': pinHash(newPin)},
       where: 'id = 1',
     );
+  }
+
+  /// Kiểm PIN của một bé. Chưa đổi lần nào (pin_hash null) thì
+  /// PIN đúng là mặc định 1111.
+  Future<bool> verifyChildPin(int profileId, String pin) async {
+    if (!isValidPin(pin)) return false;
+    final d = await db;
+    try {
+      final rows = await d.query('profiles',
+          columns: ['pin_hash'],
+          where: 'id = ?',
+          whereArgs: [profileId],
+          limit: 1);
+      if (rows.isEmpty) return false;
+      final hash = rows.first['pin_hash'] as String?;
+      if (hash == null) return pin == defaultChildPin;
+      return hash == pinHash(pin);
+    } catch (_) {
+      // DB cũ chưa có cột (schema rút gọn trong test): mặc định.
+      return pin == defaultChildPin;
+    }
+  }
+
+  /// Đổi PIN của một bé (lưu hash). PIN không hợp lệ thì bỏ qua.
+  Future<void> setChildPin(int profileId, String newPin) async {
+    if (!isValidPin(newPin)) return;
+    final d = await db;
+    await d.update('profiles', {'pin_hash': pinHash(newPin)},
+        where: 'id = ?', whereArgs: [profileId]);
+  }
+
+  /// Phụ huynh reset PIN của bé về mặc định 1111.
+  Future<void> resetChildPin(int profileId) async {
+    final d = await db;
+    await d.update('profiles', {'pin_hash': null},
+        where: 'id = ?', whereArgs: [profileId]);
+  }
+
+  static Future<void> _createTreasureTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS treasure_state(
+        profile_id INTEGER PRIMARY KEY,
+        diamonds INTEGER NOT NULL DEFAULT 0
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS treasure_events(
+        profile_id INTEGER NOT NULL,
+        event_id TEXT NOT NULL,
+        correct INTEGER NOT NULL,
+        coins INTEGER NOT NULL,
+        diamonds INTEGER NOT NULL,
+        outfit INTEGER NOT NULL DEFAULT 0,
+        finished_at INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, event_id)
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS treasure_items(
+        profile_id INTEGER NOT NULL,
+        item_id TEXT NOT NULL,
+        acquired_at INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, item_id)
+      )''');
+  }
+
+  /// Số dư kim cương Đảo Kho Báu của hồ sơ đang chọn.
+  Future<int> treasureDiamonds() async {
+    final d = await db;
+    try {
+      final rows = await d.query('treasure_state',
+          columns: ['diamonds'],
+          where: 'profile_id = ?',
+          whereArgs: [activeProfileId],
+          limit: 1);
+      if (rows.isEmpty) return 0;
+      return (rows.first['diamonds'] as int?) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> _addTreasureDiamonds(DatabaseExecutor d, int amount) async {
+    await d.rawInsert(
+        'INSERT INTO treasure_state(profile_id, diamonds) VALUES(?, ?) '
+        'ON CONFLICT(profile_id) DO UPDATE SET diamonds = diamonds + excluded.diamonds',
+        [activeProfileId, amount]);
+  }
+
+  /// Bé đã nộp đợt thi này chưa (khóa 1 lần/đợt/hồ sơ).
+  Future<bool> hasTreasureEvent(String eventId) async {
+    if (eventId.isEmpty) return false;
+    final d = await db;
+    try {
+      final rows = await d.query('treasure_events',
+          columns: ['event_id'],
+          where: 'profile_id = ? AND event_id = ?',
+          whereArgs: [activeProfileId, eventId],
+          limit: 1);
+      return rows.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Ghi kết quả thi thật + cộng xu/kim cương đúng một lần.
+  /// Trả false nếu đợt này đã nộp trước đó (không cộng lặp).
+  Future<bool> recordTreasureEvent({
+    required String eventId,
+    required int correct,
+    required int coins,
+    required int diamonds,
+    required bool outfit,
+  }) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final inserted = await txn.rawInsert(
+        'INSERT OR IGNORE INTO treasure_events'
+        '(profile_id, event_id, correct, coins, diamonds, outfit, finished_at) '
+        'VALUES(?, ?, ?, ?, ?, ?, ?)',
+        [
+          activeProfileId,
+          eventId,
+          correct,
+          coins,
+          diamonds,
+          outfit ? 1 : 0,
+          DateTime.now().millisecondsSinceEpoch,
+        ],
+      );
+      if (inserted == 0) return false;
+      await txn.rawUpdate(
+          'UPDATE profile SET coins = coins + ? WHERE id = ?',
+          [coins, activeProfileId]);
+      await _addTreasureDiamonds(txn, diamonds);
+      return true;
+    });
+  }
+
+  /// Thống kê Đảo Kho Báu: số đợt đã thi, số lần 15/15, số bộ đồ.
+  Future<({int events, int perfect, int outfits})> treasureStats() async {
+    final d = await db;
+    try {
+      final rows = await d.rawQuery(
+          'SELECT COUNT(*) AS events, '
+          'SUM(CASE WHEN correct >= 15 THEN 1 ELSE 0 END) AS perfect, '
+          'SUM(outfit) AS outfits FROM treasure_events WHERE profile_id = ?',
+          [activeProfileId]);
+      final r = rows.first;
+      return (
+        events: (r['events'] as int?) ?? 0,
+        perfect: (r['perfect'] as int?) ?? 0,
+        outfits: (r['outfits'] as int?) ?? 0,
+      );
+    } catch (_) {
+      return (events: 0, perfect: 0, outfits: 0);
+    }
+  }
+
+  /// Vật phẩm cửa hàng đảo đã sở hữu.
+  Future<Set<String>> treasureOwnedItems() async {
+    final d = await db;
+    try {
+      final rows = await d.query('treasure_items',
+          columns: ['item_id'],
+          where: 'profile_id = ?',
+          whereArgs: [activeProfileId]);
+      return rows.map((r) => r['item_id'] as String).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Mua vật phẩm bằng kim cương. Trả false nếu đã có hoặc
+  /// không đủ kim cương (không trừ tiền khi thất bại).
+  Future<bool> buyTreasureItem(String itemId, int price) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final owned = await txn.query('treasure_items',
+          columns: ['item_id'],
+          where: 'profile_id = ? AND item_id = ?',
+          whereArgs: [activeProfileId, itemId],
+          limit: 1);
+      if (owned.isNotEmpty) return false;
+      final rows = await txn.query('treasure_state',
+          columns: ['diamonds'],
+          where: 'profile_id = ?',
+          whereArgs: [activeProfileId],
+          limit: 1);
+      final balance =
+          rows.isEmpty ? 0 : ((rows.first['diamonds'] as int?) ?? 0);
+      if (balance < price) return false;
+      await txn.rawUpdate(
+          'UPDATE treasure_state SET diamonds = diamonds - ? '
+          'WHERE profile_id = ?',
+          [price, activeProfileId]);
+      await txn.insert('treasure_items', {
+        'profile_id': activeProfileId,
+        'item_id': itemId,
+        'acquired_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      return true;
+    });
   }
 
   // --- Xu + cửa hàng (SPEC giao diện mục 8, 10) ---

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/app_providers.dart';
 import '../services/avatar_logic.dart';
 import '../services/profile_logic.dart';
+import 'pin_dialog.dart';
 import '../theme/game_theme.dart';
 import 'profile_avatar.dart';
 
@@ -191,8 +192,31 @@ class ProfileSwitchSheet extends ConsumerWidget {
                     avatarDefs: avatarDefs,
                     chosenAvatarIds: chosenAvatarIds,
                     onSelect: (profile) async {
+                      if (profile.id == activeId) {
+                        Navigator.of(context).pop();
+                        return;
+                      }
+                      // Đổi sang hồ sơ bé khác phải nhập PIN của
+                      // bé đó (mặc định 1111) hoặc PIN phụ huynh,
+                      // tránh các bé vào hồ sơ của nhau.
+                      final pin = await askPinDialog(
+                        context,
+                        title: 'PIN của ${profile.name}',
+                        hint: 'Nhập PIN 4 số của ${profile.name} '
+                            '(chưa đổi thì là 1111), hoặc PIN phụ huynh.',
+                      );
+                      if (pin == null || !context.mounted) return;
+                      final db = ref.read(databaseProvider);
+                      final ok = await db.verifyChildPin(profile.id, pin) ||
+                          await db.verifyPin(pin);
+                      if (!context.mounted) return;
+                      if (!ok) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text('PIN chưa đúng.')));
+                        return;
+                      }
                       Navigator.of(context).pop();
-                      if (profile.id == activeId) return;
                       await switchProfile(ref, profile.id);
                     },
                   ),

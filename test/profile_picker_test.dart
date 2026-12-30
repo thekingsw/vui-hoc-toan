@@ -88,6 +88,26 @@ class _FakeDb implements AppDatabase {
 
   @override
   Future<int> tipReadSeconds() async => 10;
+
+  final Map<int, String> childPins = {};
+  final List<int> resetPinFor = [];
+
+  @override
+  Future<bool> verifyChildPin(int profileId, String pin) async =>
+      pin == (childPins[profileId] ?? defaultChildPin);
+
+  @override
+  Future<void> setChildPin(int profileId, String newPin) async =>
+      childPins[profileId] = newPin;
+
+  @override
+  Future<void> resetChildPin(int profileId) async {
+    resetPinFor.add(profileId);
+    childPins.remove(profileId);
+  }
+
+  @override
+  Future<bool> verifyPin(String pin) async => pin == defaultParentPin;
 }
 
 class _FakeQuestService extends QuestService {
@@ -196,6 +216,12 @@ void main() {
     expect(container.read(tipReadSecondsProvider), 10);
 
     await tester.tap(find.byKey(const ValueKey('profile-choice-2')));
+    await tester.pumpAndSettle();
+    // PIN bé mặc định 1111 mới vào được hồ sơ.
+    expect(find.byKey(const ValueKey('pin-input')), findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('pin-input')), '1111');
+    await tester.tap(find.byKey(const ValueKey('pin-confirm')));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -212,6 +238,48 @@ void main() {
     expect(active?.id, 2);
     expect(active?.grade, 5);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'PIN sai không vào được; phụ huynh đăng nhập vào mọi hồ sơ '
+      'và reset PIN bé', (tester) async {
+    final fakeDb = _FakeDb(const [_q, _p], 1);
+    fakeDb.childPins[2] = '9999';
+    final fakeQuest = _FakeQuestService(fakeDb);
+    await _pumpSplash(tester, fakeDb: fakeDb, fakeQuest: fakeQuest);
+
+    // PIN mặc định không còn đúng sau khi bé đã đổi.
+    await tester.tap(find.byKey(const ValueKey('profile-choice-2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('pin-input')), '1111');
+    await tester.tap(find.byKey(const ValueKey('pin-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN chưa đúng'), findsOneWidget);
+    await tester.tap(find.text('Thôi'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePickerScreen), findsOneWidget);
+
+    // Phụ huynh đăng nhập PIN mặc định 1234.
+    await tester.tap(find.byKey(const ValueKey('parent-login')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('pin-input')), '1234');
+    await tester.tap(find.byKey(const ValueKey('pin-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đang đăng nhập phụ huynh'), findsOneWidget);
+
+    // Reset PIN của P về 1111.
+    await tester.tap(find.byKey(const ValueKey('profile-reset-pin-2')));
+    await tester.pumpAndSettle();
+    expect(fakeDb.resetPinFor, [2]);
+    expect(await fakeDb.verifyChildPin(2, '1111'), isTrue);
+
+    // Phụ huynh vào thẳng hồ sơ P không cần PIN bé.
+    await tester.tap(find.byKey(const ValueKey('profile-choice-2')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Home giả'), findsOneWidget);
+    expect(fakeDb.activeProfileId, 2);
   });
 
   testWidgets('1 hồ sơ: vào thẳng, không hiện màn chọn bé', (tester) async {

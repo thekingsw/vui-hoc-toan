@@ -15,6 +15,9 @@ class TreasureSchedule {
     required this.kind,
     required this.testMode,
     required this.title,
+    this.eventId = '',
+    this.monthIndex = 1,
+    this.scopeToLessonByGrade = const {},
   });
 
   final DateTime eventDate;
@@ -23,6 +26,19 @@ class TreasureSchedule {
   /// true = thi bằng 15 câu giả, thưởng/thành tích chỉ giả lập.
   final bool testMode;
   final String title;
+
+  /// Mã đợt thi, khóa chống thi/thưởng lặp theo hồ sơ.
+  final String eventId;
+
+  /// Tháng thứ mấy của kỳ (1..5) để phân bổ lũy kế 6-4.
+  /// Tháng 1: 12 câu mới + 3 câu nền học kỳ 1 (anh chốt
+  /// 30/12/2026).
+  final int monthIndex;
+
+  /// Mốc phạm vi anh chốt tay khi mở đảo: lớp → bài cuối cùng
+  /// được nhặt câu (lesson_id). Lớp không có mốc = chưa mở thi
+  /// thật cho lớp đó.
+  final Map<int, String> scopeToLessonByGrade;
 
   factory TreasureSchedule.fallback([DateTime? now]) {
     final n = now ?? DateTime.now();
@@ -38,6 +54,15 @@ class TreasureSchedule {
     final raw = json['event_date'] as String? ?? '';
     final date = DateTime.tryParse(raw);
     if (date == null) return null;
+    final scope = <int, String>{};
+    final rawScope = json['scope_to_lesson_by_grade'];
+    if (rawScope is Map) {
+      for (final e in rawScope.entries) {
+        final grade = int.tryParse('${e.key}');
+        final lesson = '${e.value}'.trim();
+        if (grade != null && lesson.isNotEmpty) scope[grade] = lesson;
+      }
+    }
     return TreasureSchedule(
       eventDate: DateTime(date.year, date.month, date.day),
       kind: json['kind'] == 'term' ? TreasureKind.term : TreasureKind.month,
@@ -45,6 +70,9 @@ class TreasureSchedule {
       title: (json['title'] as String?)?.trim().isNotEmpty == true
           ? json['title'] as String
           : 'Đảo Kho Báu',
+      eventId: (json['event_id'] as String?)?.trim() ?? '',
+      monthIndex: (json['month_index'] as num?)?.toInt() ?? 1,
+      scopeToLessonByGrade: scope,
     );
   }
 

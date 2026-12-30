@@ -592,6 +592,45 @@ class _ParentScreenState extends ConsumerState<ParentScreen> {
               }
             },
           ),
+          const Divider(),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('PIN của các bé', style: _bodyStyle),
+            subtitle: Text(
+                'Mỗi bé một PIN 4 số, mặc định 1111, bé tự đổi được '
+                'ở màn chọn hồ sơ. Bé quên PIN thì đặt lại về 1111 ở đây.',
+                style: _captionStyle),
+          ),
+          Builder(builder: (context) {
+            final profiles =
+                ref.watch(profilesProvider).valueOrNull ?? const [];
+            return Column(
+              children: [
+                for (final profile in profiles)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.lock_outline),
+                    title: Text('PIN của ${profile.name}',
+                        style: _bodyStyle),
+                    subtitle: Text('Lớp ${profile.grade}',
+                        style: _captionStyle),
+                    trailing: OutlinedButton(
+                      key: ValueKey('parent-reset-pin-${profile.id}'),
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        await ref
+                            .read(databaseProvider)
+                            .resetChildPin(profile.id);
+                        messenger.showSnackBar(SnackBar(
+                            content: Text(
+                                'Đã đặt lại PIN của ${profile.name} về 1111.')));
+                      },
+                      child: const Text('Đặt lại về 1111'),
+                    ),
+                  ),
+              ],
+            );
+          }),
         ],
       ),
     );

@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../game/treasure_logic.dart';
+import '../providers/app_providers.dart';
 import '../services/treasure_schedule.dart';
 import 'treasure_exam_screen.dart';
 
@@ -11,17 +13,18 @@ import 'treasure_exam_screen.dart';
 /// thúc (ngày thi) thuyền mới bấm vào thi được. Vào đảo có lớp
 /// sương mù tan dần. Phần đề thi nối sau khi soạn xong bài
 /// luyện tập (anh dặn để đề thi lại).
-class TreasureIslandScreen extends StatefulWidget {
+class TreasureIslandScreen extends ConsumerStatefulWidget {
   const TreasureIslandScreen({super.key, this.fetchSchedule = true});
 
   /// false khi chụp golden/test: dùng lịch mặc định, không gọi mạng.
   final bool fetchSchedule;
 
   @override
-  State<TreasureIslandScreen> createState() => _TreasureIslandScreenState();
+  ConsumerState<TreasureIslandScreen> createState() =>
+      _TreasureIslandScreenState();
 }
 
-class _TreasureIslandScreenState extends State<TreasureIslandScreen>
+class _TreasureIslandScreenState extends ConsumerState<TreasureIslandScreen>
     with TickerProviderStateMixin {
   late final AnimationController _fog;
   late final AnimationController _sail;
@@ -90,7 +93,7 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
                       _PillButton(
                         icon: Icons.emoji_events_outlined,
                         label: 'Tủ kho báu',
-                        onTap: () => _openTreasureCabinet(context),
+                        onTap: () => _openTreasureCabinet(context, ref, _schedule),
                       ),
                       const SizedBox(width: 8),
                       _PillButton(
@@ -183,9 +186,10 @@ class _TreasureIslandScreenState extends State<TreasureIslandScreen>
                             ),
                           ),
                         ),
-                      // Nút thi TEST câu giả cho anh kiểm chứng luồng
-                      // bất cứ lúc nào; không tính thành tích thật.
-                      Positioned(
+                      // Nút thi TEST câu giả chỉ khi Soạn bài bật
+                      // chế độ TEST; thi thật không hiện nút giả.
+                      if (_schedule.testMode)
+                        Positioned(
                         bottom: 76,
                         left: 0,
                         right: 0,
@@ -317,91 +321,154 @@ class _PillButton extends StatelessWidget {
 }
 
 
-void _openTreasureCabinet(BuildContext context) {
+void _openTreasureCabinet(
+    BuildContext context, WidgetRef ref, TreasureSchedule schedule) {
   showModalBottomSheet<void>(
     context: context,
     backgroundColor: const Color(0xFFFFF6E0),
+    isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (context) {
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Cửa hàng Đảo Kho Báu',
-                style: TextStyle(
-                  fontFamily: 'Baloo2',
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF6B3A00),
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '💎 Kim cương của con: 0 viên (thi thật mới có). '
-                'Vật phẩm ở đây chỉ bán bằng kim cương, '
-                'cửa hàng thường không có!',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Nunito',
-                  fontSize: 13,
-                  color: Color(0xFF7A5A28),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  _CabinetItem(
-                    asset: 'assets/images/treasure_outfit.webp',
-                    label: 'Bộ thuyền trưởng\nlimited · 💎6',
-                  ),
-                  _CabinetItem(
-                    asset: 'assets/images/treasure_badge.webp',
-                    label: 'Huy hiệu vàng\n💎3',
-                  ),
-                  _CabinetItem(
-                    asset: 'assets/images/treasure_frame.webp',
-                    label: 'Khung avatar\n💎4',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Mỗi đợt thi đạt mốc được kim cương, tích lũy không mất. '
-                'Bộ limited qua tháng là hết bán, vật phẩm thường trực '
-                'chưa đủ kim cương thì đợt sau tích tiếp vẫn mua được.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Nunito',
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF065F5B),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+    builder: (context) => _TreasureShopSheet(schedule: schedule),
   );
 }
 
+/// Cửa hàng Đảo Kho Báu thật: số dư kim cương, mua bằng kim
+/// cương, vật phẩm đã có đánh dấu. Bộ limited theo tháng của
+/// đợt thi, qua tháng hết bán (đổi mã theo tháng).
+class _TreasureShopSheet extends ConsumerStatefulWidget {
+  const _TreasureShopSheet({required this.schedule});
+
+  final TreasureSchedule schedule;
+
+  @override
+  ConsumerState<_TreasureShopSheet> createState() =>
+      _TreasureShopSheetState();
+}
+
+class _TreasureShopSheetState extends ConsumerState<_TreasureShopSheet> {
+  int _diamonds = 0;
+  Set<String> _owned = {};
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final db = ref.read(databaseProvider);
+    final diamonds = await db.treasureDiamonds();
+    final owned = await db.treasureOwnedItems();
+    if (!mounted) return;
+    setState(() {
+      _diamonds = diamonds;
+      _owned = owned;
+      _loading = false;
+    });
+  }
+
+  Future<void> _buy(TreasureShopItem item) async {
+    final ok =
+        await ref.read(databaseProvider).buyTreasureItem(item.id, item.diamonds);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? 'Đã đổi ${item.name}!'
+            : 'Chưa đủ kim cương, thi đợt sau tích tiếp nhé con!')));
+    if (ok) await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = treasureShopItems(widget.schedule.eventDate);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Cửa hàng Đảo Kho Báu',
+              style: TextStyle(
+                fontFamily: 'Baloo2',
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF6B3A00),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _loading
+                  ? 'Đang đếm kim cương…'
+                  : '💎 Kim cương của con: $_diamonds viên. '
+                      'Vật phẩm ở đây chỉ bán bằng kim cương, '
+                      'cửa hàng thường không có!',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Nunito',
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF7A5A28),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final item in items)
+                  _CabinetItem(
+                    asset: item.asset,
+                    label: '${item.name}\n💎${item.diamonds}',
+                    owned: _owned.contains(item.id),
+                    canBuy: !_owned.contains(item.id) &&
+                        _diamonds >= item.diamonds,
+                    onBuy: () => _buy(item),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Mỗi đợt thi đạt mốc được kim cương, tích lũy không mất. '
+              'Bộ limited qua tháng là hết bán, vật phẩm thường trực '
+              'chưa đủ kim cương thì đợt sau tích tiếp vẫn mua được.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Nunito',
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF065F5B),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _CabinetItem extends StatelessWidget {
-  const _CabinetItem({required this.asset, required this.label});
+  const _CabinetItem({
+    required this.asset,
+    required this.label,
+    required this.owned,
+    required this.canBuy,
+    required this.onBuy,
+  });
 
   final String asset;
   final String label;
+  final bool owned;
+  final bool canBuy;
+  final VoidCallback onBuy;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 100,
+      width: 104,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -416,6 +483,19 @@ class _CabinetItem extends StatelessWidget {
               fontWeight: FontWeight.bold,
               color: Color(0xFF5A3A10),
             ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 40,
+            child: owned
+                ? const Chip(
+                    avatar: Icon(Icons.check, size: 16),
+                    label: Text('Đã có'),
+                  )
+                : ElevatedButton(
+                    onPressed: canBuy ? onBuy : null,
+                    child: const Text('Đổi'),
+                  ),
           ),
         ],
       ),

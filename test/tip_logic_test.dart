@@ -389,7 +389,7 @@ void main() {
 
       AppDatabase.testDatabasePath = v26Path;
       final upgraded = await appDb.db;
-      expect(await upgraded.getVersion(), 31); // v31: question_exposure + answer_log.reserve_id (câu dự phòng)
+      expect(await upgraded.getVersion(), 33); // v32 PIN bé, v33 Đảo Kho Báu thật
       // Mặc định tự động (-1), dữ liệu cũ còn nguyên.
       expect(await appDb.tipReadSeconds(), tipReadSecondsAuto);
       expect(await appDb.isSoundOn(), isFalse);
