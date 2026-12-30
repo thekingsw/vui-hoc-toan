@@ -2234,6 +2234,7 @@ class AppDatabase {
     required int coins,
     required int diamonds,
     required bool outfit,
+    String? outfitId,
   }) async {
     final d = await db;
     return d.transaction((txn) async {
@@ -2256,6 +2257,14 @@ class AppDatabase {
           'UPDATE profile SET coins = coins + ? WHERE id = ?',
           [coins, activeProfileId]);
       await _addTreasureDiamonds(txn, diamonds);
+      // Bộ limited đạt khi thi tự vào tủ đồ của bé.
+      if (outfit && outfitId != null && outfitId.isNotEmpty) {
+        await txn.rawInsert(
+          'INSERT OR IGNORE INTO treasure_items'
+          '(profile_id, item_id, acquired_at) VALUES(?, ?, ?)',
+          [activeProfileId, outfitId, DateTime.now().millisecondsSinceEpoch],
+        );
+      }
       return true;
     });
   }
@@ -2278,6 +2287,25 @@ class AppDatabase {
     } catch (_) {
       return (events: 0, perfect: 0, outfits: 0);
     }
+  }
+
+  /// Tự nhận huy hiệu/khung mốc thành tích: ghi các mốc đã đạt
+  /// vào tủ, trả về danh sách mốc MỚI nhận lần này.
+  Future<List<String>> grantTreasureMilestones(
+      List<String> milestoneIds) async {
+    final d = await db;
+    final fresh = <String>[];
+    await d.transaction((txn) async {
+      for (final id in milestoneIds) {
+        final inserted = await txn.rawInsert(
+          'INSERT OR IGNORE INTO treasure_items'
+          '(profile_id, item_id, acquired_at) VALUES(?, ?, ?)',
+          [activeProfileId, id, DateTime.now().millisecondsSinceEpoch],
+        );
+        if (inserted > 0) fresh.add(id);
+      }
+    });
+    return fresh;
   }
 
   /// Vật phẩm cửa hàng đảo đã sở hữu.

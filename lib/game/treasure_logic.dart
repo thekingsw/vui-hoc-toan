@@ -142,3 +142,15 @@ List<TreasureShopItem> treasureShopItems(DateTime eventDate) => [
         asset: 'assets/images/treasure_badge.webp',
       ),
     ];
+
+/// Tên hiển thị cho bé của mốc thành tích Đảo Kho Báu.
+String treasureMilestoneName(String id) => switch (id) {
+      'kb-huy-hieu-dau-tien' => 'Huy hiệu Chuyến đi đầu tiên',
+      'kb-huy-hieu-3-dot' => 'Huy hiệu Thuyền trưởng bền bỉ (3 đợt)',
+      'khung-kb-6-dot' => 'Khung avatar Kho báu 6 đợt',
+      'khung-kb-12-dot' => 'Khung avatar Kho báu 12 đợt',
+      'kb-huy-hieu-diem-tuyet-doi' => 'Huy hiệu Điểm tuyệt đối 15/15',
+      'khung-kb-3-lan-tuyet-doi' => 'Khung avatar 3 lần tuyệt đối',
+      'kb-huy-hieu-suu-tam-3-bo' => 'Huy hiệu Sưu tầm 3 bộ limited',
+      _ => id,
+    };

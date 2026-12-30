@@ -430,6 +430,33 @@ class _TreasureShopSheetState extends ConsumerState<_TreasureShopSheet> {
                   ),
               ],
             ),
+            if (_owned.any((id) => !items.any((i) => i.id == id))) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Bộ sưu tầm của con',
+                style: TextStyle(
+                  fontFamily: 'Baloo2',
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF065F5B),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final id in _owned.where(
+                      (id) => !items.any((i) => i.id == id)))
+                    Chip(
+                      avatar: const Icon(Icons.emoji_events, size: 18),
+                      label: Text(id.startsWith('kb-2')
+                          ? 'Bộ limited $id'
+                          : treasureMilestoneName(id)),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             const Text(
               'Mỗi đợt thi đạt mốc được kim cương, tích lũy không mất. '

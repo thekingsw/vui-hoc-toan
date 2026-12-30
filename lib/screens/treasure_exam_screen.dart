@@ -30,6 +30,7 @@ class _TreasureExamScreenState extends ConsumerState<TreasureExamScreen> {
   bool _loading = false;
   bool _alreadyDone = false;
   bool _recorded = false;
+  List<String> _newMilestones = const [];
   String? _loadError;
 
   bool get _isTest => widget.schedule.testMode;
@@ -142,7 +143,17 @@ class _TreasureExamScreenState extends ConsumerState<TreasureExamScreen> {
             coins: treasureRewardCoins(_correct, schedule.kind),
             diamonds: treasureRewardDiamonds(_correct, schedule.kind),
             outfit: treasureEarnsLimitedOutfit(_correct),
+            outfitId: treasureOutfitId(schedule.eventDate),
           );
+      final db = ref.read(databaseProvider);
+      final stats = await db.treasureStats();
+      _newMilestones = await db.grantTreasureMilestones(
+        treasureMilestones(
+          totalEvents: stats.events,
+          perfectCount: stats.perfect,
+          outfitCount: stats.outfits,
+        ),
+      );
       ref.invalidate(coinsProvider);
     }
     if (mounted) setState(() => _done = true);
@@ -339,12 +350,15 @@ class _TreasureExamScreenState extends ConsumerState<TreasureExamScreen> {
     final schedule = widget.schedule;
     final coins = treasureRewardCoins(_correct, schedule.kind);
     final outfit = treasureEarnsLimitedOutfit(_correct);
-    // Giả lập mốc thành tích như thể đây là đợt đầu tiên.
-    final milestones = treasureMilestones(
-      totalEvents: 1,
-      perfectCount: _correct == treasureQuestionCount ? 1 : 0,
-      outfitCount: outfit ? 1 : 0,
-    );
+    // TEST: giả lập như đợt đầu tiên. Thi thật: mốc MỚI tự nhận
+    // từ thống kê thật (đã ghi vào tủ khi nộp bài).
+    final milestones = _isTest
+        ? treasureMilestones(
+            totalEvents: 1,
+            perfectCount: _correct == treasureQuestionCount ? 1 : 0,
+            outfitCount: outfit ? 1 : 0,
+          )
+        : _newMilestones;
     return Scaffold(
       appBar: AppBar(
           title: Text(_isTest
@@ -384,14 +398,14 @@ class _TreasureExamScreenState extends ConsumerState<TreasureExamScreen> {
               text: outfit
                   ? (_isTest
                       ? 'Bộ đồ limited giả lập: ${treasureOutfitId(schedule.eventDate)}'
-                      : 'Con đạt bộ đồ limited ${treasureOutfitId(schedule.eventDate)}!')
+                      : 'Con đạt bộ đồ limited ${treasureOutfitId(schedule.eventDate)} — đã vào tủ kho báu của con!')
                   : 'Chưa đạt bộ đồ limited (cần đúng từ 8/15)',
             ),
             _RewardRow(
               icon: Icons.military_tech,
               text: milestones.isEmpty
                   ? 'Thành tích: chưa đạt mốc mới'
-                  : 'Thành tích: ${milestones.join(', ')}',
+                  : 'Thành tích mới: ${milestones.map(treasureMilestoneName).join(', ')} — đã vào tủ kho báu của con',
             ),
             const SizedBox(height: 24),
             if (_isTest)
