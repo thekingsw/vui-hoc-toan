@@ -69,6 +69,7 @@ Map<String, dynamic> buildAnswerEvent({
   required String lessonId,
   required String islandId,
   required String questionId,
+  String? shownQuestionId,
   required String skill,
   required int difficulty,
   required bool correctFirst,
@@ -84,6 +85,9 @@ Map<String, dynamic> buildAnswerEvent({
     'lesson_id': lessonId,
     'island_id': islandId,
     'question_id': questionId,
+    // Câu thực tế bé nhìn thấy (dự phòng/biến thể) để Soạn bài
+    // tính % dự phòng còn lại; thiếu thì coi như câu gốc.
+    'shown_question_id': shownQuestionId ?? questionId,
     'skill': skill,
     'difficulty': difficulty,
     'correct_first': correctFirst,

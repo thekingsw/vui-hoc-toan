@@ -44,6 +44,7 @@ void main() {
         'lesson_id': 'ti_so_phan_tram',
         'island_id': 'ti_so',
         'question_id': 'ti_so_phan_tram_001',
+        'shown_question_id': 'ti_so_phan_tram_001',
         'skill': 'ti_so',
         'difficulty': 3,
         'correct_first': false,

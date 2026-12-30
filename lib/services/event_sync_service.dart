@@ -168,6 +168,7 @@ Future<void> logRoundAndSync(
       lessonId: q.lessonId,
       islandId: islandIdFor(q),
       questionId: q.id,
+      shownQuestionId: q.reserveId ?? q.id,
       skill: skillOfQuestion(q) ?? '',
       difficulty: q.difficulty,
       correctFirst: record.correctFirst,
