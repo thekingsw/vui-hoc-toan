@@ -119,6 +119,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         // Giữ màn đầu đủ 3 giây, kiểm tra cập nhật app trong lúc
         // chờ; gói bài kiểm sau khi bé chọn hồ sơ (theo lớp bé).
         await _holdSplash(checkForUpdate().then((_) {}).catchError((_) {}));
+        // Đang hiện hộp thoại/tải bản mới thì ở lại splash chờ
+        // tải xong, không chuyển màn làm hủy tải giữa chừng.
+        await waitWhileUpdating();
         if (!mounted) return;
         // Giữ Navigator trước khi thay splash: callback chọn bé
         // chạy lúc splash đã unmounted, không dùng context của nó.
@@ -176,6 +179,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
               'Có bài học mới vừa được cập nhật!';
         }).catchError((_) {}),
       ]));
+      await waitWhileUpdating();
       if (!mounted) return;
       // Chưa có hồ sơ nào (cài mới): tạo hồ sơ lần đầu rồi mới vào
       // bản đồ. Nâng cấp từ bản cũ thì migration đã tự tạo hồ sơ 1.

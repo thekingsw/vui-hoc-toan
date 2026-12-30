@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Tự cập nhật qua GitHub Releases của repo thekingsw/vui-hoc-toan.
@@ -145,5 +146,18 @@ Future<void> downloadAndInstall(
     }
   } finally {
     client.close();
+  }
+}
+
+/// Đang hiện hộp thoại bản mới hoặc đang tải bản mới.
+/// Splash phải chờ cờ này tắt mới chuyển màn: trước đây splash
+/// pushReplacement lúc đang tải làm hộp thoại tải bị hủy giữa
+/// chừng, tải dở dang rồi báo lỗi mạng (anh quay video 30/12).
+final ValueNotifier<bool> updateInProgress = ValueNotifier<bool>(false);
+
+/// Chờ tới khi không còn hộp thoại/tải bản mới nữa.
+Future<void> waitWhileUpdating() async {
+  while (updateInProgress.value) {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
   }
 }

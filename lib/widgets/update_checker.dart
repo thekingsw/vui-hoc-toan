@@ -33,6 +33,7 @@ class _UpdateCheckerState extends State<UpdateChecker> {
     _checked = true;
     final info = await checkForUpdate();
     if (info == null || !mounted) return;
+    updateInProgress.value = true;
     final context = widget.navigatorKey.currentContext;
     if (context == null || !context.mounted) return;
 
@@ -59,8 +60,15 @@ class _UpdateCheckerState extends State<UpdateChecker> {
         ],
       ),
     );
-    if (accepted != true || !context.mounted) return;
-    await _download(context, info);
+    if (accepted != true || !context.mounted) {
+      updateInProgress.value = false;
+      return;
+    }
+    try {
+      await _download(context, info);
+    } finally {
+      updateInProgress.value = false;
+    }
   }
 
   Future<void> _download(BuildContext context, UpdateInfo info) async {
